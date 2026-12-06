@@ -57,7 +57,8 @@ Il 6 dicembre 2026 il committente autorizza a caricare temporaneamente il sito
 completo sul servizio Render già collegato al dominio, senza creare risorse o
 costi aggiuntivi. Durante il collaudo mantenere `APP_ENV=staging`, Basic Auth e
 blocco all'indicizzazione. `STAGING_AUTH_*` devono essere configurate: il sito
-non deve essere accessibile anonimamente.
+non deve essere accessibile anonimamente. Impostare `DISABLE_SCHEDULER=true`
+per sospendere sia i reminder automatici sia il job che riallinea Calendar.
 
 Le registrazioni create appositamente per il collaudo e i nuovi corsi devono
 avere date nel 2028. Non leggere né modificare dati preesistenti per preparare
@@ -65,11 +66,17 @@ le prove. Non creare, aggiornare o eliminare eventi sul Calendar operativo:
 eventuali verifiche Calendar usano soltanto simulazioni locali.
 
 Con integrazioni email live, `MAIL_RECIPIENT_OVERRIDE` deve essere configurata
-con `conti_gabriele_94@hotmail.it`. L'applicazione reindirizza a quel recapito
-ogni invio SMTP, sostituendo destinatari, CC, BCC e Reply-To, e non parte se
-l'override manca o non è valido. Il mittente SMTP e i record salvati nel
-database restano quelli originali; questo non prova da solo che un messaggio
-sia arrivato nella casella.
+con `conti_gabriele_94@hotmail.it`; l'avvio rifiuta qualsiasi altro recapito.
+L'applicazione reindirizza a quella casella ogni invio SMTP, sostituendo
+destinatari, CC, BCC e Reply-To, e non parte se l'override manca. Il mittente
+SMTP e i record salvati nel database restano quelli originali; questo non prova
+da solo che un messaggio sia arrivato nella casella.
+
+Con i promemoria pianificati nel 2028, le scadenze naturali non arrivano durante
+il collaudo. La logica di invio può essere eseguita con un orario simulato solo
+sui record di prova selezionati; tale prova verifica il messaggio SMTP, non il
+timer di APScheduler. Non riattivare lo scheduler sul servizio collegato al
+Calendar operativo per simulare il tempo.
 
 Nexi live e PayPal restano disattivati; usare soltanto un profilo sandbox già
 predisposto. A collaudo concluso ripristinare il branch `main`,

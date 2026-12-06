@@ -67,6 +67,8 @@ projects:
                 sync: false
               - key: MAIL_RECIPIENT_OVERRIDE
                 sync: false
+              - key: DISABLE_SCHEDULER
+                sync: false
               - key: GOOGLE_SERVICE_ACCOUNT_FILE
                 value: /etc/secrets/google-calendar-service-account.json
               - key: GOOGLE_CALENDAR_ID

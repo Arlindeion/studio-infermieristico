@@ -1211,6 +1211,7 @@ Resta aperta la decisione sul prezzo e sulla prenotazione di più bambini della 
 
 - Data: 2026-12-06.
 - Ordine del committente: caricare online il sito completo sul servizio già pagato, senza nuova spesa, e ripristinare la vetrina al termine del collaudo. Password temporanea attiva durante la prova.
-- Le richieste e i nuovi corsi creati per i test devono usare date del 2028. Ogni email SMTP in uscita deve essere indirizzata esclusivamente a `conti_gabriele_94@hotmail.it`; l'app introduce un override globale e un controllo fail-fast per impedire invii a destinatari diversi.
+- Le richieste e i nuovi corsi creati per i test devono usare date del 2028. Ogni email SMTP in uscita deve essere indirizzata esclusivamente a `conti_gabriele_94@hotmail.it`; l'app introduce un override globale e un controllo fail-fast che rifiuta destinatari diversi.
 - Non creare, aggiornare o eliminare eventi sul Calendar operativo. Nexi live e PayPal non si attivano; i test di pagamento usano solo profili sandbox già disponibili.
+- Per non eseguire la riconciliazione Calendar automatica sui dati collegati alla produzione, `DISABLE_SCHEDULER=true` resta attivo durante il collaudo. Le funzioni di reminder possono essere provate con tempo simulato sui soli record di test; questa verifica non certifica il timer reale.
 - Ambito e ripristino in [OPERATIONS.md](OPERATIONS.md#collaudo-temporaneo-sul-servizio-collegato-al-dominio--d-148). La pubblicazione non certifica i flussi finché ogni prova e ricevuta non è verificata.

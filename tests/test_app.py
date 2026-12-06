@@ -418,12 +418,13 @@ def test_validazione_staging_accetta_solo_configurazione_sicura(app, monkeypatch
     valida_configurazione_runtime()
 
 
-def test_email_live_in_staging_requires_recipient_override(app, monkeypatch):
+@pytest.mark.parametrize('recipient_override', [None, 'other@example.invalid'])
+def test_email_live_in_staging_requires_recipient_override(app, monkeypatch, recipient_override):
     monkeypatch.setitem(app.config, 'APP_ENV', 'staging')
     monkeypatch.setitem(app.config, 'STAGING_LIVE_INTEGRATIONS', True)
-    monkeypatch.setitem(app.config, 'MAIL_RECIPIENT_OVERRIDE', None)
+    monkeypatch.setitem(app.config, 'MAIL_RECIPIENT_OVERRIDE', recipient_override)
 
-    with pytest.raises(RuntimeError, match='MAIL_RECIPIENT_OVERRIDE valido'):
+    with pytest.raises(RuntimeError, match='casella di prova autorizzata'):
         app_module._valida_integrazioni_reali()
 
 

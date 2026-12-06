@@ -4471,10 +4471,10 @@ def _campi_integrazioni_mancanti():
 def _valida_integrazioni_reali():
     if app.config.get('APP_ENV') == 'staging' and app.config.get('STAGING_LIVE_INTEGRATIONS'):
         recipient_override = app.config.get('MAIL_RECIPIENT_OVERRIDE')
-        if (not recipient_override or not isinstance(recipient_override, str)
-                or not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', recipient_override.strip())):
+        if (not isinstance(recipient_override, str)
+                or recipient_override.strip().casefold() != 'conti_gabriele_94@hotmail.it'):
             raise RuntimeError(
-                'La preproduzione con email reali richiede MAIL_RECIPIENT_OVERRIDE valido.'
+                'MAIL_RECIPIENT_OVERRIDE deve essere la casella di prova autorizzata.'
             )
     mancanti = _campi_integrazioni_mancanti()
     if mancanti:
