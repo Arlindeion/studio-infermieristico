@@ -405,11 +405,29 @@ def _configura_runtime_esterno_sicuro(app, monkeypatch, ambiente='staging'):
     monkeypatch.setitem(app.config, 'MAIL_USE_SSL', False)
     monkeypatch.setitem(app.config, 'MAIL_SUPPRESS_SEND', ambiente == 'staging')
     monkeypatch.setitem(app.config, 'STAGING_LIVE_INTEGRATIONS', False)
+    monkeypatch.setitem(app.config, 'STAGING_LIVE_EMAILS', False)
     monkeypatch.setitem(
         app.config,
         'PUBLIC_BASE_URL',
         'https://scstudioinfermieristico.it' if ambiente == 'production' else None,
     )
+
+
+def _configura_smtp_reale(
+    app, monkeypatch, recipient_override='conti_gabriele_94@hotmail.it'
+):
+    monkeypatch.setitem(app.config, 'MAIL_SUPPRESS_SEND', False)
+    monkeypatch.setitem(app.config, 'MAIL_SERVER', 'smtp.mail.ovh.net')
+    monkeypatch.setitem(app.config, 'MAIL_PORT', 587)
+    monkeypatch.setitem(app.config, 'MAIL_USERNAME', 'info@scstudioinfermieristico.it')
+    monkeypatch.setitem(app.config, 'MAIL_PASSWORD', 'password-email-test')
+    monkeypatch.setitem(
+        app.config,
+        'MAIL_DEFAULT_SENDER',
+        'S.C. Studio Infermieristico <info@scstudioinfermieristico.it>',
+    )
+    monkeypatch.setitem(app.config, 'MAIL_ADMIN_RECIPIENT', 'admin@example.invalid')
+    monkeypatch.setitem(app.config, 'MAIL_RECIPIENT_OVERRIDE', recipient_override)
 
 
 def test_validazione_staging_accetta_solo_configurazione_sicura(app, monkeypatch):
@@ -537,29 +555,40 @@ def test_preproduzione_privata_ammette_integrazioni_reali(app, monkeypatch, tmp_
     service_account_file = tmp_path / 'google-service-account.json'
     service_account_file.write_text('{}')
     monkeypatch.setitem(app.config, 'STAGING_LIVE_INTEGRATIONS', True)
-    monkeypatch.setitem(app.config, 'MAIL_SUPPRESS_SEND', False)
-    monkeypatch.setitem(app.config, 'MAIL_SERVER', 'smtp.mail.ovh.net')
-    monkeypatch.setitem(app.config, 'MAIL_PORT', 587)
-    monkeypatch.setitem(app.config, 'MAIL_USERNAME', 'info@scstudioinfermieristico.it')
-    monkeypatch.setitem(app.config, 'MAIL_PASSWORD', 'password-email-test')
-    monkeypatch.setitem(
-        app.config,
-        'MAIL_DEFAULT_SENDER',
-        'S.C. Studio Infermieristico <info@scstudioinfermieristico.it>',
-    )
-    monkeypatch.setitem(app.config, 'MAIL_ADMIN_RECIPIENT', 'admin@example.invalid')
-    monkeypatch.setitem(app.config, 'MAIL_RECIPIENT_OVERRIDE', 'conti_gabriele_94@hotmail.it')
+    _configura_smtp_reale(app, monkeypatch)
     monkeypatch.setitem(app.config, 'GOOGLE_SERVICE_ACCOUNT_FILE', str(service_account_file))
     monkeypatch.setitem(app.config, 'GOOGLE_CALENDAR_ID', 'calendar@example.invalid')
 
     valida_configurazione_runtime()
 
 
+def test_staging_ammette_email_live_con_calendar_simulato(app, monkeypatch):
+    _configura_runtime_esterno_sicuro(app, monkeypatch)
+    monkeypatch.setitem(app.config, 'STAGING_LIVE_EMAILS', True)
+    _configura_smtp_reale(app, monkeypatch)
+
+    valida_configurazione_runtime()
+
+    assert not app_module._integrazione_calendar_abilitata()
+
+
+@pytest.mark.parametrize('recipient_override', [None, 'other@example.invalid'])
+def test_email_live_isolata_in_staging_requires_recipient_override(
+    app, monkeypatch, recipient_override
+):
+    _configura_runtime_esterno_sicuro(app, monkeypatch)
+    monkeypatch.setitem(app.config, 'STAGING_LIVE_EMAILS', True)
+    _configura_smtp_reale(app, monkeypatch, recipient_override)
+
+    with pytest.raises(RuntimeError, match='casella di prova autorizzata'):
+        valida_configurazione_runtime()
+
+
 def test_staging_gratuito_non_puo_inviare_email_reali(app, monkeypatch):
     _configura_runtime_esterno_sicuro(app, monkeypatch)
     monkeypatch.setitem(app.config, 'MAIL_SUPPRESS_SEND', False)
 
-    with pytest.raises(RuntimeError, match='staging gratuito'):
+    with pytest.raises(RuntimeError, match='email di prova'):
         valida_configurazione_runtime()
 
 

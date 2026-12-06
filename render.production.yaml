@@ -45,6 +45,8 @@ projects:
                 value: "false"
               - key: STAGING_LIVE_INTEGRATIONS
                 value: "true"
+              - key: STAGING_LIVE_EMAILS
+                value: "false"
               - key: STAGING_AUTH_USERNAME
                 sync: false
               - key: STAGING_AUTH_PASSWORD

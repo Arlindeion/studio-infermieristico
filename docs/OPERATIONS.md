@@ -65,12 +65,18 @@ avere date nel 2028. Non leggere né modificare dati preesistenti per preparare
 le prove. Non creare, aggiornare o eliminare eventi sul Calendar operativo:
 eventuali verifiche Calendar usano soltanto simulazioni locali.
 
-Con integrazioni email live, `MAIL_RECIPIENT_OVERRIDE` deve essere configurata
+Per il collaudo SMTP con Calendar simulato impostare
+`STAGING_LIVE_EMAILS=true`, `STAGING_LIVE_INTEGRATIONS=false` e
+`MAIL_SUPPRESS_SEND=false`. `MAIL_RECIPIENT_OVERRIDE` deve essere configurata
 con `conti_gabriele_94@hotmail.it`; l'avvio rifiuta qualsiasi altro recapito.
 L'applicazione reindirizza a quella casella ogni invio SMTP, sostituendo
 destinatari, CC, BCC e Reply-To, e non parte se l'override manca. Il mittente
 SMTP e i record salvati nel database restano quelli originali; questo non prova
 da solo che un messaggio sia arrivato nella casella.
+
+`STAGING_LIVE_INTEGRATIONS=true` resta il gate separato per email e Calendar
+reali insieme e non va usato nel presente collaudo. Con il valore `false`, ogni
+chiamata Calendar in staging resta disabilitata anche se SMTP è attivo.
 
 Con i promemoria pianificati nel 2028, le scadenze naturali non arrivano durante
 il collaudo. La logica di invio può essere eseguita con un orario simulato solo
@@ -461,6 +467,7 @@ condiviso, per esempio Redis, e ripetere i test di concorrenza.
 | `STAGING_AUTH_USERNAME` | Utente della protezione HTTP dello staging | Sì |
 | `STAGING_AUTH_PASSWORD` | Password della protezione HTTP dello staging | Sì |
 | `STAGING_LIVE_INTEGRATIONS` | Opt-in per email e Calendar reali nella preproduzione privata pagata | No |
+| `STAGING_LIVE_EMAILS` | Opt-in per SMTP reale in staging, con override obbligatorio; Calendar resta disabilitato | No |
 
 Le credenziali restano in `.env` o nel secret manager dell'hosting. Il JSON dell'account di servizio non va committato.
 

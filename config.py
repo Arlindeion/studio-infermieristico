@@ -110,6 +110,9 @@ class Config:
     STAGING_LIVE_INTEGRATIONS = os.environ.get(
         'STAGING_LIVE_INTEGRATIONS', 'false'
     ).lower() in ['true', 'on', '1']
+    STAGING_LIVE_EMAILS = os.environ.get(
+        'STAGING_LIVE_EMAILS', 'false'
+    ).lower() in ['true', 'on', '1']
     STAGING_AUTH_USERNAME = os.environ.get('STAGING_AUTH_USERNAME')
     STAGING_AUTH_PASSWORD = os.environ.get('STAGING_AUTH_PASSWORD')
     # Usate soltanto per creare il primo amministratore su un database vuoto.
@@ -170,6 +173,7 @@ class TestingConfig(Config):
     BONIFICO_IBAN = None
     APP_ENV = 'testing'
     STAGING_LIVE_INTEGRATIONS = False
+    STAGING_LIVE_EMAILS = False
     STAGING_AUTH_USERNAME = None
     STAGING_AUTH_PASSWORD = None
 

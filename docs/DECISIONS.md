@@ -1215,3 +1215,10 @@ Resta aperta la decisione sul prezzo e sulla prenotazione di più bambini della 
 - Non creare, aggiornare o eliminare eventi sul Calendar operativo. Nexi live e PayPal non si attivano; i test di pagamento usano solo profili sandbox già disponibili.
 - Per non eseguire la riconciliazione Calendar automatica sui dati collegati alla produzione, `DISABLE_SCHEDULER=true` resta attivo durante il collaudo. Le funzioni di reminder possono essere provate con tempo simulato sui soli record di test; questa verifica non certifica il timer reale.
 - Ambito e ripristino in [OPERATIONS.md](OPERATIONS.md#collaudo-temporaneo-sul-servizio-collegato-al-dominio--d-148). La pubblicazione non certifica i flussi finché ogni prova e ricevuta non è verificata.
+
+## D-149 — SMTP di prova senza accesso a Calendar reale
+
+- Data: 2026-12-06.
+- Motivazione: il gate `STAGING_LIVE_INTEGRATIONS` abilita insieme SMTP e Google Calendar; il collaudo del sito completo deve invece spedire soltanto alla casella autorizzata e mantenere Calendar simulato.
+- Decisione: introdurre `STAGING_LIVE_EMAILS` come opt-in SMTP indipendente. In staging, email reali richiedono `MAIL_SUPPRESS_SEND=false` e l'override esatto di D-148; Calendar resta disabilitato finché `STAGING_LIVE_INTEGRATIONS=false`.
+- Conseguenze: lo scheduler resta disattivato; non si creano eventi Calendar reali. Il gate precedente mantiene la compatibilità per i test integrati già autorizzati. Procedura in [OPERATIONS.md](OPERATIONS.md#collaudo-temporaneo-sul-servizio-collegato-al-dominio--d-148).

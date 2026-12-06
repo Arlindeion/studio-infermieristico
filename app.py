@@ -4455,28 +4455,34 @@ def public_url(path=None):
     return f'{base_url}{path}'
 
 
-def _campi_integrazioni_mancanti():
+def _campi_email_mancanti():
     campi_obbligatori = {
         'MAIL_SERVER': app.config.get('MAIL_SERVER'),
         'MAIL_USERNAME': app.config.get('MAIL_USERNAME'),
         'MAIL_PASSWORD': app.config.get('MAIL_PASSWORD'),
         'MAIL_DEFAULT_SENDER': app.config.get('MAIL_DEFAULT_SENDER'),
         'MAIL_ADMIN_RECIPIENT': app.config.get('MAIL_ADMIN_RECIPIENT'),
+    }
+    return [nome for nome, valore in campi_obbligatori.items() if not valore]
+
+
+def _campi_calendar_mancanti():
+    campi_obbligatori = {
         'GOOGLE_SERVICE_ACCOUNT_FILE': app.config.get('GOOGLE_SERVICE_ACCOUNT_FILE'),
         'GOOGLE_CALENDAR_ID': app.config.get('GOOGLE_CALENDAR_ID'),
     }
     return [nome for nome, valore in campi_obbligatori.items() if not valore]
 
 
-def _valida_integrazioni_reali():
-    if app.config.get('APP_ENV') == 'staging' and app.config.get('STAGING_LIVE_INTEGRATIONS'):
+def _valida_email_reale():
+    if app.config.get('APP_ENV') == 'staging':
         recipient_override = app.config.get('MAIL_RECIPIENT_OVERRIDE')
         if (not isinstance(recipient_override, str)
                 or recipient_override.strip().casefold() != 'conti_gabriele_94@hotmail.it'):
             raise RuntimeError(
                 'MAIL_RECIPIENT_OVERRIDE deve essere la casella di prova autorizzata.'
             )
-    mancanti = _campi_integrazioni_mancanti()
+    mancanti = _campi_email_mancanti()
     if mancanti:
         raise RuntimeError(f'Configurazione integrazioni incompleta: {", ".join(mancanti)}.')
     if app.config.get('MAIL_SERVER') != 'smtp.mail.ovh.net':
@@ -4495,8 +4501,19 @@ def _valida_integrazioni_reali():
     )
     if 'info@scstudioinfermieristico.it' not in indirizzo_mittente:
         raise RuntimeError('MAIL_DEFAULT_SENDER deve usare la casella Zimbra approvata.')
+
+
+def _valida_calendar_reale():
+    mancanti = _campi_calendar_mancanti()
+    if mancanti:
+        raise RuntimeError(f'Configurazione integrazioni incompleta: {", ".join(mancanti)}.')
     if not os.path.isfile(app.config['GOOGLE_SERVICE_ACCOUNT_FILE']):
         raise RuntimeError('File segreto Google Calendar non disponibile.')
+
+
+def _valida_integrazioni_reali():
+    _valida_email_reale()
+    _valida_calendar_reale()
 
 
 def valida_configurazione_runtime():
@@ -4529,17 +4546,21 @@ def valida_configurazione_runtime():
 
     if ambiente == 'staging':
         integrazioni_reali = app.config.get('STAGING_LIVE_INTEGRATIONS')
-        if not integrazioni_reali and not app.config.get('MAIL_SUPPRESS_SEND'):
+        email_reali = integrazioni_reali or app.config.get('STAGING_LIVE_EMAILS')
+        if not email_reali and not app.config.get('MAIL_SUPPRESS_SEND'):
             raise RuntimeError(
                 'Lo staging gratuito richiede MAIL_SUPPRESS_SEND=true; '
-                'per la preproduzione pagata impostare STAGING_LIVE_INTEGRATIONS=true.'
+                'per inviare email di prova impostare STAGING_LIVE_EMAILS=true.'
             )
-        if integrazioni_reali:
+        if email_reali:
             if app.config.get('MAIL_SUPPRESS_SEND'):
                 raise RuntimeError(
-                    'La preproduzione con integrazioni reali richiede MAIL_SUPPRESS_SEND=false.'
+                    'Lo staging con email reali richiede MAIL_SUPPRESS_SEND=false.'
                 )
-            _valida_integrazioni_reali()
+            if integrazioni_reali:
+                _valida_integrazioni_reali()
+            else:
+                _valida_email_reale()
         return
 
     if app.config.get('MAIL_SUPPRESS_SEND'):
