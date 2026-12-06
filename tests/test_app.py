@@ -29,6 +29,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 import app as app_module
 import patient_backfill as patient_backfill_module
 from app import app as flask_app
+from tests.billing_samples import ACADEMY_FORM, BILLING_FORM
 from config import config, normalize_database_url
 from app import (
     db,
@@ -711,7 +712,7 @@ def test_condizioni_sonno_pubblicano_versione_prezzi_e_rimborsi(client):
 
     assert response.status_code == 200
     assert response.text.count('<h1') == 1
-    assert '31 agosto 2026' in response.text
+    assert '19 novembre 2026' in response.text
     assert 'Consulenza mirata: 75 €' in response.text
     assert 'Percorso sonno personalizzato: 200 €' in response.text
     assert 'Percorso sonno con affiancamento: 320 €' in response.text
@@ -1003,9 +1004,9 @@ def test_header_elenca_tutte_le_tipologie_di_corso(client):
     resp = client.get('/')
 
     assert resp.status_code == 200
-    assert resp.text.count('href="/iscrizione-corsi/laboratorio-infanzia"') == 3
-    assert 'Laboratori, gioco e sviluppo' in resp.text
-    assert 'Laboratori alimentari, gioco e sviluppo' in resp.text
+    assert 'href="/iscrizione-corsi/laboratorio-infanzia"' in resp.text
+    assert 'Laboratori per l’infanzia' in resp.text
+    assert '/iscrizione-corsi/svezzamento' in resp.text
 
 
 def test_header_mette_in_evidenza_il_quiz_di_orientamento(client):
@@ -1140,7 +1141,7 @@ def test_privacy_policy_pubblica_il_testo_aggiornato(client):
 
     assert response.status_code == 200
     assert 'Informativa sul trattamento dei dati personali' in response.text
-    assert 'Ultimo aggiornamento: 14 novembre 2026' in response.text
+    assert 'Ultimo aggiornamento: 18 novembre 2026' in response.text
     assert response.text.count('class="privacy-blocco') == 21
     assert 'Selene Campetta, titolare di S.C. Studio Infermieristico' in response.text
     assert 'P. IVA 02439230687' in response.text
@@ -1173,11 +1174,14 @@ def test_checkbox_obbligatorie_distinguono_presa_visione_e_consensi_specifici(cl
     assert 'Dichiaro di aver letto' in prenotazione.text
     assert 'Dichiaro di aver letto' in call.text
     assert 'Ho letto e accetto le' in corso.text
-    for modulo_corso in [corso, nascita, blsd, laboratorio]:
+    for modulo_corso, terms_path in [
+        (corso, '/condizioni-disostruzione'), (nascita, '/condizioni-iscrizione-corsi'),
+        (blsd, '/condizioni-blsd'), (laboratorio, '/condizioni-laboratori'),
+    ]:
         assert modulo_corso.text.count('name="condizioni_corso" required') == 1
         assert ('Dichiaro di aver letto e accettato le' in modulo_corso.text
                 or 'Ho letto e accetto le' in modulo_corso.text)
-        assert 'href="/condizioni-iscrizione-corsi"' in modulo_corso.text
+        assert f'href="{terms_path}"' in modulo_corso.text
     assert 'name="condizioni_corso"' not in interesse.text
     assert 'name="condizioni_corso"' not in call.text
     assert 'name="condizioni_corso"' not in prenotazione.text
@@ -1192,17 +1196,10 @@ def test_condizioni_iscrizione_corsi_pubblica_testo_integrale(client):
     assert response.status_code == 200
     assert response.text.count('<h1>') == 1
     assert '<h1>Condizioni di iscrizione ai corsi</h1>' in response.text
-    assert 'acconto pari al 50%' in response.text
-    assert 'singolo 34 €' in response.text and 'coppia 60 €' in response.text
-    assert '17 € di acconto' in response.text and '30 € di acconto' in response.text
-    assert 'posto è confermato automaticamente solo dopo la verifica del pagamento' in response.text
-    assert 'almeno 24 ore' in response.text and 'ore 18 del venerdì precedente' in response.text
-    assert 'ultimo giorno lavorativo precedente' in response.text
-    assert 'perde l’acconto già versato' in response.text
-    assert 'saldo da pagare in presenza è di 4 €' in response.text
-    assert 'Per gli altri corsi e per le richieste gestite senza pagamento online' in response.text
-    assert 'rimborsato integralmente' in response.text
-    assert 'diritti inderogabili del consumatore' in response.text
+    assert '/condizioni-disostruzione' in response.text
+    terms = client.get('/condizioni-disostruzione').text
+    assert 'salda 19 €' in terms and 'salda 15 €' in terms
+    assert '2026-11-28' in terms
 
 
 def test_scheda_iscrizione_registra_revoca_immagini_e_informativa_in_presenza(client):
@@ -1825,7 +1822,7 @@ def test_faq_include_flussi_aggiornati(client):
     assert resp.status_code == 200
     assert 'consulenza del sonno' in resp.text
     assert 'BLSD' in resp.text
-    assert 'link privato' in resp.text
+    assert 'Per il percorso di 9+1 incontri rivolgiti allo studio.' in resp.text
     assert 'open day gratuito' in resp.text
     assert '0 a 12 mesi' not in resp.text
     assert '0-12' not in resp.text
@@ -1990,6 +1987,7 @@ def test_iscrizione_disostruzione_salva_richiesta(client):
     token = _csrf_iscrizione(client, 'disostruzione-pediatrica')
 
     resp = client.post('/iscrizione-corsi/disostruzione-pediatrica', data={
+        **BILLING_FORM,
         'nome': 'Mario Rossi',
         'codice_fiscale': 'RSSMRA80A01G482X',
         'telefono': '3331234567',
@@ -2014,6 +2012,8 @@ def test_iscrizione_disostruzione_salva_richiesta(client):
         iscrizione = IscrizioneCorso.query.one()
         assert iscrizione.corso_tipo == 'disostruzione-pediatrica'
         assert iscrizione.nome == 'Mario Rossi'
+        assert iscrizione.billing_details['first_name'] == 'Intestatario'
+        assert iscrizione.billing_details['street'] == BILLING_FORM['billing_street']
         assert iscrizione.corso_id == int(data_corso_id)
         assert iscrizione.tipo_richiesta == 'richiesta_iscrizione'
         assert iscrizione.posti == 1
@@ -2022,7 +2022,7 @@ def test_iscrizione_disostruzione_salva_richiesta(client):
         assert 'eta_bambino' not in iscrizione.extra_dict()
         assert iscrizione.extra_dict()['nome_secondo_partecipante'] == ''
         assert iscrizione.extra_dict()['codice_fiscale_secondo_partecipante'] == ''
-        assert iscrizione.extra_dict()['condizioni_corso_versione'] == app_module.VERSIONE_CONDIZIONI_ISCRIZIONE_CORSI
+        assert iscrizione.extra_dict()['condizioni_corso_versione'] == app_module.current_course_document(iscrizione.corso_tipo)['version']
         assert iscrizione.extra_dict()['condizioni_corso_accettate_il']
         assert '16/07/2099' in iscrizione.data_corso
         assert iscrizione.stato == 'Nuova'
@@ -2066,6 +2066,7 @@ def test_invio_modulo_corso_notifica_solo_lo_studio_e_chiarisce_che_il_posto_non
 
     with patch.object(app_module.mail, 'send') as send_mock:
         resp = client.post('/iscrizione-corsi/disostruzione-pediatrica', data={
+            **BILLING_FORM,
             'nome': 'Mario Rossi',
             'codice_fiscale': 'RSSMRA80A01G482X',
             'telefono': '3331234567',
@@ -2379,6 +2380,7 @@ def test_errore_email_non_perde_iscrizione_corso(client):
 
     with patch.object(app_module.mail, 'send', side_effect=RuntimeError('SMTP non disponibile')):
         resp = client.post('/iscrizione-corsi/disostruzione-pediatrica', data={
+            **BILLING_FORM,
             'nome': 'Mario Rossi',
             'codice_fiscale': 'RSSMRA80A01G482X',
             'telefono': '3331234567',
@@ -2415,6 +2417,7 @@ def test_iscrizione_laboratorio_infanzia_salva_richiesta(client):
     token = _csrf_iscrizione(client, 'laboratorio-infanzia')
 
     resp = client.post('/iscrizione-corsi/laboratorio-infanzia', data={
+        **BILLING_FORM,
         'nome': 'Anna Neri',
         'codice_fiscale': 'NRENNA90A41G482Z',
         'telefono': '3331234567',
@@ -2448,6 +2451,8 @@ def test_iscrizione_blsd_salva_richiesta_individuale(client):
     token = _csrf_iscrizione(client, 'blsd')
 
     resp = client.post('/iscrizione-corsi/blsd', data={
+        **ACADEMY_FORM,
+        **BILLING_FORM,
         'nome': 'Giulia Bianchi',
         'codice_fiscale': 'BNCGLI85A41G482Z',
         'telefono': '3331234567',
@@ -2464,7 +2469,7 @@ def test_iscrizione_blsd_salva_richiesta_individuale(client):
     })
 
     assert resp.status_code == 302
-    assert resp.headers['Location'] == '/iscrizione-corsi/conferma'
+    assert resp.headers['Location'] == '/iscrizione-corsi/conferma?corso=blsd'
     with flask_app.app_context():
         iscrizione = IscrizioneCorso.query.one()
         extra = iscrizione.extra_dict()
@@ -2504,6 +2509,7 @@ def test_iscrizione_blsd_non_accetta_azienda_da_form(client):
     token = _csrf_iscrizione(client, 'blsd')
 
     resp = client.post('/iscrizione-corsi/blsd', data={
+        **ACADEMY_FORM,
         'nome': 'Giulia Bianchi',
         'codice_fiscale': 'BNCGLI85A41G482Z',
         'telefono': '3331234567',
@@ -2607,6 +2613,7 @@ def test_ricontatto_blsd_non_richiede_checkbox_ridondanti(client):
     assert 'name="buono_stato_salute"' not in page.text
 
     response = client.post('/iscrizione-corsi/blsd', data={
+        **ACADEMY_FORM,
         'nome': 'Giulia Bianchi',
         'codice_fiscale': 'BNCGLI85A41G482Z',
         'telefono': '3331234567',
@@ -2746,6 +2753,7 @@ def test_iscrizione_coppia_occupa_due_posti(client):
     token = _csrf_iscrizione(client, 'disostruzione-pediatrica')
 
     resp = client.post('/iscrizione-corsi/disostruzione-pediatrica', data={
+        **BILLING_FORM,
         'nome': 'Mario Rossi',
         'codice_fiscale': 'RSSMRA80A01G482X',
         'telefono': '3331234567',
@@ -2879,6 +2887,7 @@ def test_coppia_ammessa_con_un_posto_residuo(client):
     token = _csrf_iscrizione(client, 'disostruzione-pediatrica')
 
     resp = client.post('/iscrizione-corsi/disostruzione-pediatrica', data={
+        **BILLING_FORM,
         'nome': 'Luisa Verdi',
         'codice_fiscale': 'VRDLSU90A41G482Y',
         'telefono': '3337654321',
@@ -2961,6 +2970,7 @@ def test_data_piena_senza_successiva_crea_lista_attesa(client):
     token = _csrf_iscrizione(client, 'disostruzione-pediatrica')
 
     resp = client.post('/iscrizione-corsi/disostruzione-pediatrica', data={
+        **BILLING_FORM,
         'nome': 'Luisa Verdi',
         'codice_fiscale': 'VRDLSU90A41G482Y',
         'telefono': '3337654321',
@@ -3040,6 +3050,7 @@ def test_lista_attesa_riusa_paziente_con_codice_fiscale_esatto(client):
     token = _csrf_iscrizione(client, 'disostruzione-pediatrica')
 
     response = client.post('/iscrizione-corsi/disostruzione-pediatrica', data={
+        **BILLING_FORM,
         'nome': 'Luisa Verdi',
         'codice_fiscale': 'vrdlsu90a41g482y',
         'telefono': '3337654321',
@@ -3148,6 +3159,7 @@ def test_admin_mostra_panoramica_iscritti_per_corso(client):
     token = _csrf_iscrizione(client, 'disostruzione-pediatrica')
 
     client.post('/iscrizione-corsi/disostruzione-pediatrica', data={
+        **BILLING_FORM,
         'nome': 'Mario Rossi',
         'codice_fiscale': 'RSSMRA80A01G482X',
         'telefono': '3331234567',
@@ -3228,7 +3240,9 @@ def test_admin_aggiunge_iscritto_manualmente_e_crea_rubrica(client):
 
     with patch.object(app_module.mail, 'send') as send_mock:
         resp = client.post('/admin/iscrizione-corso/aggiungi', data={
+            **BILLING_FORM,
             'corso_id': data_corso_id,
+            'manual_payment': 'Pagamento il giorno del corso',
             'nome': 'Anna Neri',
             'telefono': '3331234567',
             'email': 'anna@example.com',
@@ -3246,7 +3260,7 @@ def test_admin_aggiunge_iscritto_manualmente_e_crea_rubrica(client):
         })
 
     assert resp.status_code == 302
-    assert resp.headers['Location'] == f'/admin?corso_id={data_corso_id}#admin-corsi'
+    assert resp.headers['Location'] == f'/admin/pratica/Corso/{data_corso_id}#partecipanti-corso'
     assert send_mock.call_count == 1
     assert send_mock.call_args.args[0].recipients == ['anna@example.com']
     with flask_app.app_context():
@@ -3318,6 +3332,7 @@ def test_admin_richiama_persona_da_rubrica_senza_duplicarla(client):
 
     csrf = _login_admin(client)
     resp = client.post('/admin/iscrizione-corso/aggiungi', data={
+        **BILLING_FORM,
         'corso_id': data_corso_id,
         'persona_id': str(persona_id),
         'tipo_richiesta': 'richiesta_iscrizione',
@@ -3381,6 +3396,7 @@ def test_errore_email_non_perde_prenotazione_e_viene_registrato(client):
 
     with patch.object(app_module.mail, 'send', side_effect=RuntimeError('SMTP non disponibile')):
         resp = client.post('/prenota', data={
+            **BILLING_FORM,
             'nome': 'Mario Rossi',
             'telefono': '333 1234567',
             'email': 'mario@example.com',
@@ -3404,6 +3420,7 @@ def test_errore_email_non_perde_prenotazione_e_viene_registrato(client):
         assert appuntamento.stato == 'In attesa'
         assert appuntamento.consenso_privacy is True
         assert 'non inviata' in evento.messaggio
+        assert appuntamento.billing_details['street'] == BILLING_FORM['billing_street']
 
 
 @pytest.mark.parametrize(('target', 'expected'), [
@@ -4105,217 +4122,15 @@ def _csrf_admin(client):
     return token
 
 
-def test_modulo_privato_accompagnamento_rifiuta_condizioni_mancanti(client):
-    slug, _ = _crea_percorso_accompagnamento(slug='percorso-condizioni-test')
-    response = client.get(f'/iscrizione-accompagnamento/{slug}')
-    token = re.search(r'name="_csrf_token" value="([^"]+)"', response.text).group(1)
-
-    response = client.post(f'/iscrizione-accompagnamento/{slug}', data={
-        'nome': 'Luisa Verdi',
-        'telefono': '3331234567',
-        'email': 'luisa@example.com',
-        'codice_fiscale': 'VRDLSU90A41G482Y',
-        'data_presunta_parto': '2100-01-10',
-        'partner_presente': 'Si',
-        'consenso_privacy': 'on',
-        'consenso_dati_gravidanza': 'on',
-        '_csrf_token': token,
-    })
-
-    assert response.status_code == 200
-    assert 'Devi dichiarare di aver letto e accettato le Condizioni di iscrizione ai corsi.' in response.text
-    with flask_app.app_context():
-        assert IscrizioneCorso.query.count() == 0
-        assert PresenzaAccompagnamento.query.count() == 0
-
-
-def test_modulo_privato_accompagnamento_conferma_iscrizione_e_presenze(client):
-    slug, percorso_id = _crea_percorso_accompagnamento()
-    resp = client.get(f'/iscrizione-accompagnamento/{slug}')
-    assert resp.status_code == 200
-    assert 'infermiera, ostetrica, psicologa, osteopata e nutrizionista' in resp.text
-    assert 'name="condizioni_corso" required' in resp.text
-    assert 'href="/condizioni-iscrizione-corsi"' in resp.text
-    import re
-    token = re.search(r'name="_csrf_token" value="([^"]+)"', resp.text).group(1)
-
-    with patch.object(app_module.mail, 'send') as send_mock:
-        resp = client.post(f'/iscrizione-accompagnamento/{slug}', data={
-            'nome': 'Luisa Verdi',
-            'telefono': '3331234567',
-            'email': 'luisa@example.com',
-            'codice_fiscale': 'VRDLSU90A41G482Y',
-            'data_presunta_parto': '2100-01-10',
-            'partner_presente': 'Si',
-            'consenso_privacy': 'on',
-            'condizioni_corso': 'on',
-            'consenso_dati_gravidanza': 'on',
-            '_csrf_token': token,
-        })
-
-    assert resp.status_code == 302
-    assert resp.headers['Location'] == '/iscrizione-accompagnamento/conferma'
-    assert send_mock.call_count == 1
-    assert send_mock.call_args.args[0].recipients == [flask_app.config['MAIL_ADMIN_RECIPIENT']]
-    pagina_conferma = client.get('/iscrizione-accompagnamento/conferma')
-    assert '<h1>Richiesta ricevuta</h1>' in pagina_conferma.text
-    assert 'Il posto non è ancora confermato.' in pagina_conferma.text
-    assert 'non riceverai una mail automatica' in pagina_conferma.text
-    with flask_app.app_context():
-        iscrizione = IscrizioneCorso.query.one()
-        iscrizione_id = iscrizione.id
-        extra = iscrizione.extra_dict()
-        assert extra['condizioni_corso_versione'] == app_module.VERSIONE_CONDIZIONI_ISCRIZIONE_CORSI
-        assert extra['condizioni_corso_accettate_il']
-        assert iscrizione.percorso_accompagnamento_id == percorso_id
-        assert iscrizione.stato == 'Nuova'
-        assert iscrizione.tipo_richiesta == 'iscrizione_effettiva'
-        assert iscrizione.posti == 1
-        assert iscrizione.partecipazione == 'Coppia - partner si'
-        assert extra['data_presunta_parto'] == '2100-01-10'
-        assert extra['partner_presente'] == 'Si'
-        assert iscrizione.consenso_immagini is False
-        assert iscrizione.consenso_dati_gravidanza is True
-        assert iscrizione.consenso_dati_gravidanza_il is not None
-        assert iscrizione.persona_v2 is None
-        assert PersonaCorso.query.count() == 0
-        assert PresenzaAccompagnamento.query.count() == 9
-
-    csrf = _login_admin(client)
-    dettaglio = client.get(f'/admin/pratica/IscrizioneCorso/{iscrizione_id}')
-    assert 'Condizioni corsi' in dettaglio.text
-    assert 'Accettate · versione ' + app_module.VERSIONE_CONDIZIONI_ISCRIZIONE_CORSI in dettaglio.text
-    with patch.object(app_module.mail, 'send') as confirmation_send:
-        stato_resp = client.post(
-            f'/admin/iscrizione-corso/{iscrizione_id}/Confermato',
-            data={'_csrf_token': csrf},
-        )
-
-    assert stato_resp.status_code == 302
-    assert confirmation_send.call_count == 1
-    messaggio = confirmation_send.call_args.args[0]
-    assert messaggio.recipients == ['luisa@example.com']
-    assert 'Iscrizione confermata' in messaggio.subject
-    with flask_app.app_context():
-        iscrizione = db.session.get(IscrizioneCorso, iscrizione_id)
-        assert iscrizione.stato == 'Confermato'
-        assert iscrizione.persona_v2 is not None
-        assert iscrizione.persona_v2.nome == 'Luisa Verdi'
-        assert iscrizione.persona_v2.codice_fiscale == 'VRDLSU90A41G482Y'
-        assert PersonaCorso.query.count() == 0
-        assert Persona.query.count() == 1
-
-
-def test_capienza_percorso_privato_blocca_e_annullamento_riapre(client):
-    slug, percorso_id = _crea_percorso_accompagnamento(
-        slug='percorso-capienza-test',
-        capienza_coppie=1,
-    )
-    with flask_app.app_context():
-        percorso = db.session.get(PercorsoAccompagnamento, percorso_id)
-        iscrizione = IscrizioneCorso(
-            percorso_accompagnamento=percorso,
-            corso_tipo='accompagnamento-nascita',
-            corso_titolo=percorso.titolo,
-            nome='Luisa Verdi',
-            telefono='3331234567',
-            email='luisa@example.com',
-            codice_fiscale='VRDLSU90A41G482Y',
-            data_corso='Percorso di 9 incontri',
-            partecipazione='Coppia - partner si',
-            tipo_richiesta='iscrizione_effettiva',
-            posti=1,
-            consenso_privacy=True,
-            stato='Confermato',
-        )
-        db.session.add(iscrizione)
-        db.session.commit()
-        iscrizione_id = iscrizione.id
-
-    pieno = client.get(f'/iscrizione-accompagnamento/{slug}')
-    assert pieno.status_code == 200
-    assert 'Iscrizioni non disponibili' in pieno.text
-    assert 'name="codice_fiscale"' not in pieno.text
-
-    with flask_app.app_context():
-        iscrizione = db.session.get(IscrizioneCorso, iscrizione_id)
-        iscrizione.stato = 'Annullato'
-        db.session.commit()
-
-    riaperto = client.get(f'/iscrizione-accompagnamento/{slug}')
-    assert riaperto.status_code == 200
-    assert 'name="codice_fiscale"' in riaperto.text
-
-
-def test_errori_email_non_perdono_iscrizione_e_presenze_del_percorso(client):
-    slug, _ = _crea_percorso_accompagnamento(
-        slug='percorso-email-test',
-        capienza_coppie=2,
-    )
-    resp = client.get(f'/iscrizione-accompagnamento/{slug}')
-    token = re.search(r'name="_csrf_token" value="([^"]+)"', resp.text).group(1)
-
-    with patch.object(app_module.mail, 'send', side_effect=RuntimeError('SMTP non disponibile')):
-        resp = client.post(f'/iscrizione-accompagnamento/{slug}', data={
-            'nome': 'Luisa Verdi',
-            'telefono': '3331234567',
-            'email': 'luisa@example.com',
-            'codice_fiscale': 'VRDLSU90A41G482Y',
-            'data_presunta_parto': '2100-01-10',
-            'partner_presente': 'Si',
-            'consenso_privacy': 'on',
-            'condizioni_corso': 'on',
-            'consenso_dati_gravidanza': 'on',
-            '_csrf_token': token,
-        })
-
-    assert resp.status_code == 302
-    with flask_app.app_context():
-        iscrizione = IscrizioneCorso.query.one()
-        iscrizione_id = iscrizione.id
-        assert iscrizione.stato == 'Nuova'
-        assert PresenzaAccompagnamento.query.count() == 9
-        eventi = RegistroEvento.query.filter_by(
-            categoria='email',
-            entita_tipo='IscrizioneCorso',
-            entita_id=iscrizione.id,
-        ).all()
-        assert len(eventi) == 1
-        assert all(evento.esito == 'errore' for evento in eventi)
-
-    csrf = _login_admin(client)
-    with patch.object(app_module.mail, 'send', side_effect=RuntimeError('SMTP ancora non disponibile')):
-        conferma = client.post(
-            f'/admin/iscrizione-corso/{iscrizione_id}/Confermato',
-            data={'_csrf_token': csrf},
-        )
-
-    assert conferma.status_code == 302
-    with flask_app.app_context():
-        iscrizione = db.session.get(IscrizioneCorso, iscrizione_id)
-        assert iscrizione.stato == 'Confermato'
-        eventi = RegistroEvento.query.filter_by(
-            categoria='email',
-            entita_tipo='IscrizioneCorso',
-            entita_id=iscrizione.id,
-        ).all()
-        assert len(eventi) == 2
-        assert any('conferma percorso' in evento.messaggio for evento in eventi)
-
-
-def test_percorso_accompagnamento_chiuso_offre_un_contatto_utilizzabile(client):
-    slug, percorso_id = _crea_percorso_accompagnamento(slug='percorso-chiuso-test')
-    with flask_app.app_context():
-        percorso = db.session.get(PercorsoAccompagnamento, percorso_id)
-        percorso.stato = 'Chiuso'
-        db.session.commit()
-
-    resp = client.get(f'/iscrizione-accompagnamento/{slug}')
-
-    assert resp.status_code == 200
-    assert 'Iscrizioni non disponibili' in resp.text
-    assert 'href="tel:3806317175"' in resp.text
-    assert 'data-conversion="birth_private_closed_phone"' in resp.text
+def test_old_birth_invitations_cannot_create_bookings_or_payments(client):
+    slug, _ = _crea_percorso_accompagnamento()
+    path = f'/iscrizione-accompagnamento/{slug}'
+    assert client.get(path).location.endswith('/corso-accompagnamento-nascita')
+    with patch.object(app_module.mail, 'send') as send:
+        assert client.post(path, data=BILLING_FORM).status_code == 410
+        send.assert_not_called()
+    assert IscrizioneCorso.query.count() == 0
+    assert PresenzaAccompagnamento.query.count() == 0
 
 
 def test_conferma_accompagnamento_offre_il_ritorno_alla_home(client):
@@ -4670,7 +4485,7 @@ def test_admin_offerta_pagamento_e_questionario_sonno(client, app, monkeypatch):
         assert call.formula_scelta == 'affiancamento'
         assert call.prezzo_centesimi == 32000
         assert call.stato_pagamento == 'In attesa'
-        assert call.condizioni_versione == '2026-08-31'
+        assert call.condizioni_versione == '2026-11-19'
         assert call.condizioni_accettate_il is not None
         assert call.avvio_anticipato is True
         assert call.avvio_anticipato_accettato_il is not None
@@ -5309,6 +5124,7 @@ def test_aggiunta_corso_usa_durata_modificata_su_calendario(client, google_calen
     csrf = _login_admin(client)
     client.post('/admin/corso/aggiungi', data={
         'tipo': 'bls-d',
+        'academy_type': 'BLS-D / PBLS-D',
         'titolo': 'BLSD aziendale',
         'durata_ore': '4',
         'descrizione': 'Corso in azienda',
@@ -6253,6 +6069,7 @@ def test_admin_crea_appuntamento_in_attesa_con_scadenza(client):
     csrf = _login_admin(client)
 
     resp = client.post('/admin/appuntamento/aggiungi', data={
+        **BILLING_FORM,
         '_csrf_token': csrf,
         'persona_id': str(paziente_id),
         'nome': 'Mario Rossi',
@@ -6320,6 +6137,96 @@ def test_admin_non_collega_una_persona_archiviata(client):
         assert Appuntamento.query.count() == 0
 
 
+@pytest.mark.parametrize('tax_code', [' tstprs80a01g482x ', '', '   '])
+def test_admin_new_appointment_saves_optional_tax_code(client, tax_code):
+    csrf = _login_admin(client)
+    with patch.object(app_module, 'intervallo_occupato_da_calendario', return_value=False):
+        response = client.post('/admin/appuntamento/aggiungi', data={
+            **BILLING_FORM,
+            '_csrf_token': csrf,
+            'nome': 'Persona Test',
+            'codice_fiscale': tax_code,
+            'telefono': '3331234567',
+            'email': 'persona@example.test',
+            'servizio': 'Medicazione semplice',
+            'data': '2099-09-01',
+            'ora': '10:00',
+            'duration_minutes': '30',
+            'consenso_privacy': 'on',
+        }, headers={'X-Requested-With': 'XMLHttpRequest'})
+
+    assert response.status_code == 200
+    appointment = Appuntamento.query.one()
+    assert appointment.stato == 'In attesa'
+    assert appointment.note == ''
+    assert appointment.google_event_id is None
+    if tax_code.strip():
+        patient = Persona.query.one()
+        assert appointment.persona_v2 == patient
+        assert patient.codice_fiscale == 'TSTPRS80A01G482X'
+        assert patient.telefono == '3331234567'
+        assert patient.email == 'persona@example.test'
+        assert patient.anagrafica_da_verificare is True
+        consent = ConsensoPrivacyPaziente.query.filter_by(persona_v2_id=patient.id).one()
+        assert consent.entita_tipo == 'Appuntamento'
+        assert consent.entita_id == appointment.id
+        assert consent.accettato is True
+    else:
+        assert appointment.persona_v2 is None
+        assert Persona.query.count() == 0
+
+
+@pytest.mark.parametrize('failure', ['duplicate', 'ambiguous', 'too_long', 'busy', 'missing_contacts'])
+def test_admin_new_appointment_tax_code_errors_leave_no_partial_records(client, failure):
+    csrf = _login_admin(client)
+    existing_count = {'duplicate': 1, 'ambiguous': 2}.get(failure, 0)
+    for _ in range(existing_count):
+        db.session.add(Persona(nome='Persona Test', codice_fiscale='TSTPRS80A01G482X'))
+    db.session.commit()
+    with patch.object(app_module, 'intervallo_occupato_da_calendario', return_value=failure == 'busy'):
+        response = client.post('/admin/appuntamento/aggiungi', data={
+            '_csrf_token': csrf,
+            'nome': 'Nuova Persona Test',
+            'codice_fiscale': 'X' * 33 if failure == 'too_long' else 'tstprs80a01g482x',
+            'telefono': '3331234567',
+            'email': '' if failure == 'missing_contacts' else 'persona@example.test',
+            'servizio': 'Medicazione semplice',
+            'data': '2099-09-01',
+            'ora': '10:00',
+            'duration_minutes': '30',
+        }, headers={'X-Requested-With': 'XMLHttpRequest'})
+
+    assert response.status_code == (422 if failure in {'too_long', 'ambiguous'} else 409)
+    assert response.get_json()['ok'] is False
+    assert Persona.query.count() == existing_count
+    assert Appuntamento.query.count() == 0
+    assert ConsensoPrivacyPaziente.query.count() == 0
+
+
+def test_admin_new_appointment_does_not_overwrite_existing_patient_tax_code(client):
+    csrf = _login_admin(client)
+    patient = Persona(nome='Persona Test', codice_fiscale='TSTPRS80A01G482X')
+    db.session.add(patient)
+    db.session.commit()
+    with patch.object(app_module, 'intervallo_occupato_da_calendario', return_value=False):
+        response = client.post('/admin/appuntamento/aggiungi', data={
+            **BILLING_FORM,
+            '_csrf_token': csrf,
+            'persona_id': str(patient.id),
+            'codice_fiscale': 'X' * 33,
+            'servizio': 'Medicazione semplice',
+            'data': '2099-09-01',
+            'ora': '10:00',
+            'duration_minutes': '30',
+            'confirm_missing_contacts': '1',
+        }, headers={'X-Requested-With': 'XMLHttpRequest'})
+
+    assert response.status_code == 200
+    assert Appuntamento.query.one().persona_v2 == patient
+    assert Persona.query.count() == 1
+    assert patient.codice_fiscale == 'TSTPRS80A01G482X'
+
+
 def test_admin_chiede_conferma_json_se_mancano_i_contatti(client):
     csrf = _login_admin(client)
 
@@ -6354,6 +6261,7 @@ def test_admin_crea_appuntamento_senza_contatti_dopo_conferma(client):
     csrf = _login_admin(client)
 
     response = client.post('/admin/appuntamento/aggiungi', data={
+        **BILLING_FORM,
         '_csrf_token': csrf,
         'nome': 'Persona senza contatti',
         'telefono': '',
@@ -6426,6 +6334,10 @@ def test_admin_nuovo_appuntamento_usa_calendario_e_select_ora(client):
     assert '<option value="55">55</option>' in response.text
 
     form = response.text.split('id="admin-new-appointment-form"', 1)[1].split('</form>', 1)[0]
+    assert 'data-new-person-tax-code' in form
+    tax_code_input = re.search(r'<input name="codice_fiscale"[^>]*>', form).group(0)
+    assert 'maxlength="32"' in tax_code_input
+    assert 'required' not in tax_code_input
     service_options = re.search(r'<select name="servizio" required>(.*?)</select>', form, re.S).group(1)
     displayed_prices = {
         html.unescape(name): html.unescape(label)
@@ -6494,6 +6406,9 @@ def test_admin_supera_limite_online_solo_con_conferma_e_motivo(client):
         corso_id = corso.id
     csrf = _login_admin(client)
     dati = {
+        **BILLING_FORM,
+        **ACADEMY_FORM, 'academy_first_name': 'Persona', 'academy_last_name': 'extra',
+        'manual_payment': 'Pagamento già effettuato',
         '_csrf_token': csrf, 'corso_id': str(corso_id), 'nome': 'Persona extra',
         'telefono': '3337654321', 'email': 'extra@example.com', 'posti': '1',
         'partecipazione': 'Singolo', 'tipo_richiesta': 'iscrizione_effettiva', 'stato': 'Confermato',
@@ -7620,7 +7535,7 @@ def test_form_prenotazione_include_il_listino_aggiornato(client):
     assert 'data-price="80 €"' in resp.text
     assert 'data-service-price-summary' in resp.text
     assert 'Tariffa in studio' in resp.text
-    assert 'Ogni variazione viene comunicata prima della conferma.' in resp.text
+    assert 'Lo studio ti comunica eventuali variazioni prima di confermare l’appuntamento.' in resp.text
     assert 'data-service-name="Assistenza domiciliare"' not in resp.text
     assert resp.text.index('name="consenso_privacy"') < resp.text.index('data-service-price-summary')
     assert resp.text.index('data-service-price-summary') < resp.text.index('id="btn-invia"')
@@ -8070,3 +7985,49 @@ def test_paz_a2_cli_preserva_blocker_specifico_in_report_output_e_audit(app, run
 
 if __name__ == '__main__':
     pytest.main([__file__])
+
+
+@pytest.mark.parametrize('mode', ['showcase', 'full'])
+def test_sitemap_lists_canonical_public_pages_for_each_mode(client, monkeypatch, mode):
+    from xml.etree import ElementTree
+
+    origin = 'https://studio.example.invalid'
+    monkeypatch.setitem(flask_app.config, 'PUBLIC_BASE_URL', origin)
+    monkeypatch.setitem(flask_app.config, 'PUBLIC_SITE_MODE', mode)
+    response = client.get('/sitemap.xml')
+    assert response.mimetype == 'application/xml'
+    urls = [loc.text for loc in ElementTree.fromstring(response.data).findall('.//{*}loc')]
+    assert len(urls) == len(set(urls))
+    assert origin + '/iscrizione-corsi/blsd' in urls
+    assert (origin + '/iscrizione-corsi/svezzamento' in urls) == (mode == 'full')
+    for url in urls:
+        assert url.startswith(origin + '/')
+        page = client.get(url[len(origin):])
+        assert page.status_code == 200
+        assert f'<link rel="canonical" href="{url}">' in page.text
+        assert 'noindex' not in page.headers.get('X-Robots-Tag', '')
+        assert '<meta name="robots" content="noindex' not in page.text
+    assert origin + '/prenota' not in urls
+    monkeypatch.setitem(flask_app.config, 'APP_ENV', 'production')
+    robots = client.get('/robots.txt')
+    assert robots.mimetype == 'text/plain'
+    assert f'Sitemap: {origin}/sitemap.xml' in robots.text
+
+
+def test_showcase_answers_location_and_links_sleep_provider(client, monkeypatch):
+    import json
+    import re
+
+    monkeypatch.setitem(flask_app.config, 'PUBLIC_SITE_MODE', 'showcase')
+    faq = client.get('/faq').text
+    assert 'id="dove-si-trova-studio"' in faq
+    assert 'id="consulenze-online-presenza"' in faq
+    assert 'famiglie di tutta Italia' in faq
+    page = client.get('/consulenze-online').text
+    entities = {obj['@type']: obj for raw in re.findall(
+        r'<script type="application/ld\+json">(.*?)</script>', page, re.S
+    ) for obj in [json.loads(raw)]}
+    service, studio = entities['Service'], entities['MedicalBusiness']
+    assert service['areaServed'] == 'Italia'
+    assert service['provider']['@id'] == studio['founder']['@id']
+    assert service['availableChannel'][1]['serviceLocation']['@id'] == studio['@id']

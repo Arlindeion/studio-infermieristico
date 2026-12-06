@@ -83,8 +83,17 @@ class Config:
     BONIFICO_INTESTATARIO = os.environ.get('BONIFICO_INTESTATARIO')
     BONIFICO_IBAN = os.environ.get('BONIFICO_IBAN')
     NEXI_SANDBOX_ENABLED = False
+    # Prepared checkout remains unavailable until credentials and explicit activation.
+    NEXI_ONLY = True
+    NEXI_ENABLED = os.environ.get('NEXI_ENABLED', 'false').lower() in ['true', 'on', '1']
+    NEXI_ENVIRONMENT = os.environ.get('NEXI_ENVIRONMENT', 'sandbox')
+    NEXI_API_KEY = os.environ.get('NEXI_API_KEY')
     NEXI_SANDBOX_API_KEY = None
     NEXI_SANDBOX_ISOLATED = False
+    PAYPAL_SANDBOX_ENABLED = False
+    PAYPAL_SANDBOX_ISOLATED = False
+    PAYPAL_SANDBOX_CLIENT_ID = None
+    PAYPAL_SANDBOX_CLIENT_SECRET = None
     NEXI_COURSE_SANDBOX_ENABLED = os.environ.get(
         'NEXI_COURSE_SANDBOX_ENABLED', 'false'
     ).lower() in ['true', 'on', '1']
@@ -124,6 +133,11 @@ class ProductionConfig(Config):
 class TestingConfig(Config):
     """Configurazione di test applicativa, sempre isolata su SQLite in-memory."""
     TESTING = True
+    # Legacy regression fixtures opt into the new checkout in dedicated tests.
+    NEXI_ONLY = False
+    NEXI_ENABLED = False
+    NEXI_API_KEY = None
+    NEXI_ENVIRONMENT = 'sandbox'
     PUBLIC_SITE_MODE = 'full'
     NEXI_COURSE_SANDBOX_ENABLED = False
     NEXI_COURSE_SANDBOX_API_KEY = None
@@ -192,11 +206,27 @@ class PaymentSandboxConfig(TestingConfig):
     MAIL_ADMIN_RECIPIENT = None
 
 
+class PayPalSandboxConfig(TestingConfig):
+    """Local Pay Later experiment, with no real database, email or Calendar."""
+    TESTING = False
+    APP_ENV = 'paypal_sandbox'
+    PUBLIC_SITE_MODE = 'full'
+    PAYPAL_SANDBOX_ENABLED = True
+    PAYPAL_SANDBOX_ISOLATED = True
+    SECRET_KEY = secrets.token_hex(32)
+    MAIL_SERVER = None
+    MAIL_USERNAME = None
+    MAIL_PASSWORD = None
+    MAIL_DEFAULT_SENDER = 'sandbox@example.invalid'
+    MAIL_ADMIN_RECIPIENT = None
+
+
 config = {
     'development': DevelopmentConfig,
     'production': ProductionConfig,
     'testing': TestingConfig,
     'paz_a2_postgres_testing': PazA2PostgresTestingConfig,
     'payment_sandbox': PaymentSandboxConfig,
+    'paypal_sandbox': PayPalSandboxConfig,
     'default': DevelopmentConfig
 }

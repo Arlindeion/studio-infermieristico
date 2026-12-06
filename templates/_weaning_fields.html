@@ -1,0 +1,20 @@
+<fieldset class="form-gruppo" data-weaning-fields>
+    <legend>Laboratorio di svezzamento</legend>
+    <p>Acconto 12 €. Saldo in presenza 13 € con un adulto o 23 € con due. <a href="/condizioni-svezzamento">Termini del laboratorio di svezzamento</a></p>
+    <label>Adulti accompagnatori <select name="weaning_adults"><option value="1">1 adulto · 25 €</option><option value="2" {{ 'selected' if form_data.get('weaning_adults') == '2' }}>2 adulti · 35 €</option></select></label>
+    <label>Età del bambino in mesi <input type="number" min="0" max="999" name="age_months" value="{{ form_data.get('age_months', '') }}" required></label>
+    <label>Avete già iniziato lo svezzamento?
+        <select name="weaning_started" required><option value="">Seleziona</option>{% for answer in ['Sì', 'No'] %}<option {{ 'selected' if form_data.get('weaning_started') == answer }}>{{ answer }}</option>{% endfor %}</select>
+    </label>
+    <label data-show-for="weaning_started" data-value="Sì">Tipo di svezzamento
+        <select name="weaning_method" required><option value="">Seleziona</option>{% for method in weaning_methods %}<option {{ 'selected' if form_data.get('weaning_method') == method }}>{{ method }}</option>{% endfor %}</select>
+    </label>
+    <label data-show-for="weaning_method" data-value="Altro">Specifica il tipo <input name="other_method" maxlength="120" value="{{ form_data.get('other_method', '') }}" required></label>
+    <label>Il bambino ha allergie alimentari note?
+        <select name="known_allergies" required><option value="">Seleziona</option>{% for answer in ['Sì', 'No'] %}<option {{ 'selected' if form_data.get('known_allergies') == answer }}>{{ answer }}</option>{% endfor %}</select>
+    </label>
+    <label data-show-for="known_allergies" data-value="Sì">A quali alimenti è allergico? <textarea name="allergy_foods" maxlength="500" required>{{ form_data.get('allergy_foods', '') }}</textarea></label>
+    <p>Lo studio adatta le preparazioni alle allergie segnalate. Prima e durante gli assaggi potrai consultare un elenco unico con gli allergeni di ciascuna preparazione.</p>
+    <div class="checkbox-stack"><label><input type="checkbox" name="allergy_consent" required {{ 'checked' if form_data.get('allergy_consent') }}> <span>Acconsento al trattamento delle informazioni sulle allergie di mio figlio per la preparazione degli alimenti di questo laboratorio.</span></label></div>
+    <div class="checkbox-stack"><label><input type="checkbox" name="weaning_declaration" required {{ 'checked' if form_data.get('weaning_declaration') }}> <span>{{ weaning_declaration }}</span></label></div>
+</fieldset>

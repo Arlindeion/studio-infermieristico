@@ -1,0 +1,10 @@
+{% if extra.weaning and not iscrizione.archiviata_il %}
+{% set current = extra.current_allergies or extra.weaning %}
+<p><strong>Allergie:</strong> {{ current.foods or 'Nessuna nota' }} · {{ (current.updated_at or current.accepted_at)[:10] }}</p>
+<details><summary>Aggiorna allergie</summary>
+<form method="post" action="{{ url_for('update_workshop_allergies', id=iscrizione.id) }}">
+<input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+<label>Allergie note <select name="allergies">{% for value in ['Sì','No'] %}<option {{ 'selected' if value == current.allergies }}>{{ value }}</option>{% endfor %}</select></label>
+<label>Alimenti segnalati dal genitore <textarea name="foods" maxlength="500">{{ current.foods or '' }}</textarea></label>
+<button class="btn-azione">Salva aggiornamento</button></form></details>
+{% endif %}

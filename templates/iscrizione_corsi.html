@@ -54,6 +54,7 @@
         </article>
     </div>
 
+    {% if not showcase_mode %}<nav aria-label="Altri corsi in presenza"><a href="/iscrizione-corsi/baby-first-aid">Baby First Aid</a> · <a href="/iscrizione-corsi/incontro-sonno">Incontro sul sonno infantile</a> · <a href="/iscrizione-corsi/svezzamento">Laboratorio di svezzamento</a></nav>{% endif %}
     <div class="course-directory" id="elenco-corsi">
         <h2 class="visually-hidden">Corsi e laboratori disponibili</h2>
         <article class="course-directory-row percorso-sicurezza">
@@ -99,7 +100,7 @@
                 <div class="course-meta" aria-label="Dettagli corso accompagnamento alla nascita">
                     <span>In presenza</span>
                     <span>Coppie</span>
-                    <span>9 incontri</span>
+                    <span>{{ '9 incontri' if showcase_mode else '9+1 incontri' }}</span>
                 </div>
             </div>
             <a href="/iscrizione-corsi/accompagnamento-nascita" class="link-azione" data-conversion="course_directory_nascita">Scopri l'open day</a>

@@ -28,6 +28,7 @@ document.addEventListener('DOMContentLoaded', function() {
             '#admin-agenda': 'agenda',
             '#admin-richieste': 'richieste',
             '#admin-corsi': 'corsi',
+            '#admin-percorsi-accompagnamento': 'corsi',
             '#admin-nuovo-corso': 'nuovo-corso',
             '#admin-aziende': 'aziende',
             '#admin-pazienti': 'pazienti',
@@ -144,7 +145,17 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     if (corsoManualeSelect && tipoRichiestaManuale && opzioneOpenDayManuale) {
-        corsoManualeSelect.addEventListener('change', aggiornaDisponibilitaOpenDay);
+        function updateManualBilling() {
+            const fields = tipoRichiestaManuale.form.querySelector('[data-invoice-fields]');
+            fields.disabled = ['open_day', 'ricontatto'].includes(tipoRichiestaManuale.value);
+            fields.hidden = fields.disabled;
+        }
+        tipoRichiestaManuale.addEventListener('change', updateManualBilling);
+        corsoManualeSelect.addEventListener('change', function() {
+            aggiornaDisponibilitaOpenDay();
+            updateManualBilling();
+        });
+        updateManualBilling();
         aggiornaDisponibilitaOpenDay();
     }
 
@@ -202,7 +213,16 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         if (selezionePersona) {
+            const taxCodeField = nuovoAppuntamentoForm.querySelector('[data-new-person-tax-code]');
+            function updateTaxCodeField() {
+                const existingPerson = Boolean(selezionePersona.value);
+                taxCodeField.hidden = existingPerson;
+                nuovoAppuntamentoForm.elements.codice_fiscale.disabled = existingPerson;
+                if (existingPerson) nuovoAppuntamentoForm.elements.codice_fiscale.value = '';
+            }
+            updateTaxCodeField();
             selezionePersona.addEventListener('change', function() {
+                updateTaxCodeField();
                 const persona = this.value ? this.selectedOptions[0].dataset : {};
                 nuovoAppuntamentoForm.elements.nome.value = persona.nome || '';
                 nuovoAppuntamentoForm.elements.telefono.value = persona.telefono || '';

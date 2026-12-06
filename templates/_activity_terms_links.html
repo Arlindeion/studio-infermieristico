@@ -1,0 +1,11 @@
+<nav class="activity-terms-nav" aria-label="Condizioni per attività">
+    <h2>Condizioni per attività</h2>
+    <ol>
+        <li><a href="{{ course_terms_url('bls-d') }}">BLSD</a></li>
+        <li><a href="{{ course_terms_url('laboratorio-infanzia') }}">Laboratori</a></li>
+        <li><a href="{{ course_terms_url('disostruzione-pediatrica') }}">Disostruzione pediatrica e tagli sicuri</a></li>
+        {% if not showcase_mode %}{% for key, name in [('svezzamento', 'Laboratorio di svezzamento'), ('baby-first-aid', 'Baby First Aid'), ('incontro-sonno', 'Incontro sul sonno infantile')] %}
+        <li><a href="{{ course_terms_url(key) }}">{{ name }}</a></li>{% endfor %}{% endif %}
+        <li><a href="{{ url_for('condizioni_consulenza_sonno') }}">Consulenza sonno</a></li>
+    </ol>
+</nav>

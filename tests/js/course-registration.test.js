@@ -38,3 +38,31 @@ test('riporta gli errori al campo da correggere senza tornare in cima', () => {
     assert.match(script, /field\.validationMessage/);
     assert.match(script, /focus\(\{preventScroll: true\}\)/);
 });
+
+test('il pulsante usa i posti richiesti e la disponibilità della data scelta', () => {
+    const editions = fs.readFileSync(path.resolve(__dirname, '../../static/js/course-editions.js'), 'utf8');
+    const date = {value: '', selectedOptions: [{dataset: {seatLimit: '1', payable: '1'}}]};
+    const count = {value: '1'};
+    let update;
+    const form = {
+        elements: {data_corso: date, adult_count: count},
+        addEventListener(event, handler) { if (event === 'change') update = handler; },
+    };
+    const button = {form, dataset: {courseSubmit: 'bls-d'}};
+    const document = {
+        querySelector: () => null,
+        querySelectorAll: selector => selector === '[data-course-submit]' ? [button] : [],
+    };
+    require('node:vm').runInNewContext(editions, {document});
+    assert.equal(button.disabled, true);
+    date.value = '1';
+    update();
+    assert.equal(button.textContent, 'Prosegui al pagamento Nexi');
+    date.selectedOptions[0].dataset.payable = '0';
+    update();
+    assert.equal(button.disabled, true);
+    count.value = '2';
+    update();
+    assert.equal(button.disabled, false);
+    assert.equal(button.textContent, 'Richiedi un posto in lista d’attesa');
+});

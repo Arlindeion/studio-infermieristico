@@ -22,6 +22,7 @@
             <span>In questa fase non riceverai una mail automatica. Dopo la verifica dello studio, riceverai una mail soltanto quando l’iscrizione sarà confermata.</span>
         </div>
         {% endif %}
+        {% if request.args.get('corso') == 'blsd' and not lista_attesa %}<p>Invia la tua fototessera <a href="https://wa.me/393806317175">su WhatsApp allo studio</a> per il modulo Academy da firmare il giorno del corso.</p>{% endif %}
         <a href="/" class="btn">Torna alla homepage</a>
     </div>
 </section>

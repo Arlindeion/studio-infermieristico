@@ -1,8 +1,6 @@
 # Brief del progetto
 
-> Allineamento operativo del 22 ottobre 2026: stato del dominio, verifiche residue e prossimi sviluppi sono nella [roadmap corrente](ROADMAP.md), D-131–D-132. Questo documento resta un riferimento tematico, non autorizza apertura pubblica, spesa o nuove attivazioni.
-
-Ultimo aggiornamento: 20 ottobre 2026.
+> Per lo stato del dominio e del ramo completo consultare la [roadmap](ROADMAP.md). Per le quote e le condizioni dei nuovi acquisti fa fede la [decisione sul listino del 28 novembre](DECISIONS.md#d-147--listino-e-condizioni-delle-nuove-prenotazioni-dal-28-novembre-2026).
 
 ## Scopo
 
@@ -19,11 +17,9 @@ L'obiettivo del lancio non è vendere tutto immediatamente, ma aumentare il valo
 - Lo studio è in affitto.
 - Il sito è il progetto centrale da cui dipendono il lancio nazionale delle consulenze, le campagne e una presenza social più riconoscibile.
 
-## Priorità corrente: completare il collaudo privato, poi apertura scelta dal committente
+## Priorità corrente
 
-Dal 22 ottobre il dominio è collegato e utilizzabile con password, ma l'apertura anonima è esplicitamente rinviata al giorno scelto dal committente (D-131). Completare i controlli essenziali dei flussi esistenti, senza introdurre nuovi servizi. Piano e criteri di uscita sono soltanto in [ROADMAP.md](ROADMAP.md), fasi A–D, secondo D-123 e D-132.
-
-PayPal è sospeso fino a nuovo ordine. Le consulenze possono usare il bonifico con conferma manuale; corsi e prestazioni conservano i propri flussi. Campagna, nuove creatività, attivazione GA4/Meta, redesign ed estensioni del gestionale seguono la pubblicazione effettiva e la stabilizzazione del sito, non il solo collegamento DNS. Il precedente checkpoint congiunto sito/campagna del 15 settembre è storico e non è più un vincolo corrente.
+La vetrina raccoglie contatti. La priorità di sviluppo è completare il collaudo privato delle prenotazioni e degli acquisti sul ramo dedicato. Campagna, nuove creatività e attivazione degli strumenti di misurazione seguono la stabilizzazione dei flussi. [Piano di sviluppo](ROADMAP.md)
 
 ## Obiettivi 2026-2028
 

@@ -26,6 +26,10 @@ POST_A4_REQUIRED_TABLES = {
         "calendar_patient_decision", "sandbox_payment_attempt", "sandbox_course_payment_attempt",
     }),
 }
+POST_A4_REQUIRED_TABLES["aa481b2601fc"] = POST_A4_REQUIRED_TABLES["b7e2d9c4a601"]
+POST_A4_REQUIRED_TABLES["d143a6b9c201"] = POST_A4_REQUIRED_TABLES["aa481b2601fc"] | {"nexi_payment_attempt"}
+POST_A4_REQUIRED_TABLES["ce2711a90d04"] = POST_A4_REQUIRED_TABLES["d143a6b9c201"] | {"course_reminder"}
+POST_A4_REQUIRED_TABLES["f4a2d9c61305"] = POST_A4_REQUIRED_TABLES["ce2711a90d04"]
 POST_A4_DEPLOY_REVISIONS = tuple(POST_A4_REQUIRED_TABLES)
 PRE_A1_DEPLOY_REVISIONS = (
     "d91e6b4f2a30",

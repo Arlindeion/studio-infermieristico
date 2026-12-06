@@ -1,10 +1,33 @@
 # Roadmap di sviluppo e pubblicazione
 
+- 29 novembre 2026. Sul dominio la FAQ ha risposto HTTP 200, `/robots.txt` e `/sitemap.xml` HTTP 404. Il ramo completo ora genera la sitemap delle pagine informative disponibili nella modalità attiva e la segnala nel robots.txt di produzione. Verifica locale dei canonical e dei riferimenti strutturati a Selene, allo studio e al servizio sonno. La verifica di indicizzazione e visibilità richiede il rilascio e dati successivi di Search Console.
+
+- 29 novembre 2026. Revisione locale dei corsi completata su inserimenti manuali, lista d’attesa e condizioni accettate dalle coppie. Verificati 765 test Python e 64 JavaScript. Dodici prove richiedono ambienti dedicati PostgreSQL o PowerShell. I moduli di gruppo e le capienze admin sono stati controllati in Chrome a 1440 e 390 px.
+
+- 28 novembre 2026. Listino e condizioni aggiornati nel sito completo in sviluppo locale. Per il rilascio è prevista la migrazione `f4a2d9c61305` per la scadenza del questionario. [Decisione commerciale D-147](DECISIONS.md#d-147--listino-e-condizioni-delle-nuove-prenotazioni-dal-28-novembre-2026).
+
+- [ ] Prima della pubblicazione del sito completo, completare la [revisione dei testi dei corsi](CONTENT_AND_ASSETS.md#testi-dei-corsi-da-finalizzare).
+
+- 27 novembre 2026, D-146. Disponibili in locale il menu dei laboratori, il registro dei ricontatti manuali, gli aggiornamenti delle allergie e la scelta di avvisare gli iscritti quando cambia un incontro.
+- 27 novembre 2026, D-145. Implementati sul ramo completo i flussi corsi e i promemoria descritti nella [mappa dei flussi](SITE_MAP_AND_FLOWS.md#flusso-corsi-individuali). La migrazione `ce2711a90d04` è prevista per un futuro rilascio autorizzato.
+
+- 19 novembre 2026, D-144: separate localmente le condizioni BLSD, laboratori e disostruzione, copiando il testo generale senza modifiche alle clausole. Elenco delle quattro attività e link dei moduli aggiornati; sonno invariato rispetto alla versione precedente a questo intervento. Nessuna pubblicazione o migrazione inclusa.
+
+- 19 novembre 2026, D-143: predisposto Nexi come unico pagamento sul ramo completo. Prezzi per edizione ancora da fornire per BLSD, laboratori e percorso nascita; nuove credenziali assenti e checkout disabilitato di default. Disostruzione e sonno conservano gli importi approvati. Nessuna attivazione pubblica o migrazione reale. [Configurazione e limiti](OPERATIONS.md#predisposizione-nexi-per-il-sito-completo--d-143). Verifiche locali: 741 test Python superati, 12 saltati; 63 test JavaScript superati; pagine e campi admin controllati a 1440 e 390 px. Integrazioni simulate, nessuna richiesta al gateway.
+
+- 19 novembre 2026: prova locale PayPal sonno con credenziali sandbox, database in memoria e integrazioni simulate. Anche la sessione dedicata Pay Later SDK v6 ha mostrato il pagamento in unica soluzione insieme alle rate; nessuna approvazione o acquisizione eseguita. Non soddisfa quindi il requisito di offrire esclusivamente le rate. [Procedura e limiti](OPERATIONS.md#prova-locale-paypal-sonno--19-novembre-2026).
+
 - 19 novembre 2026, ramo del sito completo. Corrette le proposte di cambio orario, il recupero dei promemoria sonno dopo errore email e il cambio di persona in agenda. La riconciliazione degli acconti Nexi di prova protegge gli esiti definitivi quando il ritorno dal checkout e la notifica si sovrappongono.
 
-Revisione: **22 ottobre 2026**. Fonte unica delle priorità; registro delle scelte in [DECISIONS.md](DECISIONS.md), procedure in [OPERATIONS.md](OPERATIONS.md), prove e limiti in [VERIFICHE_RILASCIO_2026-10-22.md](VERIFICHE_RILASCIO_2026-10-22.md).
+- 18 novembre 2026, D-142, ramo del sito completo. Aggiunta la scelta facoltativa per le foto nel modulo di disostruzione con date disponibili.
+
+Le decisioni sono registrate in [DECISIONS.md](DECISIONS.md) e le procedure in [OPERATIONS.md](OPERATIONS.md).
 
 ## Stato attuale: vetrina pubblicata e verificata sul dominio
+
+- 18 novembre 2026, D-141: raccolta dati di fatturazione per prenotazioni individuali sul ramo del sito completo. Migrazione additiva aa481b2601fc; i dati delle pratiche precedenti restano facoltativi.
+
+- 18 novembre 2026, D-140: aggiunto sul ramo `codex/sito-completo` il codice fiscale facoltativo per la nuova persona dal modulo appuntamenti admin. Comportamento in [SITE_MAP_AND_FLOWS.md](SITE_MAP_AND_FLOWS.md#flusso-prestazioni-sanitarie). Verifiche locali: 653 test Python superati, 12 saltati, 56 test JavaScript superati; integrazioni simulate, nessuna migrazione o pubblicazione.
 
 - 18 novembre 2026, D-139: la vetrina resta pubblica e invariata; il lavoro corrente riguarda la finalizzazione del sito completo sul ramo dedicato. Regole vincolanti di separazione in [AGENTS.md](../AGENTS.md#branch-di-lavoro--disposizione-del-18-novembre-2026). Nessuna riattivazione pubblica di prenotazioni o pagamenti inclusa in questa disposizione.
 
@@ -16,6 +39,10 @@ Revisione: **22 ottobre 2026**. Fonte unica delle priorità; registro delle scel
 
 - Aggiornamento locale del 14 novembre 2026: Nexi sandbox esteso a disostruzione pediatrica e tagli sicuri, singolo 34 € e coppia 60 € (D-134). Sono preservate capienza, lista d'attesa e conferma manuale del posto; nessuna attivazione online. Evidenze in [NEXI_SANDBOX.md](NEXI_SANDBOX.md).
 - Aggiornamento locale del 13 novembre 2026: collaudo Nexi HPP su copia temporanea isolata (D-133) completato per desktop/mobile, Visa, 3DS, ritorno e notifiche HTTPS. Anomalia su due Mastercard di test da chiarire con Nexi; evidenze e limiti in [NEXI_SANDBOX.md](NEXI_SANDBOX.md). Non cambia lo stato del dominio, non attiva Nexi sul sito operativo e non riapre PayPal.
+
+## Candidata del 22 ottobre e piano di rilascio storico
+
+Le verifiche e le fasi A–D che seguono descrivono la candidata di ottobre. Per la vetrina vale il rilascio D-138, per i nuovi acquisti valgono D-143 e D-147. [Evidenze del 22 ottobre](VERIFICHE_RILASCIO_2026-10-22.md)
 
 - Il commit `3fe6033` è su `origin/main`; manual deploy confermato dal committente. Il ricontatto minimo è stato osservato sul servizio Render dopo il deploy.
 - `https://scstudioinfermieristico.it` funziona e richiede ancora la password, secondo conferma del committente. `APP_ENV=staging`, `STAGING_AUTH_*` conservate e `PUBLIC_BASE_URL` sul dominio definitivo: il collegamento del dominio non è un GO pubblico.

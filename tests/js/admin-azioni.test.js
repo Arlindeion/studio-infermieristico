@@ -9,15 +9,16 @@ const script = fs.readFileSync(
     'utf8'
 );
 
-test('scegliendo Nuova persona si cancellano i recapiti della selezione precedente', () => {
+test('il codice fiscale è disponibile solo per una nuova persona e non passa tra persone diverse', () => {
     const listeners = {};
     const personSelect = {
         value: '',
         selectedOptions: [{dataset: {nome: 'Persona Test', telefono: '3330000000', email: 'test@example.invalid'}}],
         addEventListener: (event, handler) => { listeners[event] = handler; },
     };
+    const taxCodeField = {hidden: false};
     const elements = Object.fromEntries(
-        ['nome', 'telefono', 'email', 'confirm_missing_contacts']
+        ['nome', 'telefono', 'email', 'codice_fiscale', 'confirm_missing_contacts']
             .map(name => [name, {value: '', disabled: false}])
     );
     const message = {textContent: '', hidden: true};
@@ -25,6 +26,7 @@ test('scegliendo Nuova persona si cancellano i recapiti della selezione preceden
         elements,
         addEventListener() {},
         querySelector: selector => ({
+            '[data-new-person-tax-code]': taxCodeField,
             '.admin-inline-form-message': message,
         })[selector] || null,
     };
@@ -38,8 +40,14 @@ test('scegliendo Nuova persona si cancellano i recapiti della selezione preceden
         })[id] || null,
     };
     vm.runInNewContext(script, {document});
+    assert.equal(taxCodeField.hidden, false);
+    assert.equal(elements.codice_fiscale.disabled, false);
+    elements.codice_fiscale.value = 'TSTPRS80A01G482X';
     personSelect.value = '1';
     listeners.change.call(personSelect);
+    assert.equal(taxCodeField.hidden, true);
+    assert.equal(elements.codice_fiscale.disabled, true);
+    assert.equal(elements.codice_fiscale.value, '');
     assert.equal(elements.nome.value, 'Persona Test');
     assert.equal(elements.telefono.value, '3330000000');
     assert.equal(elements.email.value, 'test@example.invalid');
@@ -50,6 +58,9 @@ test('scegliendo Nuova persona si cancellano i recapiti della selezione preceden
     assert.equal(elements.telefono.value, '');
     assert.equal(elements.email.value, '');
     assert.equal(elements.confirm_missing_contacts.value, '0');
+    assert.equal(taxCodeField.hidden, false);
+    assert.equal(elements.codice_fiscale.disabled, false);
+    assert.equal(elements.codice_fiscale.value, '');
 });
 
 test('apre il modal Calendar soltanto quando il server lo richiede', () => {

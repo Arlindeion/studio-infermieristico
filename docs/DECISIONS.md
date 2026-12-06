@@ -1150,3 +1150,59 @@ Una decisione sostituita non va cancellata: indicare quale nuova decisione la ri
 - Disposizione del committente: da questo momento modificare soltanto il ramo del sito completo, con prenotazioni e pagamenti, lasciando online la vetrina fino al collaudo e al futuro rilascio.
 - Attuazione: creato e selezionato localmente `codex/sito-completo` da `main` al commit `f9acb25`; i flussi completi erano già conservati nella modalità `full`. Nessuna duplicazione del database e nessun nuovo ambiente Render creato da questa operazione.
 - Regole operative: fonte unica in [AGENTS.md](../AGENTS.md#branch-di-lavoro--disposizione-del-18-novembre-2026). Nessuna modifica alla vetrina pubblica o alle integrazioni live. I pagamenti reali e il rilascio del sito completo restano passaggi distinti.
+
+## D-140 — Codice fiscale della nuova persona dall’agenda admin
+
+- Data: 2026-11-18.
+- Richiesta: poter inserire il codice fiscale scegliendo «Nuova persona» sotto l’agenda.
+- Scelta implementativa: campo facoltativo e persistenza nell’anagrafica già prevista dallo schema, collegata subito all’appuntamento quando il CF è presente. Evita una copia del dato nell’appuntamento e una migrazione; conserva il percorso senza CF. Non modifica automaticamente persone esistenti né unisce duplicati.
+- Comportamento dettagliato nella [fonte dei flussi](SITE_MAP_AND_FLOWS.md#flusso-prestazioni-sanitarie); sviluppo soltanto su `codex/sito-completo`, nessun deploy incluso.
+
+## D-141 — Dati per la fattura nelle prenotazioni individuali
+
+- Data: 18 novembre 2026. Il committente richiede i dati necessari alla fatturazione già al momento della prenotazione, anche per emettere la fattura di acconto.
+- Per corsi, laboratori e prestazioni a pagamento, compresi gli inserimenti manuali, si raccoglie l’intestatario persona fisica con nome, cognome, codice fiscale (o identificativo fiscale estero) e indirizzo completo obbligatorio: via e civico, CAP, comune, provincia o regione e Stato. La scheda della pratica conserva i dati forniti per quella specifica operazione, anche quando l’intestatario è diverso dal partecipante.
+- Ogni nuovo modulo di prenotazione a pagamento deve applicare il minimo comune prima di salvare o avviare l’incasso, con validazione sul server, consultazione amministrativa e cancellazione nella procedura di anonimizzazione. I ricontatti, le richieste di interesse e le attività gratuite non richiedono i nuovi campi. Le richieste aziendali restano contatti diretti.
+
+## D-142 — Foto durante il corso di disostruzione pediatrica
+
+- 18 novembre 2026. Il committente richiede una spunta facoltativa nel modulo di prenotazione. Il testo delimita il consenso alle foto del partecipante principale maggiorenne per documentazione didattica interna. Eventuali pubblicazioni, altri adulti e minori richiedono autorizzazioni distinte.
+- Il modulo registra la scelta positiva tra le autorizzazioni individuali revocabili in admin, con data, nominativo, testo e versione dell’informativa. Iscrizione, pagamento e proposte di laboratori sono indipendenti dalla scelta.
+
+## D-143 — Nexi unico pagamento; predisposizione senza attivazione
+
+- Data: 19 novembre 2026. Dopo le prove PayPal v5/v6, il committente sceglie per ora soltanto Nexi per corsi, laboratori e consulenza sonno. Chiede di preparare il codice di base; il prezziario sarà fornito in seguito.
+- Sul ramo del sito completo i nuovi acquisti propongono soltanto Nexi, senza PayPal, bonifico o rate. Disostruzione mantiene le quote e l'acconto del 50% già approvati; sonno mantiene pagamento integrale e prezzi approvati. BLSD, laboratori e percorso nascita richiedono quota e percentuale da pagare online per ogni edizione, inizialmente vuote: nessun valore viene dedotto dalle fasce del brief. Gli importi fittizi dei test non costituiscono un nuovo listino.
+- Open day gratuiti, raccolta interesse e liste d'attesa restano senza pagamento. Una richiesta a pagamento è salvata prima dell'invio alla pagina Nexi; conferma, nominativo in admin e questionario sonno seguono soltanto un esito verificato indipendentemente. Errori email non annullano il pagamento registrato.
+- La pagina Nexi è richiesta con `paymentService=CARDS`, escludendo anche PayPal e PayPal BNPL eventualmente abilitati nel gateway. Il sito non raccoglie i dati della carta. API e ritorni sono distinti per ambiente; nessuna chiave di test viene promossa a chiave reale.
+- Stato: predisposizione locale, `NEXI_ENABLED=false` di default; API, prezzi mancanti e collaudo con Nexi restano necessari. Nessuna attivazione, migrazione su dati reali, pubblicazione o incasso autorizzati. Le prove PayPal precedenti restano isolate e disabilitate nelle configurazioni normali.
+- Supera D-123 soltanto per il metodo previsto nei nuovi acquisti del sito completo; pagamenti storici e vetrina pubblica restano invariati. Procedura nella sezione dedicata di OPERATIONS.md.
+
+## D-144 — Condizioni distinte per attività, inizialmente identiche
+
+- Data: 19 novembre 2026. Il committente richiede pagine separate per BLSD, laboratori e disostruzione; per ora vanno copiate le condizioni generali, da modificare successivamente per ciascuna attività. La consulenza sonno ha già una pagina e va soltanto elencata.
+- Decisione: tre URL dedicati e tre fonti di testo indipendenti, con versione e aggiornamento propri. Il corpo delle clausole è copiato integralmente dalla versione generale `2026-11-19`; non sono introdotte nuove condizioni economiche o di rinuncia. Rendering e stile restano condivisi.
+- La pagina generale conserva il testo e offre l'elenco delle quattro attività. I moduli delle tre attività aprono il documento pertinente in una nuova scheda; le nuove richieste registrano documento, versione, testo e istante dell'accettazione. Pratiche storiche, percorso nascita e condizioni sonno restano invariati.
+- Solo sviluppo locale su `codex/sito-completo`, nessuna migrazione o pubblicazione. Fonti dei testi e URL in CONTENT_AND_ASSETS.md; flussi in SITE_MAP_AND_FLOWS.md.
+
+## D-145 — Gestione corsi e percorso nascita sul sito completo
+
+Il 27 novembre 2026 il committente ha scelto tre modalità per gli iscritti aggiunti dallo studio. Anche chi paga in presenza ha un posto confermato. I promemoria partono via email due giorni prima. Per il BLS-D lo studio stampa i moduli dell’Academy, riceve la fototessera via WhatsApp e raccoglie le firme in aula.
+
+L’open day ha una propria iscrizione pubblica. L’adesione al percorso 9+1 avviene direttamente con lo studio. In admin si registrano le date e gli indirizzi email per i promemoria. Questa decisione supera il precedente modulo privato e la vendita online del percorso completo. La libreria partecipa a uno dei nove incontri e il decimo si svolge in farmacia.
+
+Per lo svezzamento, lo studio adatta le preparazioni alle allergie dichiarate e rende disponibile un unico elenco degli allergeni per preparazione. La dichiarazione di allergie segue il normale flusso di conferma. La dichiarazione del genitore è riportata nel modulo. La vetrina resta disciplinata da D-138.
+
+## D-146 — Ricontatti manuali e aggiornamenti dei corsi
+
+Selene gestisce personalmente i ricontatti. Registra ogni tentativo e sceglie l’esito. Chi conferma interesse per un’altra data resta disponibile per un successivo contatto. Per chi si iscrive si collega la prenotazione confermata oppure, nel percorso 9+1, si aggiunge l’email all’elenco dei promemoria. Quando modifica un incontro Selene sceglie se avvisare i partecipanti.
+
+Per lo svezzamento il dettaglio dell’iscrizione conserva la dichiarazione iniziale del genitore. Selene può registrare un aggiornamento datato e consultare nell’elenco degli iscritti le informazioni più recenti.
+
+## D-147 — Listino e condizioni delle nuove prenotazioni dal 28 novembre 2026
+
+Il committente riferisce che il calendario dei corsi è vuoto e approva la decorrenza del nuovo listino dal 28 novembre sul sito completo. La fonte commerciale è il prospetto «PREZZI SITO» con le precisazioni successive. Quote, acconti fissi Nexi, capienze e condizioni per attività sono raccolti in `course_catalog.py`. La conferma conserva una copia delle condizioni accettate. L’Incontro sul sonno infantile è un corso di gruppo distinto dalla consulenza individuale online.
+
+Selene valuta il preavviso e può trasferire il credito alla prima edizione successiva, scegliendo se inviare l’email. Per Baby First Aid esegue personalmente il rimborso su Nexi e ne registra l’esito per il singolo adulto. Per l’incontro sonno conta un questionario per prenotazione. Il termine predefinito è tre giorni prima alle 18:00 e Selene può modificarlo per edizione. La consegna tardiva consente di partecipare e mantiene il recupero per una rinuncia nei termini.
+
+Resta aperta la decisione sul prezzo e sulla prenotazione di più bambini della stessa famiglia al laboratorio di svezzamento. Il programma e i testi di Baby First Aid saranno finalizzati con Selene prima del rilascio.

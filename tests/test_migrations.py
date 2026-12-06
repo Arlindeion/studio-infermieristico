@@ -42,9 +42,10 @@ EXPECTED_TABLES = {
     'calendar_patient_decision',
     'sandbox_payment_attempt',
     'sandbox_course_payment_attempt',
+    'nexi_payment_attempt',
 }
 
-LATEST_REVISION = 'b7e2d9c4a601'
+LATEST_REVISION = 'f4a2d9c61305'
 PATIENT_CUTOVER_REVISION = 'd4a7c2e9f610'
 
 
@@ -313,7 +314,7 @@ with app.app_context():
         _run_flask(env, 'db', 'downgrade', 'f3c8a1b6d902')
     with sqlite3.connect(database_path) as connection:
         assert connection.execute('SELECT COUNT(*) FROM sandbox_course_payment_attempt').fetchone()[0] == 1
-        assert connection.execute('SELECT version_num FROM alembic_version').fetchone()[0] == LATEST_REVISION
+        assert connection.execute('SELECT version_num FROM alembic_version').fetchone()[0] == 'b7e2d9c4a601'
 
 
 def test_upgrade_durata_appuntamento_preserva_righe_esistenti(tmp_path):

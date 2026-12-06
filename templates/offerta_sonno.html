@@ -5,6 +5,13 @@
 
 {% block contenuto %}
 <section class="sleep-offer-page">
+    {% if paypal_sandbox_mode %}
+    <div class="sleep-payment-state" role="status">
+        <p class="eyebrow">Ambiente di prova · PayPal</p>
+        <p>Proposta fittizia: usa soltanto un conto PayPal sandbox. Nessun incasso reale. Email simulate e Calendar disabilitato.</p>
+        {% if not paypal_sandbox_ready %}<p>Le credenziali di prova non sono ancora configurate.</p>{% endif %}
+    </div>
+    {% endif %}
     {% if sandbox_mode %}
     <div class="sleep-payment-state" role="status">
         <p class="eyebrow">Ambiente di prova</p>
@@ -37,7 +44,13 @@
         <div class="sleep-payment-state">
             <p class="eyebrow">Pagamento da verificare</p>
             <h2>{{ formula_labels.get(call.formula_scelta, call.formula_scelta) }}</h2>
-            {% if call.metodo_pagamento == 'nexi_sandbox' %}
+            {% if call.metodo_pagamento == 'nexi' %}
+            <p>La pratica sarà confermata dopo la verifica del pagamento Nexi.</p>
+            {% if nexi_payment and nexi_ready %}<p><a class="btn" href="{{ url_for('nexi_checkout.result', access_token=nexi_payment.access_token) }}">Controlla il pagamento Nexi</a></p>{% endif %}
+            {% elif call.metodo_pagamento == 'paypal_sandbox' and paypal_sandbox_payment %}
+            <p>Hai preparato un pagamento PayPal di prova. L’eventuale approvazione delle rate è decisa da PayPal.</p>
+            <p><a class="btn" href="{{ url_for('paypal_sleep_sandbox.checkout', access_token=paypal_sandbox_payment.access_token) }}">Apri PayPal di prova</a></p>
+            {% elif call.metodo_pagamento == 'nexi_sandbox' %}
             <p>Hai avviato un pagamento di prova con Nexi. L’esito viene verificato prima di confermare la pratica fittizia.</p>
             {% if sandbox_payment %}<p><a class="btn-azione blu" href="{{ url_for('nexi_sandbox.result', access_token=sandbox_payment.access_token) }}">Controlla il pagamento di prova</a></p>{% endif %}
             {% else %}
@@ -73,8 +86,18 @@
         </fieldset>
 
         <fieldset class="sleep-choice-fieldset">
-            <legend>2. Scegli il pagamento</legend>
+            <legend>2. Pagamento</legend>
             <div class="sleep-payment-methods">
+                {% if nexi_only %}
+                <input type="hidden" name="metodo_pagamento" value="nexi">
+                <p><strong>Pagamento sicuro con Nexi</strong><br>Versi l’intera quota sulla pagina protetta Nexi. Dopo la verifica del pagamento ricevi il questionario personale.</p>
+                {% if not nexi_ready %}<p class="sleep-payment-unavailable" role="status">Il pagamento online è in preparazione. La proposta è consultabile; nessun acquisto può essere completato.</p>{% endif %}
+                {% elif paypal_sandbox_mode %}
+                <label class="sleep-payment-method">
+                    <input type="radio" name="metodo_pagamento" value="paypal_sandbox" checked required {% if not paypal_sandbox_ready %}disabled{% endif %}>
+                    <span><strong>PayPal a rate · prova</strong><small>Il pulsante dedicato viene mostrato solo se PayPal lo rende disponibile. L’approvazione delle rate non è garantita.</small></span>
+                </label>
+                {% else %}
                 {% if sandbox_available %}
                 <label class="sleep-payment-method">
                     <input type="radio" name="metodo_pagamento" value="nexi_sandbox" {% if form_data.get('metodo_pagamento', call.metodo_pagamento) == 'nexi_sandbox' or (not bank_transfer_available and not paypal_available) %}checked{% endif %} required>
@@ -91,9 +114,16 @@
                     <input type="radio" name="metodo_pagamento" value="bonifico" {% if form_data.get('metodo_pagamento', call.metodo_pagamento) == 'bonifico' or (not paypal_available and bank_transfer_available) %}checked{% endif %} {% if not bank_transfer_available %}disabled{% endif %} required>
                     <span><strong>Bonifico bancario</strong><small>La conferma arriva dopo la verifica dell’accredito o della documentazione richiesta.</small></span>
                 </label>
+                {% endif %}
             </div>
-            {% if not bank_transfer_available and not paypal_available and not sandbox_available %}<p class="sleep-payment-unavailable">I metodi di pagamento non sono ancora attivi. La proposta resta consultabile, ma l’acquisto non può essere completato.</p>{% endif %}
+            {% if not nexi_only and not bank_transfer_available and not paypal_available and not sandbox_available and not paypal_sandbox_ready %}<p class="sleep-payment-unavailable">I metodi di pagamento non sono ancora attivi. La proposta resta consultabile, ma l’acquisto non può essere completato.</p>{% endif %}
         </fieldset>
+
+        {% if paypal_sandbox_mode or nexi_only %}
+        {% from '_billing_fields.html' import billing_fields with context %}
+        {{ billing_fields(form_data, 'paypal-sandbox-') }}
+        {% if paypal_sandbox_mode %}<p>Per il collaudo inserisci solo dati di fatturazione fittizi.</p>{% endif %}
+        {% endif %}
 
         <div class="sleep-contract-checks">
             <label class="sleep-contract-check">
@@ -107,7 +137,7 @@
             <p><strong>Se non selezioni la seconda casella, riceverai comunque subito il questionario, ma analisi e lavoro professionale non inizieranno prima che siano trascorsi 14 giorni dalla conferma del pagamento.</strong></p>
         </div>
 
-        <button class="btn" type="submit" {% if not bank_transfer_available and not paypal_available and not sandbox_available %}disabled{% endif %}>{% if sandbox_available %}Prosegui al pagamento di prova{% else %}Conferma la scelta della modalità di pagamento{% endif %}</button>
+        <button class="btn" type="submit" {% if (nexi_only and not nexi_ready) or (not nexi_only and not bank_transfer_available and not paypal_available and not sandbox_available and not paypal_sandbox_ready) %}disabled{% endif %}>{% if nexi_only %}Prosegui al pagamento Nexi{% elif sandbox_available or paypal_sandbox_mode %}Prosegui al pagamento di prova{% else %}Conferma la scelta della modalità di pagamento{% endif %}</button>
     </form>
         {% endif %}
     {% endif %}

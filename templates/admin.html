@@ -311,11 +311,14 @@
                     <div class="admin-inline-form-message" role="alert" aria-live="assertive" hidden></div>
                     <label>Persona esistente<select id="admin-appointment-person" name="persona_id"><option value="">Nuova persona</option>{% for persona in persone_corsi %}<option value="{{ persona.id }}" data-nome="{{ persona.nome_completo }}" data-telefono="{{ persona.telefono or '' }}" data-email="{{ persona.email or '' }}">{{ persona.nome_completo }}{% if persona.telefono %} · {{ persona.telefono }}{% endif %}</option>{% endfor %}</select></label>
                     <label>Nome<input name="nome" maxlength="100" autocomplete="name" required></label>
+                    <div data-new-person-tax-code><label>Codice fiscale <small>facoltativo, per la nuova persona</small><input name="codice_fiscale" maxlength="32" autocapitalize="characters" spellcheck="false"></label></div>
                     <div class="admin-contact-fields">
                         <label>Telefono <small>facoltativo</small><input name="telefono" inputmode="tel" autocomplete="tel"></label>
                         <label>Email <small>facoltativa</small><input name="email" type="email" autocomplete="email"></label>
                     </div>
                     <p class="admin-field-help">Se uno dei contatti manca, ti verrà chiesta conferma prima del salvataggio.</p>
+                {% from '_billing_fields.html' import billing_fields %}
+                {{ billing_fields({}, 'agenda-') }}
                     <label>Prestazione<select name="servizio" required><option value="">Seleziona</option>{% for categoria in prestazioni_categorie %}{% for prestazione in categoria.prestazioni %}<option value="{{ prestazione.nome }}">{{ prestazione.nome }} · {{ prestazione.prezzo }}</option>{% endfor %}{% endfor %}</select></label>
                     <div class="admin-date-field">
                         <label for="admin-appointment-date">Data</label>
@@ -893,132 +896,7 @@
 
     {% if corsi %}
     <div class="admin-course-tools">
-        <div class="form-corso manual-enrollment-panel">
-            <div class="manual-panel-heading">
-                <div>
-                    <p class="admin-eyebrow">Inserimento rapido</p>
-                    <h3>Aggiungi iscritto o partecipante</h3>
-                </div>
-                <span class="admin-total">{{ persone_corsi_count }} contatti in rubrica</span>
-            </div>
-            <p class="manual-panel-copy">Usa una persona già salvata oppure crea una nuova anagrafica. Nome ed età del bambino restano nella singola iscrizione finché non vengono registrati come persona distinta.</p>
-            <form method="POST" action="/admin/iscrizione-corso/aggiungi" class="form-admin-manuale">
-                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                <div class="form-riga">
-                    <div class="form-gruppo">
-                        <label for="manual-course-id">Corso o laboratorio *</label>
-                        <select name="corso_id" id="manual-course-id" required>
-                            <option value="">Seleziona corso</option>
-                            {% for c in corsi %}
-                            <option value="{{ c.id }}" data-corso-tipo="{{ c.tipo or '' }}" {% if corso_filtro_attivo and corso_filtro_attivo.id == c.id %}selected{% endif %}>
-                                {{ c.titolo }} - {{ c.data }}{% if c.ora %} ore {{ c.ora }}{% endif %}
-                            </option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div class="form-gruppo">
-                        <label for="persona-corso-select">Richiama dalla rubrica</label>
-                        <select name="persona_id" id="persona-corso-select">
-                            <option value="">Nuova persona/famiglia</option>
-                            {% for p in persone_corsi %}
-                            <option value="{{ p.id }}"
-                                    data-nome="{{ p.nome_completo }}"
-                                    data-telefono="{{ p.telefono or '' }}"
-                                    data-email="{{ p.email or '' }}"
-                                    data-codice-fiscale="{{ p.codice_fiscale or '' }}">
-                                {{ p.nome_completo }}{% if p.telefono %} · {{ p.telefono }}{% endif %}
-                            </option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                </div>
-
-                <div class="form-riga">
-                    <div class="form-gruppo">
-                        <label for="persona-corso-nome">Nome genitore/adulto *</label>
-                        <input type="text" name="nome" id="persona-corso-nome" placeholder="Es. Mario Rossi">
-                    </div>
-                    <div class="form-gruppo">
-                        <label for="persona-corso-telefono">Telefono *</label>
-                        <input type="tel" name="telefono" id="persona-corso-telefono" placeholder="Es. 3331234567">
-                    </div>
-                </div>
-
-                <div class="form-riga">
-                    <div class="form-gruppo">
-                        <label for="persona-corso-email">Email</label>
-                        <input type="email" name="email" id="persona-corso-email" placeholder="nome@email.it">
-                    </div>
-                    <div class="form-gruppo">
-                        <label for="persona-corso-codice-fiscale">Codice fiscale</label>
-                        <input type="text" name="codice_fiscale" id="persona-corso-codice-fiscale" placeholder="Facoltativo">
-                    </div>
-                </div>
-
-                <div class="form-riga">
-                    <div class="form-gruppo">
-                        <label for="persona-corso-nome-bambino">Nome bambino</label>
-                        <input type="text" name="nome_bambino" id="persona-corso-nome-bambino" placeholder="Es. Luca">
-                    </div>
-                    <div class="form-gruppo">
-                        <label for="persona-corso-eta-bambino">Età bambino</label>
-                        <input type="text" name="eta_bambino" id="persona-corso-eta-bambino" placeholder="Es. 8 mesi, 3 anni">
-                    </div>
-                </div>
-
-                <div class="form-riga">
-                    <div class="form-gruppo">
-                        <label for="manual-request-type">Flusso</label>
-                        <select name="tipo_richiesta" id="manual-request-type">
-                            <option value="iscrizione_effettiva">Iscrizione effettiva</option>
-                            <option value="richiesta_iscrizione">Richiesta iscrizione</option>
-                            <option value="open_day" id="manual-request-type-open-day">Open day</option>
-                            <option value="ricontatto">Da ricontattare</option>
-                        </select>
-                    </div>
-                    <div class="form-gruppo">
-                        <label for="manual-request-status">Stato</label>
-                        <select name="stato" id="manual-request-status">
-                            <option value="Confermato">Confermato</option>
-                            <option value="Nuova">Nuova</option>
-                            <option value="Contattato">Contattato</option>
-                            <option value="Annullato">Annullato</option>
-                        </select>
-                    </div>
-                    <div class="form-gruppo">
-                        <label for="manual-seats">Posti conteggiati</label>
-                        <input type="number" name="posti" id="manual-seats" min="0" step="1" value="1">
-                    </div>
-                </div>
-
-                <div class="form-riga">
-                    <div class="form-gruppo">
-                        <label for="manual-participation">Partecipazione</label>
-                        <input type="text" name="partecipazione" id="manual-participation" placeholder="Es. Iscrizione individuale, Coppia, Bambino/a">
-                    </div>
-                    <div class="form-gruppo">
-                        <label for="manual-enrollment-notes">Note iscrizione</label>
-                        <input type="text" name="note" id="manual-enrollment-notes" placeholder="Note legate a questo corso">
-                    </div>
-                </div>
-
-                <div class="manual-consensi">
-                    <label>
-                        <input type="checkbox" name="consenso_privacy" checked>
-                        <span>Presa visione dell’informativa registrata</span>
-                    </label>
-                    <small>L’eventuale autorizzazione immagini si registra nella scheda dell’iscrizione, separatamente per ogni persona.</small>
-                </div>
-                <div class="manual-consensi admin-capacity-override">
-                    <label><input type="checkbox" name="conferma_superamento_capienza" value="1"><span>Autorizzo l’eventuale superamento del limite online</span></label>
-                    <label for="manual-capacity-reason">Motivo dell’eccezione</label>
-                    <input type="text" name="superamento_capienza_motivo" id="manual-capacity-reason" placeholder="Obbligatorio solo se si supera capienza + 1">
-                </div>
-
-                <button type="submit" class="btn">Aggiungi al corso</button>
-            </form>
-        </div>
-
+        {% include '_course_manual_enrollment.html' %}
         <details class="rubrica-corsi-panel">
             <summary>
                 <span>Anagrafica Pazienti 2.0</span>
@@ -1047,16 +925,19 @@
     <div class="birth-path-admin" id="admin-percorsi-accompagnamento">
         <div class="admin-section-heading">
             <div>
-                <p class="admin-eyebrow">Modulo privato</p>
+                <p class="admin-eyebrow">{{ "Modulo privato" if showcase_mode else "Percorsi e incontri" }}</p>
                 <h2>Corso di accompagnamento alla nascita</h2>
             </div>
             <span class="admin-total">{{ panoramica_percorsi_accompagnamento|length }} edizioni</span>
         </div>
 
+        {% if showcase_mode %}
         <div class="form-corso birth-path-create">
             <h3>Crea edizione privata</h3>
             <form method="POST" action="/admin/percorso-accompagnamento/aggiungi">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                {% from '_edition_payment_fields.html' import edition_payment_fields %}
+                {{ edition_payment_fields(none, 'new-birth-') }}
                 <div class="form-riga">
                     <div class="form-gruppo">
                         <label for="birth-path-title">Titolo *</label>
@@ -1095,12 +976,21 @@
             </form>
         </div>
 
+        {% endif %}
         {% if panoramica_percorsi_accompagnamento %}
         <div class="birth-path-grid">
             {% for item in panoramica_percorsi_accompagnamento %}
             {% set percorso = item.percorso %}
             {% set presenze_percorso = presenze_accompagnamento.get(percorso.id, {}) %}
             <article class="birth-path-card">
+                {% if percorso.reminder_emails is not none %}
+                <h3>{{ percorso.titolo }}</h3>
+                <form method="post" action="{{ url_for('update_series_emails', id=percorso.id) }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    {% from '_birth_series_fields.html' import recipients %}{{ recipients(percorso.reminder_emails) }}
+                    <button type="submit" class="btn-azione">Salva destinatari</button>
+                </form>
+                {% else %}
                 <div class="birth-path-head">
                     <div>
                         <span class="course-status">{{ percorso.stato }}</span>
@@ -1108,7 +998,7 @@
                         <p>{{ percorso.descrizione or 'Percorso privato per iscrizione al corso completo.' }}</p>
                     </div>
                     <div class="birth-path-actions">
-                        <a href="{{ url_for('iscrizione_accompagnamento_privata', slug=percorso.slug) }}" class="btn-azione blu" target="_blank" rel="noopener noreferrer">Apri link</a>
+                        {% if showcase_mode %}<a href="{{ url_for('iscrizione_accompagnamento_privata', slug=percorso.slug) }}" class="btn-azione blu" target="_blank" rel="noopener noreferrer">Apri link</a>{% endif %}
                         <a href="{{ url_for('esporta_percorso_accompagnamento_pdf', id=percorso.id) }}" class="btn-azione verde">PDF iscritti</a>
                     </div>
                 </div>
@@ -1119,8 +1009,17 @@
                     <div><strong>{{ item.posti_liberi if item.posti_liberi is not none else '—' }}</strong><span>posti liberi</span></div>
                 </div>
 
-                <p class="private-link-copy">{{ public_url(url_for('iscrizione_accompagnamento_privata', slug=percorso.slug)) }}</p>
+                <details class="birth-path-details"><summary>Quota e pagamento</summary>
+                    <form method="post" action="{{ url_for('update_birth_course_pricing', id=percorso.id) }}">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        {% from '_edition_payment_fields.html' import edition_payment_fields %}
+                        {{ edition_payment_fields(percorso, 'birth-' ~ percorso.id ~ '-') }}
+                        <button class="btn-azione blu" type="submit">Salva quota</button>
+                    </form>
+                </details>
+                {% if showcase_mode %}<p class="private-link-copy">{{ public_url(url_for('iscrizione_accompagnamento_privata', slug=percorso.slug)) }}</p>{% endif %}
 
+                {% endif %}
                 <details class="birth-path-details" open>
                     <summary>Calendario incontri</summary>
                     {% if item.incontri %}
@@ -1129,15 +1028,18 @@
                         <li>
                             <strong>{{ incontro.numero }}. {{ incontro.professionista }}</strong>
                             <span>{{ incontro.tema }}</span>
-                            <small>{{ incontro.data }}{% if incontro.ora %} alle {{ incontro.ora }}{% endif %} · Studio infermieristico</small>
+                            <small>{{ incontro.data }}{% if incontro.ora %} alle {{ incontro.ora }}{% endif %}{{ '–' ~ incontro.end_time if incontro.end_time }} · {{ incontro.luogo or 'Studio infermieristico' }}</small>
                             <details class="meeting-edit"><summary>Modifica o archivia</summary>
-                                <form method="post" action="{{ url_for('modifica_incontro_accompagnamento', id=incontro.id) }}" data-confirm="Salvare le modifiche e informare i partecipanti elencati nell’edizione?">
+                                <form method="post" action="{{ url_for('modifica_incontro_accompagnamento', id=incontro.id) }}" {% if percorso.reminder_emails is none %}data-confirm="Salvare le modifiche e informare i partecipanti elencati nell’edizione?"{% endif %}>
                                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                                    <div class="form-riga"><input type="date" name="data" value="{{ incontro.data }}" required><input type="time" name="ora" value="{{ incontro.ora or '' }}"><input type="text" name="professionista" value="{{ incontro.professionista }}" required></div>
+                                    <div class="form-riga"><input type="date" name="data" value="{{ incontro.data }}" required><input type="time" name="ora" value="{{ incontro.ora or '' }}">{% if percorso.reminder_emails is not none %}<label>Fine <input type="time" name="end_time" value="{{ incontro.end_time }}" required></label><label>Luogo <input name="luogo" value="{{ incontro.luogo }}" required></label>{% else %}<input type="text" name="professionista" value="{{ incontro.professionista }}" required>{% endif %}</div>
                                     <input type="text" name="tema" value="{{ incontro.tema }}" required>
                                     <input type="text" name="note" value="{{ incontro.note or '' }}" placeholder="Note">
-                                    <label><input type="checkbox" name="conferma_notifiche" value="1"> Confermo l’invio ai {{ item.iscritti_count }} partecipanti</label>
-                                    <button class="btn-azione blu" type="submit">Salva e sincronizza</button>
+                                    {% if percorso.reminder_emails is not none %}
+                                    <button class="btn-azione" name="notify" value="no">Salva soltanto</button>
+                                    <button class="btn-azione blu" name="notify" value="yes">Salva e avvisa gli iscritti</button>
+                                    {% else %}<label><input type="checkbox" name="conferma_notifiche" value="1"> Confermo l’invio ai {{ item.iscritti_count }} partecipanti</label>
+                                    <button class="btn-azione blu" type="submit">Salva e sincronizza</button>{% endif %}
                                 </form>
                                 <form method="post" action="{{ url_for('archivia_incontro_accompagnamento', id=incontro.id) }}" data-confirm="Archiviare l’incontro? Le presenze resteranno nello storico."><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="btn-azione rosso" type="submit">Archivia incontro</button></form>
                             </details>
@@ -1153,7 +1055,7 @@
                         <div class="form-riga">
                             <div class="form-gruppo">
                                 <label for="meeting-number-{{ percorso.id }}">N.</label>
-                                <input type="number" name="numero" id="meeting-number-{{ percorso.id }}" min="1" max="9" step="1" value="{{ item.incontri_count + 1 if item.incontri_count < 9 else 9 }}" required>
+                                <input type="number" name="numero" id="meeting-number-{{ percorso.id }}" min="1" max="{{ 10 if percorso.reminder_emails is not none else 9 }}" step="1" value="{{ item.incontri_count + 1 }}" required>
                             </div>
                             <div class="form-gruppo">
                                 <label for="meeting-date-{{ percorso.id }}">Data *</label>
@@ -1165,7 +1067,10 @@
                             </div>
                         </div>
                         <div class="form-riga">
-                            <div class="form-gruppo">
+                            {% if percorso.reminder_emails is not none %}
+                            <label>Ora di fine <input type="time" name="end_time" required></label>
+                            <label>Luogo <input name="luogo" required maxlength="200"></label>
+                            {% else %}<div class="form-gruppo">
                                 <label for="meeting-professional-{{ percorso.id }}">Professionista *</label>
                                 <select name="professionista" id="meeting-professional-{{ percorso.id }}" required>
                                     <option value="">Seleziona</option>
@@ -1175,7 +1080,7 @@
                                     <option value="Osteopata">Osteopata</option>
                                     <option value="Nutrizionista">Nutrizionista</option>
                                 </select>
-                            </div>
+                            </div>{% endif %}
                             <div class="form-gruppo">
                                 <label for="meeting-topic-{{ percorso.id }}">Tema *</label>
                                 <input type="text" name="tema" id="meeting-topic-{{ percorso.id }}" placeholder="Es. Rientro a casa, allattamento, postura..." required>
@@ -1191,6 +1096,7 @@
                     </form>
                 </details>
 
+                {% if percorso.reminder_emails is none %}
                 <details class="birth-path-details">
                     <summary>Iscritti e presenze</summary>
                     {% if item.iscrizioni %}
@@ -1259,6 +1165,7 @@
                     <p class="nota">Nessuna iscrizione confermata per questa edizione.</p>
                     {% endif %}
                 </details>
+                {% endif %}
             </article>
             {% endfor %}
         </div>
@@ -1274,6 +1181,11 @@
     <div class="admin-filtri admin-filtri-corsi">
         <a href="{{ url_for('admin', tipo_corso=filtro_tipo_corso or None) }}#admin-corsi" class="filtro-btn {% if not corso_filtro_attivo and not filtro_iscrizioni %}attivo{% endif %}">Tutte da gestire</a>
         {% if filtro_tipo_corso == 'accompagnamento-nascita' %}<a href="{{ url_for('admin', tipo_corso=filtro_tipo_corso, iscrizioni='open_day') }}#admin-corsi" class="filtro-btn {% if filtro_iscrizioni == 'open_day' %}attivo{% endif %}">Open day</a>{% endif %}
+        {% if not showcase_mode %}
+        <a class="filtro-btn" href="{{ url_for('admin', iscrizioni='altra-data', tipo_corso=filtro_tipo_corso or none) }}#admin-corsi">Interessati ad altra data</a>
+        <a class="filtro-btn" href="{{ url_for('admin', iscrizioni='altra-data', tema='svezzamento', tipo_corso='laboratorio-infanzia') }}#admin-corsi">Altra data · Svezzamento</a>
+        <a class="filtro-btn" href="{{ url_for('admin', iscrizioni='gestiti', tipo_corso=filtro_tipo_corso or none) }}#admin-corsi">Ricontatti gestiti</a>
+        {% endif %}
         <a href="{{ url_for('admin', tipo_corso=filtro_tipo_corso or None, iscrizioni='ricontatto') }}#admin-corsi" class="filtro-btn {% if filtro_iscrizioni == 'ricontatto' %}attivo{% endif %}">Da ricontattare</a>
     </div>
 
@@ -1347,10 +1259,14 @@
                 </td>
                 <td><span class="badge">{{ i.stato }}</span></td>
                 <td class="azioni">
-                    <a class="btn-azione blu" href="{{ url_for('dettaglio_admin', tipo='IscrizioneCorso', entita_id=i.id) }}">Apri</a>
+                    <a class="btn-azione blu" href="{{ url_for('dettaglio_admin', tipo='IscrizioneCorso', entita_id=i.id) }}">{{ 'Gestisci ricontatto' if i.tipo_richiesta == 'ricontatto' and not showcase_mode else 'Apri' }}</a>
+                    {% if i.tipo_richiesta == 'ricontatto' and not showcase_mode %}
+                    {% set last_call = extra.get('callback_history', [])|selectattr('action','equalto','Tentativo senza risposta')|list|last %}
+                    {% if last_call %}<small>Ultimo tentativo {{ last_call.at[:16]|replace('T',' ') }}</small>{% endif %}
+                    {% else %}
                     {{ admin_post_action(url_for('aggiorna_stato_iscrizione_corso', id=i.id, stato='Contattato'), 'Contattato', 'blu') }}
                     {{ admin_post_action(url_for('aggiorna_stato_iscrizione_corso', id=i.id, stato='Confermato'), 'Conferma', 'verde', 'Confermare l’iscrizione di ' ~ i.nome ~ '? Verrà inviata la mail a ' ~ (i.email or 'email non indicata') ~ '.') }}
-                    {{ admin_post_action(url_for('aggiorna_stato_iscrizione_corso', id=i.id, stato='Annullato'), 'Annulla', 'rosso', 'Annullare la richiesta di ' ~ i.nome ~ '? Verrà inviata la relativa comunicazione a ' ~ (i.email or 'email non indicata') ~ '.') }}
+                    {{ admin_post_action(url_for('aggiorna_stato_iscrizione_corso', id=i.id, stato='Annullato'), 'Annulla', 'rosso', 'Annullare la richiesta di ' ~ i.nome ~ '? Verrà inviata la relativa comunicazione a ' ~ (i.email or 'email non indicata') ~ '.') }}{% endif %}
                 </td>
             </tr>
             {% endfor %}
@@ -1384,10 +1300,14 @@
                 {% if extra.data_presunta_parto %}<p><span>DPP</span> {{ extra.data_presunta_parto }}</p>{% endif %}
             </div>
             <div class="card-admin-azioni">
-                <a class="btn-azione blu" href="{{ url_for('dettaglio_admin', tipo='IscrizioneCorso', entita_id=i.id) }}">Apri</a>
+                <a class="btn-azione blu" href="{{ url_for('dettaglio_admin', tipo='IscrizioneCorso', entita_id=i.id) }}">{{ 'Gestisci ricontatto' if i.tipo_richiesta == 'ricontatto' and not showcase_mode else 'Apri' }}</a>
+                    {% if i.tipo_richiesta == 'ricontatto' and not showcase_mode %}
+                    {% set last_call = extra.get('callback_history', [])|selectattr('action','equalto','Tentativo senza risposta')|list|last %}
+                    {% if last_call %}<small>Ultimo tentativo {{ last_call.at[:16]|replace('T',' ') }}</small>{% endif %}
+                    {% else %}
                 {{ admin_post_action(url_for('aggiorna_stato_iscrizione_corso', id=i.id, stato='Contattato'), 'Contattato', 'blu') }}
                 {{ admin_post_action(url_for('aggiorna_stato_iscrizione_corso', id=i.id, stato='Confermato'), 'Conferma', 'verde', 'Confermare l’iscrizione di ' ~ i.nome ~ '? Verrà inviata la mail a ' ~ (i.email or 'email non indicata') ~ '.') }}
-                {{ admin_post_action(url_for('aggiorna_stato_iscrizione_corso', id=i.id, stato='Annullato'), 'Annulla', 'rosso', 'Annullare la richiesta di ' ~ i.nome ~ '? Verrà inviata la relativa comunicazione a ' ~ (i.email or 'email non indicata') ~ '.') }}
+                {{ admin_post_action(url_for('aggiorna_stato_iscrizione_corso', id=i.id, stato='Annullato'), 'Annulla', 'rosso', 'Annullare la richiesta di ' ~ i.nome ~ '? Verrà inviata la relativa comunicazione a ' ~ (i.email or 'email non indicata') ~ '.') }}{% endif %}
             </div>
         </div>
         {% endfor %}
@@ -1410,6 +1330,9 @@
         <h3>Dati della nuova edizione</h3>
         <form method="POST" action="/admin/corso/aggiungi">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            {% from '_edition_payment_fields.html' import edition_payment_fields %}
+            {% if not showcase_mode %}<label data-sleep-deadline hidden>Scadenza questionario <input type="datetime-local" name="questionnaire_deadline"><small>Se lasci vuoto, tre giorni prima dell’incontro alle 18:00.</small></label>{% endif %}
+            <fieldset data-single-edition data-paid-edition>{{ edition_payment_fields(none, 'new-course-') }}</fieldset>
             <div class="form-riga">
                 <div class="form-gruppo">
                     <label for="tipo-corso-admin">Tipo corso *</label>
@@ -1417,11 +1340,15 @@
                         <option value="">Seleziona tipo</option>
                         {% for valore, corso_tipo in corsi_admin_tipi.items() %}
                         <option value="{{ valore }}"
-                                data-titolo="{{ corso_tipo.titolo }}"
-                                data-durata="{{ corso_tipo.durata_ore }}">
-                            {{ corso_tipo.label }}
+                                data-capacity="{{ course_capacity.get(valore, '') if not showcase_mode else '' }}" data-titolo="{{ "Open day nascita" if valore == "accompagnamento-nascita" and not showcase_mode else corso_tipo.titolo }}"
+                                data-durata="{{ corso_tipo.durata_ore or '' }}">
+                            {{ "Open day nascita" if valore == "accompagnamento-nascita" and not showcase_mode else corso_tipo.label }}
                         </option>
                         {% endfor %}
+                        {% if not showcase_mode %}
+                        <option value="weaning" data-capacity="{{ course_capacity['svezzamento'] }}" data-titolo="Laboratorio di svezzamento" data-durata="2">Laboratorio di svezzamento</option>
+                        <option value="birth-series" data-titolo="Accompagnamento alla nascita · 9+1 incontri">Accompagnamento alla nascita · percorso 9+1</option>
+                        {% endif %}
                     </select>
                 </div>
                 <div class="form-gruppo">
@@ -1429,6 +1356,16 @@
                     <input type="text" name="titolo" id="titolo-corso-admin" placeholder="Es. BLSD aziendale" required>
                 </div>
             </div>
+            {% if not showcase_mode %}
+            <fieldset data-academy-edition hidden disabled>{% from '_academy_fields.html' import course_type %}{{ course_type(none) }}</fieldset>
+            <fieldset data-birth-series hidden disabled>
+                {% from '_birth_series_fields.html' import recipients, meeting_row %}
+                {{ recipients([]) }}<div data-meeting-list>{{ meeting_row() }}</div>
+                <template data-meeting-template>{{ meeting_row() }}</template>
+                <button type="button" class="btn-azione" data-add-meeting>Aggiungi incontro</button>
+            </fieldset>
+            {% endif %}
+            <fieldset data-single-edition>
             <div class="form-riga">
                 <div class="form-gruppo">
                     <label for="durata-corso-admin">Durata *</label>
@@ -1467,6 +1404,7 @@
                 <label for="course-description-admin">Descrizione</label>
                 <textarea name="descrizione" id="course-description-admin" rows="3" placeholder="Breve descrizione del corso..."></textarea>
             </div>
+            </fieldset>
             <button type="submit" class="btn">Aggiungi corso</button>
         </form>
     </div>
@@ -1581,5 +1519,6 @@
     {% endif %}
 </section>
 
-<script src="{{ url_for('static', filename='js/admin-azioni.js') }}?v=2.0"></script>
+<script src="{{ url_for('static', filename='js/admin-azioni.js') }}?v=2.2"></script>
+{% if not showcase_mode %}<script src="{{ url_for('static', filename='js/course-editions.js') }}" defer></script>{% endif %}
 {% endblock %}

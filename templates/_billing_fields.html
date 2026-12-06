@@ -1,0 +1,18 @@
+{% macro billing_fields(values, prefix) -%}
+<fieldset class="form-gruppo" data-invoice-fields>
+    <legend>Dati per la fattura</legend>
+    <p>Inserisci i dati della persona a cui intestare la fattura, anche se è diversa da chi partecipa. Se l’indirizzo è all’estero e non ha una provincia o un codice postale, scrivi “N/A” nel relativo campo.</p>
+    {% for row in billing_field_specs|batch(2) %}
+    <div class="form-riga">
+        {% for key, label, limit, token in row %}
+        <div class="form-gruppo">
+            <label for="{{ prefix }}billing_{{ key }}">{{ label }} *</label>
+            <input id="{{ prefix }}billing_{{ key }}" name="billing_{{ key }}" type="text"
+                   value="{{ values.get('billing_' ~ key, 'Italia' if key == 'country' else '') }}"
+                   maxlength="{{ limit }}" autocomplete="{{ 'section-invoice billing ' ~ token if token != 'off' else 'off' }}" required>
+        </div>
+        {% endfor %}
+    </div>
+    {% endfor %}
+</fieldset>
+{%- endmacro %}

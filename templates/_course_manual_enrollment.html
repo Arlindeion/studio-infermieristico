@@ -1,0 +1,139 @@
+<div class="form-corso manual-enrollment-panel">
+            <div class="manual-panel-heading">
+                <div>
+                    <p class="admin-eyebrow">Inserimento rapido</p>
+                    <h3>Aggiungi iscritto o partecipante</h3>
+                </div>
+                <span class="admin-total">{{ persone_corsi_count }} contatti in rubrica</span>
+            </div>
+            <p class="manual-panel-copy">Usa una persona già salvata oppure crea una nuova anagrafica. Nome ed età del bambino restano nella singola iscrizione finché non vengono registrati come persona distinta.</p>
+            <form method="POST" action="/admin/iscrizione-corso/aggiungi" class="form-admin-manuale">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                {% if callback %}<input type="hidden" name="callback_id" value="{{ callback.id }}">{% endif %}
+                <div class="form-riga">
+                    <div class="form-gruppo">
+                        <label for="manual-course-id">Corso o laboratorio *</label>
+                        <select name="corso_id" id="manual-course-id" required>
+                            <option value="">Seleziona corso</option>
+                            {% for c in corsi %}
+                            <option value="{{ c.id }}" data-corso-tipo="{{ c.tipo or '' }}" data-weaning="{{ 1 if c.weaning else 0 }}" {% if corso_filtro_attivo and corso_filtro_attivo.id == c.id %}selected{% endif %}>
+                                {{ c.titolo }} - {{ c.data }}{% if c.ora %} ore {{ c.ora }}{% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-gruppo">
+                        <label for="persona-corso-select">Richiama dalla rubrica</label>
+                        <select name="persona_id" id="persona-corso-select">
+                            <option value="">Nuova persona/famiglia</option>
+                            {% for p in persone_corsi %}
+                            <option value="{{ p.id }}"
+                                    data-nome="{{ p.nome_completo }}"
+                                    data-telefono="{{ p.telefono or '' }}"
+                                    data-email="{{ p.email or '' }}"
+                                    data-codice-fiscale="{{ p.codice_fiscale or '' }}">
+                                {{ p.nome_completo }}{% if p.telefono %} · {{ p.telefono }}{% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-riga">
+                    <div class="form-gruppo">
+                        <label for="persona-corso-nome">Nome genitore/adulto *</label>
+                        <input type="text" name="nome" id="persona-corso-nome" value="{{ callback.nome or '' if callback else '' }}" placeholder="Es. Mario Rossi">
+                    </div>
+                    <div class="form-gruppo">
+                        <label for="persona-corso-telefono">Telefono *</label>
+                        <input type="tel" name="telefono" id="persona-corso-telefono" value="{{ callback.telefono or '' if callback else '' }}" placeholder="Es. 3331234567">
+                    </div>
+                </div>
+
+                <div class="form-riga">
+                    <div class="form-gruppo">
+                        <label for="persona-corso-email">Email</label>
+                        <input type="email" name="email" id="persona-corso-email" value="{{ callback.email or '' if callback else '' }}" placeholder="nome@email.it">
+                    </div>
+                    <div class="form-gruppo">
+                        <label for="persona-corso-codice-fiscale">Codice fiscale</label>
+                        <input type="text" name="codice_fiscale" id="persona-corso-codice-fiscale" placeholder="Facoltativo">
+                    </div>
+                </div>
+
+                <div class="form-riga">
+                    <div class="form-gruppo">
+                        <label for="persona-corso-nome-bambino">Nome bambino</label>
+                        <input type="text" name="nome_bambino" id="persona-corso-nome-bambino" placeholder="Es. Luca">
+                    </div>
+                    <div class="form-gruppo">
+                        <label for="persona-corso-eta-bambino">Età bambino</label>
+                        <input type="text" name="eta_bambino" id="persona-corso-eta-bambino" placeholder="Es. 8 mesi, 3 anni">
+                    </div>
+                </div>
+
+                {% if not showcase_mode %}
+                {% from '_academy_fields.html' import participant_fields %}
+                {{ participant_fields({}) }}
+                <p data-weaning-admin-note>Registra le risposte e le dichiarazioni fornite dal genitore per questo laboratorio.</p>
+                {% with form_data={} %}{% include '_weaning_fields.html' %}{% endwith %}
+                <fieldset class="form-gruppo" data-manual-payment>
+                    <label>Pagamento <select name="manual_payment" required><option value="">Seleziona il pagamento</option>{% for option in manual_payments %}<option>{{ option }}</option>{% endfor %}</select></label>
+                </fieldset>
+                {% endif %}
+                {% from '_billing_fields.html' import billing_fields %}
+                {{ billing_fields({}, 'course-') }}
+                <div class="form-riga">
+                    <div class="form-gruppo">
+                        <label for="manual-request-type">Flusso</label>
+                        <select name="tipo_richiesta" id="manual-request-type">
+                            <option value="iscrizione_effettiva">Iscrizione effettiva</option>
+                            <option value="richiesta_iscrizione">Richiesta iscrizione</option>
+                            <option value="open_day" id="manual-request-type-open-day">Open day</option>
+                            <option value="ricontatto">Da ricontattare</option>
+                        </select>
+                    </div>
+                    <div class="form-gruppo">
+                        <label for="manual-request-status">Stato</label>
+                        <select name="stato" id="manual-request-status">
+                            <option value="Confermato">Confermato</option>
+                            <option value="Nuova">Nuova</option>
+                            <option value="Contattato">Contattato</option>
+                            <option value="Annullato">Annullato</option>
+                        </select>
+                    </div>
+                    <div class="form-gruppo">
+                        <label for="manual-seats">Posti conteggiati</label>
+                        <input type="number" name="posti" id="manual-seats" min="0" step="1" value="1">
+                        <small data-individual-entry-note hidden>Aggiungi un adulto alla volta, con una scheda per partecipante.</small>
+                    </div>
+                </div>
+
+                <div class="form-riga">
+                    <div class="form-gruppo">
+                        <label for="manual-participation">Partecipazione</label>
+                        <input type="text" name="partecipazione" list="course-participation-options" id="manual-participation" placeholder="Es. Iscrizione individuale, Coppia, Bambino/a">
+                    </div>
+                    <datalist id="course-participation-options"><option value="Singolo 34 euro"><option value="Coppia 60 euro"><option value="Iscrizione individuale"></datalist>
+                    <div class="form-gruppo">
+                        <label for="manual-enrollment-notes">Note iscrizione</label>
+                        <input type="text" name="note" id="manual-enrollment-notes" placeholder="Note legate a questo corso">
+                    </div>
+                </div>
+
+                <div class="manual-consensi">
+                    <label>
+                        <input type="checkbox" name="consenso_privacy" checked>
+                        <span>Presa visione dell’informativa registrata</span>
+                    </label>
+                    <small>L’eventuale autorizzazione immagini si registra nella scheda dell’iscrizione, separatamente per ogni persona.</small>
+                </div>
+                <div class="manual-consensi admin-capacity-override">
+                    <label><input type="checkbox" name="conferma_superamento_capienza" value="1"><span>Autorizzo l’eventuale superamento del limite online</span></label>
+                    <label for="manual-capacity-reason">Motivo dell’eccezione</label>
+                    <input type="text" name="superamento_capienza_motivo" id="manual-capacity-reason" placeholder="Obbligatorio solo se si supera capienza + 1">
+                </div>
+
+                <button type="submit" class="btn">Aggiungi al corso</button>
+            </form>
+        </div>

@@ -6,7 +6,7 @@ Il contesto dell'attività, l'identità e le priorità non sono duplicati in que
 
 ## Priorità corrente
 
-Al 22 ottobre 2026 il dominio `https://scstudioinfermieristico.it` funziona con password, secondo conferma del committente: resta staging protetto, non pubblico. `3fe6033` è stato distribuito con deploy manuale confermato; ricontatto minimo verificato sul servizio. La [roadmap di sviluppo](docs/ROADMAP.md) separa collaudo privato, GO futuro, P1 e P2; [checklist](docs/PRE_GO_LIVE_CHECKLIST.md) ed [evidenze](docs/VERIFICHE_RILASCIO_2026-10-22.md) distinguono prove e attività mancanti. PayPal resta sospeso; sonno con bonifico manuale. Configurazione dominio e backup attuali in [OPERATIONS.md](docs/OPERATIONS.md), decisioni D-128–D-132.
+Il riferimento per la vetrina pubblica è `main`. Sul ramo `codex/sito-completo` si collaudano in privato prenotazioni, gestione dei corsi e pagamenti. La [roadmap](docs/ROADMAP.md) riporta l’ultimo rilascio documentato, le verifiche locali e le attività aperte prima della pubblicazione del sito completo.
 
 ## Stack
 

@@ -49,6 +49,8 @@ Aggiornamento del 17 novembre 2026 (D-138): il committente riferisce che il sito
 
 Il sito è una vetrina autorevole con un gestionale commerciale leggero. Deve sostenere una crescita controllata e generare contatti qualificati.
 
+Aggiornamento del 19 novembre 2026 (D-143), solo ramo completo: predisporre Nexi come unico pagamento per nuovi acquisti di corsi, laboratori e sonno, senza attivarlo. Il prezziario mancante verrà fornito in seguito; nessuna cifra va dedotta dal brief. Il riferimento al bonifico sottostante resta storico per i nuovi acquisti. Le regole di isolamento, divieto di incassi reali e separazione dalla vetrina restano vincolanti.
+
 Gerarchia commerciale:
 
 1. corsi in presenza, già validati;
@@ -101,6 +103,10 @@ WhatsApp è appropriato per persone indecise sulla call sonno, aziende/gruppi e 
 La consulenza del sonno resta disponibile online a livello nazionale. Un eventuale limite geografico della campagna è una scelta tattica di spesa e non modifica pubblico, posizionamento o testi della landing.
 
 Le regole dettagliate su stati, capienza, coppie, modifiche e conferme sono in `docs/SITE_MAP_AND_FLOWS.md`. Non modificarle implicitamente durante un intervento grafico.
+
+## Moduli di prenotazione e fatturazione
+
+Ogni nuovo modulo di prenotazione a pagamento, pubblico o amministrativo, deve rispettare il minimo di fatturazione di D-141 in [docs/DECISIONS.md](docs/DECISIONS.md#d-141--dati-per-la-fattura-nelle-prenotazioni-individuali). Riutilizzare i campi e la validazione di fatturazione comuni, verificare indirizzo obbligatorio, persistenza e accesso dal dettaglio admin.
 
 ## Dati, email e Calendar
 

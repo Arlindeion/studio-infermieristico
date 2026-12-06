@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block titolo %}{{ document.title }} — S.C. Studio Infermieristico{% endblock %}
+{% block meta_description %}{{ document.title }}: iscrizione, pagamento, rinuncia, spostamento e conferma del posto.{% endblock %}
+{% block contenuto %}
+<section class="pagina-interna">
+    <h1>{{ document.title }}</h1>
+    {% if showcase_mode %}<p class="sottotitolo">Le condizioni riportate riprendono le condizioni generali di iscrizione ai corsi dello Studio.</p>{% endif %}
+    <p><strong>Ultimo aggiornamento: {{ document.updated_label }}</strong> · Versione {{ document.version }}</p>
+    {% include '_activity_terms_links.html' %}
+    <div class="privacy-contenuto">
+        {% for title, paragraphs in document.sections %}
+        <div class="privacy-blocco">
+            <h2>{{ title }}</h2>
+            {% for paragraph in paragraphs %}<p>{{ paragraph }}</p>{% endfor %}
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% macro recipients(emails) %}
+<label>Email dei partecipanti per i promemoria
+    <textarea name="reminder_emails" rows="4" placeholder="Un indirizzo per riga">{{ (emails or [])|join('\n') }}</textarea>
+</label>
+{% endmacro %}
+{% macro meeting_row() %}
+<fieldset class="form-gruppo" data-meeting-row><legend>Incontro <span data-meeting-number>1</span></legend>
+    <div class="form-riga">
+        <label>Data <input type="date" name="meeting_date" required></label>
+        <label>Ora di inizio <input type="time" name="meeting_start" required></label>
+        <label>Ora di fine <input type="time" name="meeting_end" required></label>
+    </div>
+    <label>Luogo <input name="meeting_place" value="S.C. Studio Infermieristico" maxlength="200" required></label>
+    <label>Tema o collaborazione <input name="meeting_topic" maxlength="200"></label>
+    <button type="button" class="btn-azione" data-remove-meeting>Rimuovi incontro</button>
+</fieldset>
+{% endmacro %}

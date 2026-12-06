@@ -1,0 +1,14 @@
+{% set details = entita.extra_dict() %}
+<section class="admin-surface"><h2>Quota e disdetta</h2>
+{% if details.balance_cents is defined %}<p>Saldo in presenza {{ '%.2f'|format(details.balance_cents/100)|replace('.', ',') }} €</p>{% endif %}
+{% if details.refund_status %}<p>{{ details.refund_status }} · 10 €</p>{% endif %}
+{% if details.recovery_pending %}<p>Acconto valido per l’edizione successiva.</p>{% endif %}
+{% if details.questionnaire_received %}<p>Questionario ricevuto il {{ details.questionnaire_received[:10] }} alle {{ details.questionnaire_received[11:16] }}.</p>{% endif %}
+<form method="post" action="{{ url_for('manage_course_fee', id=entita.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+{% if details.recovery_pending %}<button name="action" value="decline_recovery">Segna rinuncia alla data di recupero</button>{% endif %}
+{% if details.refund_status == 'Da rimborsare' %}<button name="action" value="refund">Segna rimborsato su Nexi</button>{% endif %}
+{% if entita.stato == 'Confermato' %}
+{% if entita.corso_tipo == 'incontro-sonno' and not details.questionnaire_received %}<button name="action" value="questionnaire" formnovalidate>Segna questionario ricevuto</button>{% endif %}
+{% if entita.corso_tipo == 'disostruzione-pediatrica' and entita.posti == 2 %}<label>Chi rinuncia <select name="member" required><option value="">Seleziona</option><option value="all">Entrambi</option><option value="first">{{ entita.nome }}</option><option value="second">{{ details.nome_secondo_partecipante }}</option></select></label>{% endif %}
+<label>Preavviso <select name="notice" required><option value="">Seleziona</option><option value="yes">Preavviso rispettato</option><option value="no">Preavviso non rispettato</option></select></label>
+<button name="action" value="cancel">Registra disdetta</button>{% endif %}</form></section>

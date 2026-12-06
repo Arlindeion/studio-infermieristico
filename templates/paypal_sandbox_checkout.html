@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block titolo %}Prova PayPal a rate | S.C. Studio Infermieristico{% endblock %}
+{% block meta_description %}Collaudo isolato del pagamento PayPal a rate per la proposta sonno.{% endblock %}
+{% block head_extra %}
+<meta name="robots" content="noindex,nofollow,noarchive">
+{% if ready and still_valid and payment.status != 'confirmed' %}
+{% if sdk_v6 %}
+<script defer src="https://www.sandbox.paypal.com/web-sdk/v6/core"></script>
+<script defer src="{{ url_for('static', filename='js/paypal-sleep-sandbox-v6.js') }}?v=1"></script>
+{% else %}
+<script defer src="https://www.paypal.com/sdk/js?client-id={{ client_id|urlencode }}&amp;currency=EUR&amp;intent=capture&amp;components=buttons,funding-eligibility&amp;enable-funding=paylater&amp;buyer-country=IT"></script>
+<script defer src="{{ url_for('static', filename='js/paypal-sleep-sandbox.js') }}?v=1"></script>
+{% endif %}
+{% endif %}
+{% endblock %}
+{% block contenuto %}
+<section class="sleep-offer-page">
+    <header class="sleep-offer-page__intro">
+        <p class="eyebrow">Ambiente di prova · PayPal</p>
+        <h1>Prova il pagamento PayPal a rate.</h1>
+        <p>Usa solo un conto personale PayPal sandbox. Nessun incasso reale: la pratica e i dati fittizi saranno eliminati alla chiusura del collaudo.</p>
+    </header>
+    <div class="sleep-payment-state" role="status">
+        <dl class="sleep-payment-details">
+            <div><dt>Importo totale di prova</dt><dd>{{ '%.2f'|format(payment.amount_cents / 100)|replace('.', ',') }} €</dd></div>
+            <div><dt>Modalità proposta</dt><dd>PayPal a rate, soggetto ad approvazione</dd></div>
+        </dl>
+        {% if payment.status == 'confirmed' %}
+        <h2>Pagamento di prova verificato</h2>
+        <p>PayPal ha confermato l’incasso sandbox. Il questionario è disponibile; l’invio email è simulato.</p>
+        <p><strong>Le tre rate non sono verificate dalle informazioni restituite dall’API.</strong> Un pagamento riuscito non dimostra che il cliente abbia ottenuto un finanziamento in tre rate.</p>
+        <p>Stato ordine: {{ payment.evidence.order_status }}. Stato incasso: {{ payment.evidence.capture_status }}.</p>
+        <p><a class="btn" href="{{ url_for('questionario_sonno', token=call.token_questionario) }}">Apri il questionario di prova</a></p>
+        {% elif not still_valid %}
+        <h2>Proposta non disponibile</h2><p>La proposta è scaduta o è cambiata. Non viene avviato alcun pagamento.</p>
+        {% elif not ready %}
+        <h2>Credenziali di prova mancanti</h2><p>Configura il conto sandbox prima di proseguire.</p>
+        {% else %}
+        {% if sdk_v6 %}<p><strong>Prova SDK v6:</strong> sessione dedicata Pay Later. Fermati alla schermata di accesso. Questa prova non esegue l’incasso.</p>{% endif %}
+        <p>Il sito mostra soltanto il pulsante PayPal dedicato alle rate. Le opzioni disponibili dentro PayPal dipendono dal conto e dall’approvazione di PayPal.</p>
+        <p id="paypal-sandbox-status" role="status" aria-live="polite">Verifica della disponibilità del pulsante…</p>
+        <div id="paypal-paylater-container"
+             data-client-id="{{ client_id }}"
+             data-amount="{{ '%.2f'|format(payment.amount_cents / 100) }}"
+             data-create-url="{{ url_for('paypal_sleep_sandbox.create_order', access_token=payment.access_token) }}"
+             data-capture-url="{{ url_for('paypal_sleep_sandbox.capture', access_token=payment.access_token) }}"
+             data-csrf-token="{{ csrf_token() }}">{% if sdk_v6 %}<paypal-pay-later-button hidden></paypal-pay-later-button>{% endif %}</div>
+        {% if payment.order_id and not sdk_v6 %}<button class="btn-azione blu" type="button" id="paypal-sandbox-recheck" data-order-id="{{ payment.order_id }}">Verifica il pagamento già avviato</button>{% endif %}
+        <noscript><p>Per provare il pulsante PayPal è necessario attivare JavaScript.</p></noscript>
+        {% endif %}
+    </div>
+    <p><a class="btn-azione blu" href="{{ url_for('offerta_sonno', token=call.proposta_token) }}">Torna alla proposta di prova</a></p>
+</section>
+{% endblock %}

@@ -6,7 +6,7 @@
 
 <section class="pagina-interna nursing-booking-page">
     <h1>Prenota una prestazione sanitaria</h1>
-    <p class="sottotitolo">Questo modulo è riservato alle prestazioni infermieristiche. Per partecipare a un corso vai alle <a href="{{ url_for('iscrizione_corsi') }}">iscrizioni</a>; per il sonno <a href="{{ url_for('prenota_call_sonno') }}">scegli l’orario della call gratuita</a>.</p>
+    <p class="sottotitolo">Scegli la prestazione infermieristica e l’orario che preferisci. L’appuntamento è fissato quando ricevi la conferma dello studio. Per i corsi vai alle <a href="{{ url_for('iscrizione_corsi') }}">iscrizioni</a>. Per una consulenza sul sonno <a href="{{ url_for('prenota_call_sonno') }}">scegli l’orario della call gratuita</a>.</p>
 
     {% with messages = get_flashed_messages() %}
         {% if messages %}
@@ -37,6 +37,8 @@
                    value="{{ form_data.get('email', '') if form_data else '' }}" maxlength="100" required>
         </div>
 
+{% from '_billing_fields.html' import billing_fields %}
+        {{ billing_fields(form_data|default({}), '') }}
         <div class="form-gruppo booking-service-field">
             <span class="booking-service-picker__label" id="service-picker-label">Prestazione richiesta *</span>
             <div class="booking-service-picker" data-service-picker>
@@ -132,7 +134,7 @@
                 <input type="checkbox" name="consenso_privacy" required class="privacy-checkbox">
                 <span class="privacy-text">
                     Dichiaro di aver letto l’<a href="/privacy" target="_blank" class="privacy-link" rel="noopener">informativa privacy</a>.
-                    I dati necessari alla prestazione sanitaria sono trattati per gestire la richiesta e l’assistenza, come descritto nell’informativa. *
+                    Lo studio usa i dati necessari alla prestazione per gestire la mia richiesta e fornirmi assistenza, come descritto nell’informativa. *
                 </span>
             </label>
         </div>
@@ -148,7 +150,7 @@
                 <strong data-service-summary-price>—</strong>
             </p>
         </div>
-        <p class="booking-price-note">Le tariffe “da” o “su valutazione” dipendono dalla situazione e dai materiali necessari. Ogni variazione viene comunicata prima della conferma.</p>
+        <p class="booking-price-note">Quando leggi “da” o “su valutazione”, il prezzo dipende dalla tua situazione e dai materiali necessari. Lo studio ti comunica eventuali variazioni prima di confermare l’appuntamento.</p>
 
         <button type="submit" class="btn btn-privacy-mancante" id="btn-invia" data-conversion="prestazioni_booking_submit">Invia la richiesta</button>
 

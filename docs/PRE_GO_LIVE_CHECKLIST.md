@@ -1,6 +1,6 @@
 # Checklist di pubblicazione sul dominio
 
-Aggiornamento 22 ottobre 2026: **dominio funzionante con password, nessun GO pubblico** (D-131). Stato e ordine del lavoro in [ROADMAP.md](ROADMAP.md); fonti delle prove in [VERIFICHE_RILASCIO_2026-10-22.md](VERIFICHE_RILASCIO_2026-10-22.md). Le caselle aperte non cancellano le evidenze storiche: indicano controlli non interamente documentati sulla candidata e sul dominio correnti.
+Checklist storica della candidata `3fe6033` del 22 ottobre 2026, allora protetta da password. Le caselle registrano le verifiche di quella candidata. Per il rilascio della vetrina e il collaudo del sito completo consultare la [roadmap](ROADMAP.md). [Evidenze della verifica di ottobre](VERIFICHE_RILASCIO_2026-10-22.md)
 
 Priorità del 20 ottobre 2026: [roadmap corrente](ROADMAP.md), decisione D-123. PayPal è sospeso; il flusso sonno usa il bonifico con conferma manuale. Campagna, nuove funzioni e redesign non sono gate della prima pubblicazione.
 

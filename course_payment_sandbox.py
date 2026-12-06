@@ -69,6 +69,8 @@ def purchase_digest(registration):
         'terms': extra.get('condizioni_corso_versione'),
         'accepted_at': extra.get('condizioni_corso_accettate_il'),
     }
+    if extra.get('condizioni_corso_documento'):
+        snapshot['terms_document'] = extra['condizioni_corso_documento']
     if extra.get('nexi_deposit') is not None:
         snapshot.update({
             'deposit': extra['nexi_deposit'],

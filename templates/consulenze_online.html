@@ -1,24 +1,26 @@
 {% extends "base.html" %}
-{% block titolo %}Consulenza del sonno infantile | Selene Campetta{% endblock %}
+{% block titolo %}Consulenza del sonno infantile online e a Montesilvano | Selene Campetta{% endblock %}
 {% block meta_description %}Consulenza sul sonno infantile con Selene Campetta, infermiera e consulente del sonno infantile. Online in Italia, con attenzione a SIDS e sonno sicuro.{% endblock %}
 {% block head_extra %}
 <script type="application/ld+json">
 {
     "@context": "https://schema.org",
     "@type": "Service",
+    "@id": {{ (public_url() ~ "#servizio") | tojson }},
+    "url": {{ public_url() | tojson }},
     "name": "Consulenza del sonno infantile",
     "serviceType": "Consulenza educativa sul sonno infantile",
     "description": "Osservazione di routine, risvegli, addormentamento e sonnellini con indicazioni personalizzate, attenzione al sonno sicuro e alle raccomandazioni per ridurre il rischio di SIDS.",
     "areaServed": "Italia",
     "availableChannel": [
-        {"@type": "ServiceChannel", "serviceUrl": {{ public_url() | tojson }}, "serviceLocation": {"@type": "Place", "name": "Online"}},
-        {"@type": "ServiceChannel", "serviceLocation": {"@type": "Place", "name": "S.C. Studio Infermieristico, Montesilvano"}}
+        {"@type": "ServiceChannel", "serviceUrl": {{ public_url() | tojson }}},
+        {"@type": "ServiceChannel", "serviceLocation": {"@id": {{ (public_url('/') ~ "#studio") | tojson }}}}
     ],
     "provider": {
         "@type": "Person",
         "name": "Selene Campetta",
         "jobTitle": "Infermiera e consulente del sonno infantile",
-        "memberOf": "Ordine delle Professioni Infermieristiche di Pescara"
+        "@id": {{ (public_url(url_for('chi_siamo')) ~ "#selene") | tojson }}
     }
 }
 </script>
@@ -26,7 +28,7 @@
 
 {% block contenuto %}
 
-<section class="sleep-hero">
+<section class="sleep-hero" id="servizio">
     <div class="sleep-hero-copy">
         <p class="eyebrow">Consulenza del sonno infantile · online in tutta Italia</p>
         <h1>Capire prima di cambiare.</h1>

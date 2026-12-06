@@ -1,6 +1,6 @@
 <div class="form-gruppo checkbox-stack">
     <label>
         <input type="checkbox" name="condizioni_corso" required {{ 'checked' if form_data.get('condizioni_corso') }}>
-        <span>Dichiaro di aver letto e accettato le <a href="{{ url_for('condizioni_iscrizione_corsi') }}" target="_blank" rel="noopener">Condizioni di iscrizione ai corsi</a>. *</span>
+        <span>Dichiaro di aver letto e accettato le <a data-course-terms-link href="{{ course_terms_url('svezzamento' if corso is defined and corso.weaning_only else corso_tipo|default('')) }}" target="_blank" rel="noopener">Condizioni di iscrizione ai corsi</a>. *</span>
     </label>
 </div>

@@ -450,18 +450,31 @@
 }
 
 /* Legal pages: readable documents, not stacks of promotional cards. */
+.activity-terms-nav ol {
+    padding-left: 1.5rem;
+}
+
+.activity-terms-nav a {
+    align-items: center;
+    display: inline-flex;
+    min-height: 44px;
+}
+
 .page-privacy .pagina-interna,
-.page-condizioni-iscrizione-corsi .pagina-interna {
+.page-condizioni-iscrizione-corsi .pagina-interna,
+.page-activity-course-terms .pagina-interna {
     max-width: 1040px;
 }
 
 .page-privacy .pagina-interna > h1,
-.page-condizioni-iscrizione-corsi .pagina-interna > h1 {
+.page-condizioni-iscrizione-corsi .pagina-interna > h1,
+.page-activity-course-terms .pagina-interna > h1 {
     max-width: 13ch;
 }
 
 .page-privacy .privacy-contenuto,
 .page-condizioni-iscrizione-corsi .privacy-contenuto,
+.page-activity-course-terms .privacy-contenuto,
 .page-condizioni-consulenza-sonno .privacy-contenuto {
     border-top: 3px solid var(--rosso-cuore);
     margin-top: clamp(2.5rem, 6vw, 4.5rem);
@@ -469,6 +482,7 @@
 
 .page-privacy .privacy-blocco,
 .page-condizioni-iscrizione-corsi .privacy-blocco,
+.page-activity-course-terms .privacy-blocco,
 .page-condizioni-consulenza-sonno .privacy-blocco {
     background: transparent;
     border: 0;
@@ -481,6 +495,7 @@
 
 .page-privacy .privacy-blocco h2,
 .page-condizioni-iscrizione-corsi .privacy-blocco h2,
+.page-activity-course-terms .privacy-blocco h2,
 .page-condizioni-consulenza-sonno .privacy-blocco h2 {
     border: 0;
     font-size: clamp(1.25rem, 2.2vw, 1.65rem);
@@ -490,6 +505,7 @@
 
 .page-privacy .privacy-blocco h3,
 .page-condizioni-iscrizione-corsi .privacy-blocco h3,
+.page-activity-course-terms .privacy-blocco h3,
 .page-condizioni-consulenza-sonno .privacy-blocco h3 {
     color: var(--verde-scuro);
     font-size: 1.05rem;
@@ -499,7 +515,9 @@
 .page-privacy .privacy-blocco p,
 .page-privacy .privacy-blocco ul,
 .page-condizioni-iscrizione-corsi .privacy-blocco p,
+.page-activity-course-terms .privacy-blocco p,
 .page-condizioni-iscrizione-corsi .privacy-blocco ul,
+.page-activity-course-terms .privacy-blocco ul,
 .page-condizioni-consulenza-sonno .privacy-blocco p,
 .page-condizioni-consulenza-sonno .privacy-blocco ul {
     color: var(--verde-scuro-a82);

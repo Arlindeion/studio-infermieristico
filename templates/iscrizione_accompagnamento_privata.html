@@ -14,7 +14,7 @@
         <div>
             <p class="eyebrow">Percorso confermato</p>
             <h3>{{ percorso.titolo }}</h3>
-            <p>Dopo l'invio ti manderò una conferma con il riepilogo delle date e i contatti dello studio.</p>
+            <p>{% if nexi_only %}Il posto viene confermato dopo la verifica del pagamento Nexi. Riceverai poi il riepilogo delle date e i contatti dello studio.{% else %}Dopo l'invio ti manderò una conferma con il riepilogo delle date e i contatti dello studio.{% endif %}</p>
         </div>
         <div class="private-course-meta">
             <span>{{ incontri|length }} incontri su 9 inseriti</span>
@@ -33,7 +33,7 @@
 
     <div class="private-course-layout">
         <aside class="private-course-calendar">
-            <h3>Calendario incontri</h3>
+            <h3>Calendario degli incontri</h3>
             {% if incontri %}
             <ol>
                 {% for incontro in incontri %}
@@ -45,7 +45,7 @@
                 {% endfor %}
             </ol>
             {% else %}
-            <p>Le date verranno comunicate dallo studio prima dell'avvio del percorso.</p>
+            <p>Lo studio ti comunicherà le date prima dell’inizio del percorso.</p>
             {% endif %}
         </aside>
 
@@ -53,8 +53,15 @@
             {% if form_disponibile %}
             <form class="form-prenotazione form-iscrizione-corso" method="POST" action="{{ url_for('iscrizione_accompagnamento_privata', slug=percorso.slug) }}">
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                {% if nexi_only %}
+                <div class="confirmation-pending-notice" role="status">
+                    <strong>Pagamento sicuro con Nexi</strong>
+                    {% if payment_quote %}<p>Quota totale: {{ '%.2f'|format(payment_quote.total_cents / 100)|replace('.', ',') }} €. Da versare online: {{ '%.2f'|format(payment_quote.due_cents / 100)|replace('.', ',') }} €. Saldo: {{ '%.2f'|format(payment_quote.balance_cents / 100)|replace('.', ',') }} €.</p>{% endif %}
+                    {% if not nexi_ready or not payment_quote %}<p>Il pagamento online è in preparazione. Contatta lo studio prima di procedere.</p>{% endif %}
+                </div>
+                {% endif %}
 
-                <h3>Dati partecipante</h3>
+                <h3>Dati di chi partecipa</h3>
                 <div class="form-gruppo">
                     <label for="nome">Nome e cognome *</label>
                     <input type="text" id="nome" name="nome" value="{{ form_data.get('nome', '') }}" required>
@@ -82,6 +89,8 @@
                     </div>
                 </div>
 
+{% from '_billing_fields.html' import billing_fields %}
+        {{ billing_fields(form_data|default({}), '') }}
                 <h3>Partecipazione</h3>
                 <div class="form-gruppo radio-stack">
                     <p>Il partner sarà presente?</p>
@@ -104,17 +113,17 @@
                 <div class="form-gruppo checkbox-stack">
                     <label>
                         <input type="checkbox" name="consenso_dati_gravidanza" required {{ 'checked' if form_data.get('consenso_dati_gravidanza') }}>
-                        <span>Acconsento esplicitamente al trattamento della data presunta del parto per verificare l’adeguatezza del percorso, come descritto nell’informativa privacy. *</span>
+                        <span>Acconsento esplicitamente all’uso della data presunta del parto per verificare se questo percorso è adatto a me, come descritto nell’informativa privacy. *</span>
                     </label>
                 </div>
                 {% include "_condizioni_iscrizione_corsi_checkbox.html" %}
 
-                <button type="submit" class="btn" data-conversion="birth_private_registration_submit">Conferma iscrizione</button>
+                <button type="submit" class="btn" data-conversion="birth_private_registration_submit" {% if nexi_only and (not nexi_ready or not payment_quote) %}disabled{% endif %}>{% if nexi_only %}Prosegui al pagamento Nexi{% else %}Conferma iscrizione{% endif %}</button>
             </form>
             {% else %}
             <div class="conferma-box">
                 <h2>Iscrizioni non disponibili</h2>
-                <p>Questo percorso non è aperto alle iscrizioni oppure ha raggiunto la capienza disponibile.</p>
+                <p>Al momento non puoi iscriverti a questo percorso. Le iscrizioni sono chiuse oppure i posti sono esauriti.</p>
                 <p>Per chiarimenti, <a href="tel:{{ (percorso.contatti or '3806317175') | replace(' ', '') }}" class="link-azione" data-conversion="birth_private_closed_phone">chiama il {{ percorso.contatti or '3806317175' }}</a>.</p>
             </div>
             {% endif %}

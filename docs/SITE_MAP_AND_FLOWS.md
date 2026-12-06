@@ -81,6 +81,23 @@ La homepage non deve diventare un catalogo né ripetere gli stessi percorsi nel 
 
 ## Flusso corsi individuali
 
+D-144: le accettazioni di BLSD, laboratori e disostruzione collegano rispettivamente
+`/condizioni-blsd`, `/condizioni-laboratori` e `/condizioni-disostruzione`.
+Il testo di partenza è identico alle condizioni generali; ogni documento ha una
+fonte indipendente per le successive revisioni. Le nuove richieste conservano
+identificativo del documento, versione, testo e istante di accettazione. Open day
+e percorso nascita mantengono le condizioni generali; sonno mantiene la propria
+pagina esistente. Nessuna modifica a prezzi o regole economiche da questa separazione.
+
+Aggiornamento D-143 per il ramo completo: nuovi acquisti soltanto tramite Nexi,
+conferma e nominativo nell'edizione dopo il pagamento verificato. BLSD, laboratori
+e percorso nascita privato richiedono quota e percentuale online per edizione,
+inizialmente vuote. Disostruzione mantiene l'acconto del 50%. Sonno: pagamento
+integrale dopo la call gratuita, fatturazione comune e questionario dopo la verifica.
+Open day gratuiti, interesse e lista d'attesa restano senza pagamento. Le descrizioni
+di bonifico e conferma manuale sottostanti restano storiche o riferite ai casi senza
+acquisto online. [Predisposizione senza attivazione](OPERATIONS.md#predisposizione-nexi-per-il-sito-completo--d-143).
+
 ```text
 Homepage/pagina corsi
   → se esistono date: scelta tipologia → data → modulo di iscrizione
@@ -99,10 +116,11 @@ Homepage/pagina corsi
 - Nei flussi senza pagamento online la pagina successiva all’invio chiarisce che il posto non è confermato: l’alert iniziale va soltanto allo studio e la prima mail al partecipante parte quando l’admin imposta `Confermato`. Nel flusso Nexi disostruzione, l'esito chiarisce invece se l'acconto è stato verificato e il posto confermato; l'email parte dopo il salvataggio della conferma. Notifiche e ritorni ripetuti non reinviano la comunicazione. L'edizione effettiva è indicata senza la precedente dicitura `lista d’attesa`. Le persone ancora in `Lista attesa` o `Invitato` non ricevono comunicazioni email: vengono contattate telefonicamente. Negli altri stati, annullamento e spostamento inviano il relativo aggiornamento dopo il salvataggio locale.
 - Una richiesta che entra in `Lista attesa` crea e collega subito la scheda paziente, pur restando senza posto confermato e senza email al partecipante. Le altre richieste restano senza anagrafica fino alla conferma: automatica dopo l'acconto Nexi disostruzione oppure manuale negli altri casi. Se il codice fiscale corrisponde esattamente a una scheda esistente, il sistema la riutilizza; telefono ed email restano corrispondenze deboli e non causano unione automatica. Un conflitto anagrafico dopo l'acconto richiede verifica e non genera conferme automatiche.
 - Quando l’iscrizione viene collegata alla scheda paziente, la presa visione dell’informativa della richiesta viene registrata nello storico con stato, data e riferimento alla specifica iscrizione. Un inserimento amministrativo senza evidenza selezionata resta esplicitamente `Non registrato`.
-- Le autorizzazioni immagini non vengono raccolte dal modulo pubblico. Sono registrate nella scheda dell’iscrizione separatamente per ogni adulto o minore, con finalità, canali, data, versione dell’informativa e revoca. Per un minore servono i nominativi di entrambi gli esercenti la responsabilità genitoriale oppure la dichiarazione di responsabilità esclusiva; un adulto non può autorizzare l’uso delle immagini di un altro adulto.
+- Il modulo pubblico di disostruzione con date aperte raccoglie una spunta facoltativa per fotografare il solo partecipante principale maggiorenne durante il corso, per uso didattico interno (D-142). Per altri soggetti, finalità o canali si usa la procedura individuale. Sono registrate nella scheda dell’iscrizione separatamente per ogni adulto o minore, con finalità, canali, data, versione dell’informativa e revoca. Per un minore servono i nominativi di entrambi gli esercenti la responsabilità genitoriale oppure la dichiarazione di responsabilità esclusiva; un adulto non può autorizzare l’uso delle immagini di un altro adulto.
 - Quando l’admin imposta un’intera edizione di corso o laboratorio su `Annullato`, sia dal modulo di modifica sia tramite `Archivia`, il sistema salva prima lo stato, rimuove l’evento Calendar e avvisa via email soltanto i partecipanti confermati e non archiviati. Indirizzi mancanti o invii falliti restano visibili all’admin e non ripristinano l’edizione; salvare di nuovo lo stesso stato o ripetere l’archiviazione non reinvia le comunicazioni.
 - Le iscrizioni di coppia valgono due posti, salvo il percorso nascita completo dove la coppia vale un posto. Ogni edizione ha una capienza nominale configurabile. Finché il totale è inferiore a tale capienza, una coppia può prendere l’ultimo posto e portare il totale a `capienza + 1`; raggiunta la capienza nominale, il sito non accetta altre iscrizioni automatiche.
 - D-135 sostituisce il nuovo acquisto D-134: quote totali 34/60 €, acconti Nexi 17/30 €, saldi in presenza 17/30 €. Notifica autenticata e lettura indipendente verificano il pagamento; conferma, collegamento anagrafico e riferimento sono salvati prima dell'email. Ricontatti e lista d'attesa non aprono la cassa. Un fallimento o una sola autorizzazione non confermano il posto; le richieste non pagate restano nella gestione manuale, senza nuove scadenze o cancellazioni automatiche. Gli ordini storici a quota intera mantengono condizioni e gestione precedenti. Procedura e limiti in [NEXI_SANDBOX.md](NEXI_SANDBOX.md); condizioni versionate in `course_terms.py`.
+- Per BLS-D e Baby First Aid, lo studio inserisce manualmente un adulto per scheda, con quota e gestione della rinuncia individuali. Il modulo pubblico consente un unico pagamento per più adulti.
 - Le date piene restano selezionabili come lista d’attesa. Quando si libera capienza, il sistema crea per la prima richiesta compatibile un’attività amministrativa di contatto telefonico; non cambia automaticamente lo stato e non invia email. L’admin può inserire partecipanti oltre il limite online soltanto confermando l’eccezione e registrandone il motivo.
 - La modifica di titolo, data, ora o luogo di un’edizione viene sempre salvata e sincronizzata con Calendar, anche se l’admin non seleziona l’invio delle comunicazioni. L’opzione email è indipendente dal salvataggio ed esclude sempre le persone in lista d’attesa.
 - Nei moduli di iscrizione la scelta mostra soltanto data e ora; il luogo dell’edizione compare in un campo non modificabile e si aggiorna con la data selezionata. `Nessuna data è compatibile con le tue esigenze?` resta un’azione separata dal menu delle date e apre il modulo minimo di ricontatto con la tematica già selezionata.
@@ -110,6 +128,10 @@ Homepage/pagina corsi
 - Quando la homepage non mostra date future, `Lascia il tuo interesse` apre direttamente il modulo unico. Le opzioni sono disostruzione pediatrica e tagli sicuri, BLSD, accompagnamento alla nascita, laboratori per l'infanzia e gioco e sviluppo. Il modulo raccoglie soltanto nome, telefono, email facoltativa, tematica, note facoltative e presa visione dell’informativa; non richiede i dati amministrativi necessari a una vera iscrizione.
 - D-130, distribuita in `3fe6033`: senza date tutte e quattro le pagine corso includono lo stesso modulo minimo con tematica preselezionata e invio a `/iscrizione-corsi/interesse`. Nessuna accettazione d’iscrizione, dato sanitario o CF. Il server tratta anche vecchi invii alle pagine corso senza date come ricontatti, ignorando i dati amministrativi/sanitari aggiuntivi; zero posti e nessuna anagrafica creata. Con date disponibili restano i moduli e i consensi completi.
 - Le tipologie corso usano stati `Aperto`, `Completo`, `Chiuso`, `Annullato`, `Concluso`.
+
+Dal dettaglio dell’edizione l’admin può aggiungere un iscritto e indicare «Acconto saldato», «Pagamento già effettuato» o «Pagamento il giorno del corso». Il posto è confermato. Due giorni prima della data i confermati ricevono un promemoria. Nel BLS-D il riepilogo richiede la fototessera via WhatsApp e il promemoria suggerisce abiti comodi. L’admin può allegare la foto e stampare il modulo individuale o tutti i confermati.
+
+Nel tipo «Laboratorio di svezzamento» il modulo raccoglie età in mesi, stato e tipo di svezzamento, allergie e dichiarazione del genitore. I dettagli sono consultabili nella pratica amministrativa. La data resta nel catalogo dei laboratori per l’infanzia.
 
 ## Flusso corso di accompagnamento alla nascita
 
@@ -127,22 +149,11 @@ Pagina prima della nascita
 
 L'open day serve sia alla famiglia per conoscere i professionisti sia al gruppo di lavoro per conoscere la famiglia.
 
-### Percorso completo privato
+### Percorso completo 9+1
 
-```text
-Link privato generico
-  → edizione del percorso
-  → calendario di 9 incontri
-  → modulo essenziale
-  → richiesta salvata come Nuova
-  → conferma admin → iscrizione Confermata e mail al partecipante
-```
+In «Nuovo corso», «Accompagnamento alla nascita · percorso 9+1» crea un calendario amministrativo. Per ogni appuntamento si indicano data, inizio, fine e sede. Il primo gruppo di nove comprende la collaborazione con la libreria. Il decimo appuntamento si tiene in farmacia. Il calendario blocca gli intervalli in agenda anche in attesa della sincronizzazione esterna.
 
-- Il link non compare nella navigazione e non deve essere indicizzato.
-- Se viene inoltrato, l'iscrizione resta accettabile.
-- Raccogliere solo i dati necessari. La data presunta del parto e, nell’open day, la settimana di gravidanza restano obbligatorie per verificare l’adeguatezza dell’edizione e richiedono un consenso esplicito separato dalla presa visione dell’informativa. Le ulteriori informazioni sull’andamento della gravidanza restano facoltative.
-- L’informativa del partner o del secondo partecipante viene consegnata personalmente al più tardi alla partecipazione; la scheda dell’iscrizione registra destinatario e data della consegna.
-- In admin l'edizione gestisce coppie, nove incontri sincronizzati su Calendar, professionisti, presenze ed export PDF.
+L’iscrizione si gestisce fuori dal sito. Un elenco modificabile di sole email alimenta i promemoria individuali di ciascun incontro. I vecchi link privati rimandano alla pagina informativa. In «Nuovo corso», «Open day nascita» crea invece una data gratuita con modulo pubblico raggiungibile da `/corsi`.
 
 ## Flusso consulenza del sonno
 
@@ -228,6 +239,7 @@ Pagina prestazioni
 
 - Le prestazioni sanitarie non condividono il form con corsi o consulenze.
 - Al passaggio admin a `Confermato`, una richiesta di appuntamento non ancora collegata crea automaticamente una nuova scheda paziente con nome, telefono ed email del modulo. Telefono ed email uguali a un’altra anagrafica producono soltanto un possibile duplicato: non autorizzano un’unione automatica.
+- Nel modulo admin «Nuovo appuntamento», scegliendo «Nuova persona», il codice fiscale è facoltativo. Se compilato, viene normalizzato e salvato subito nella nuova scheda da verificare, nella stessa transazione dell’appuntamento in attesa. Un CF già presente in un’anagrafica attiva richiede di selezionare la persona esistente; corrispondenze multiple richiedono verifica manuale. Senza CF resta la creazione alla conferma. Il campo è nascosto e disabilitato per una persona esistente e il server ne ignora eventuali invii: le correzioni si effettuano nella scheda paziente. Il CF non viene copiato nelle note dell’appuntamento, nelle email o in Calendar (D-140).
 - La richiesta pubblica conserva la presa visione dell’informativa privacy, senza presentarla come consenso alla cura. Quando l’appuntamento viene collegato a un paziente, la scheda mostra stato, data e appuntamento di origine. Un appuntamento inserito dall’admin registra la presa visione soltanto se l’operatore seleziona esplicitamente il relativo controllo; in assenza di evidenza lo stato resta `Non registrata`.
 - Ogni richiesta pubblica blocca inizialmente 30 minuti. Prima della conferma
   Selene indica nell'admin la durata effettiva, come avviene in Arzamed; il
@@ -315,3 +327,13 @@ coerenza tra annuncio, landing, evento, messaggio/modulo e gestione del contatto
 - Prenotazione e pagamento dedicati alle consulenze.
 - Landing verticali per campagne specifiche: sonno infantile, disostruzione, open day nascita.
 - Pagamenti online e rateizzazione soltanto dopo stabilità dei flussi e nuova decisione. PayPal resta sospeso fino a nuovo ordine, non si attiva automaticamente dopo il lancio.
+
+## Dati per la fattura nelle prenotazioni
+
+Nelle prenotazioni individuali a pagamento di corsi, laboratori e prestazioni, la sezione «Dati per la fattura» identifica il destinatario della fattura. È distinta dai dati della persona che partecipa o riceve la prestazione. Lo studio la consulta nel dettaglio amministrativo della pratica. La regola si applica anche ai prossimi moduli e agli inserimenti manuali. Minimo richiesto ed esclusioni in [D-141](DECISIONS.md#d-141--dati-per-la-fattura-nelle-prenotazioni-individuali).
+
+## Laboratorio di svezzamento e ricontatti nel sito completo
+
+Da Corsi → Laboratori per l’infanzia → Laboratorio di svezzamento si raggiunge `/iscrizione-corsi/svezzamento`. La pagina propone le edizioni di svezzamento con posti disponibili. Quando mancano posti propone la richiesta di ricontatto con il laboratorio già selezionato.
+
+Nel dettaglio amministrativo Selene può precisare il laboratorio per una richiesta generica, registrare un tentativo senza risposta e consultare lo storico. Gli esiti «Non più interessata» e «Iscritto» chiudono la richiesta. «Conferma interesse per altra data» la mantiene nell’elenco dedicato. Per una nuova iscrizione si verificano i dati precompilati prima di confermare.

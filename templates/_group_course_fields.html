@@ -1,0 +1,14 @@
+{% set maximum = corso.group_quotes|length %}
+<div class="form-gruppo"><label>Numero di adulti <select name="adult_count" data-adult-count data-quotes='{{ corso.group_quotes|tojson }}'>{% for n in range(1, maximum+1) %}<option value="{{ n }}" {{ 'selected' if form_data.get('adult_count','1')|int == n }}>{{ n }}</option>{% endfor %}</select></label></div>
+{% if corso_tipo in ['baby-first-aid','bls-d'] %}
+{% for n in range(2, maximum+1) %}
+<fieldset class="form-gruppo" data-group-person="{{ n }}" {% if n > form_data.get('adult_count','1')|int %}disabled hidden{% endif %}><legend>Partecipante {{ n }}</legend>
+{% set prefix = 'person_' ~ n ~ '_' %}
+{% if corso_tipo == 'bls-d' %}
+{% for key, label, limit in academy_fields %}<label>{{ label }} <input type="{{ 'date' if key == 'birth_date' else 'text' }}" name="{{ prefix }}academy_{{ key }}" maxlength="{{ limit }}" value="{{ form_data.get(prefix ~ 'academy_' ~ key,'') }}" required></label>{% endfor %}
+<label>Telefono <input name="{{ prefix }}phone" type="tel" required maxlength="20" value="{{ form_data.get(prefix ~ 'phone','') }}"></label>
+<label>Codice fiscale <input name="{{ prefix }}tax_code" maxlength="32" required value="{{ form_data.get(prefix ~ 'tax_code','') }}"></label>
+{% else %}<label>Nome e cognome (facoltativo) <input name="{{ prefix }}name" maxlength="100" value="{{ form_data.get(prefix ~ 'name','') }}"></label>{% endif %}
+<label>Email {{ '(facoltativa)' if corso_tipo == 'baby-first-aid' }} <input type="email" name="{{ prefix }}email" maxlength="100" value="{{ form_data.get(prefix ~ 'email','') }}" {{ 'required' if corso_tipo == 'bls-d' }}></label>
+</fieldset>
+{% endfor %}{% endif %}

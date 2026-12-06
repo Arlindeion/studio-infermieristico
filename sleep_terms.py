@@ -1,7 +1,7 @@
 """Versioned public terms for the infant sleep consultation workflow."""
 
-SLEEP_TERMS_VERSION = '2026-08-31'
-SLEEP_TERMS_UPDATED_LABEL = '31 agosto 2026'
+SLEEP_TERMS_VERSION = '2026-11-19'
+SLEEP_TERMS_UPDATED_LABEL = '19 novembre 2026'
 
 
 SLEEP_TERMS_SECTIONS = [
@@ -34,9 +34,8 @@ SLEEP_TERMS_SECTIONS = [
             '<strong>Percorso sonno con affiancamento: 320 €</strong>, di cui 200 € per il percorso e 120 € per il supporto WhatsApp.',
         ],
         'paragraphs_after': [
-            'Il pagamento è integrale e può essere effettuato attraverso le modalità rese disponibili da S.C. Studio Infermieristico, quali PayPal o bonifico bancario.',
-            'L’eventuale opzione PayPal “Paga in 3 rate” è gestita e concessa esclusivamente da PayPal secondo i propri criteri di idoneità. S.C. Studio Infermieristico riceve l’importo integrale del pagamento confermato e non gestisce direttamente le rate.',
-            'Nel caso di bonifico, la prenotazione è subordinata alla verifica dell’accredito o della documentazione richiesta a conferma del pagamento.',
+            'Il pagamento è integrale e avviene sulla pagina protetta Nexi raggiungibile dalla proposta privata. La conferma del servizio e l’invio del questionario seguono la verifica del pagamento.',
+            'PayPal, bonifico e pagamenti rateizzati non sono proposti per i nuovi acquisti sul sito. Se il pagamento non viene completato o risulta soltanto autorizzato, il servizio resta in attesa di conferma.',
         ],
     },
     {

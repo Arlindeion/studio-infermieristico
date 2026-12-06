@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% block titolo %}Esito del pagamento Nexi | S.C. Studio Infermieristico{% endblock %}
+{% block meta_description %}Verifica privata del pagamento e della conferma del servizio.{% endblock %}
+{% block head_extra %}<meta name="robots" content="noindex,nofollow,noarchive">{% endblock %}
+{% block contenuto %}
+<section class="sleep-offer-page">
+    <header class="sleep-offer-page__intro">
+        <p class="eyebrow">Pagamento sicuro · Nexi{% if payment.environment == 'sandbox' %} · Ambiente di prova{% endif %}</p>
+        <h1>Esito del pagamento</h1>
+        {% if payment.environment == 'sandbox' %}<p>Operazione simulata: nessun addebito reale.</p>{% endif %}
+    </header>
+    <div class="sleep-payment-state" role="status">
+        {% if payment.status == 'confirmed' %}
+        <h2>{{ 'Iscrizione confermata' if payment.kind == 'course' else 'Pagamento confermato' }}</h2>
+        <p>{% if payment.kind == 'course' %}Il pagamento è verificato. Il posto è confermato e il nominativo è registrato nell’edizione scelta.{% else %}Il pagamento è verificato. Puoi compilare il questionario personale.{% endif %}</p>
+        {% if payment.kind == 'course' and subject.corso_tipo == 'bls-d' %}<p>Invia la tua fototessera <a href="https://wa.me/393806317175">su WhatsApp allo studio</a> per il modulo Academy da firmare il giorno del corso.</p>{% endif %}
+        <p>Se l’email non arriva, contatta lo studio: la conferma resta salvata.</p>
+        {% elif payment.status in ['failed', 'initialization_failed'] %}
+        <h2>Pagamento non completato</h2><p>La richiesta è conservata. Puoi riprovare senza compilare nuovamente il modulo.</p>
+        {% elif payment.status == 'review' %}
+        <h2>È necessario un controllo dello studio</h2><p>Non avviare un altro pagamento. Contatta lo studio indicando il riferimento riportato sotto.</p>
+        {% elif payment.status == 'authorized' %}
+        <h2>Autorizzazione ricevuta</h2><p>L’incasso non risulta completato. Il servizio resta in attesa di conferma.</p>
+        {% else %}
+        <h2>Verifica del pagamento in corso</h2><p>Puoi controllare nuovamente l’esito senza avviare un altro pagamento.</p>
+        {% endif %}
+        {% if verification_unavailable %}<p>La verifica con Nexi è temporaneamente non disponibile. La richiesta e il tentativo sono salvati.</p>{% endif %}
+        <dl class="sleep-payment-details">
+            <div><dt>Importo</dt><dd>{{ '%.2f'|format(payment.amount_cents / 100)|replace('.', ',') }} €</dd></div>
+            {% if quote %}<div><dt>Quota totale</dt><dd>{{ '%.2f'|format(quote.total_cents / 100)|replace('.', ',') }} €</dd></div><div><dt>Saldo in presenza</dt><dd>{{ '%.2f'|format(quote.balance_cents / 100)|replace('.', ',') }} €</dd></div>{% endif %}
+            <div><dt>Riferimento</dt><dd>{{ payment.order_id }}</dd></div>
+        </dl>
+    </div>
+    {% if payment.kind == 'sleep' and payment.status == 'confirmed' and subject.token_questionario %}<p><a class="btn" href="{{ url_for('questionario_sonno', token=subject.token_questionario) }}">Apri il questionario personale</a></p>{% endif %}
+    {% if retry_available %}<form method="post" action="{{ url_for('nexi_checkout.retry', access_token=payment.access_token) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="btn" type="submit">Riprova il pagamento Nexi</button></form>{% endif %}
+    {% if payment.status not in ['confirmed', 'failed', 'initialization_failed', 'review'] %}<p><a class="btn" href="{{ url_for('nexi_checkout.result', access_token=payment.access_token) }}">Controlla nuovamente l’esito</a></p>{% endif %}
+    {% if checkout_available %}<p><a class="btn-azione blu" href="{{ payment.checkout_url }}" rel="noreferrer">Torna alla pagina di pagamento Nexi</a></p>{% endif %}
+    <p>Per assistenza: <a href="tel:+393806317175">380 631 7175</a> · <a href="mailto:info@scstudioinfermieristico.it">info@scstudioinfermieristico.it</a></p>
+</section>
+{% endblock %}

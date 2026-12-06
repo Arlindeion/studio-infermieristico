@@ -6,7 +6,8 @@
         <select id="data_corso" name="data_corso" data-course-date-select required>
             <option value="" data-course-location="">-- Seleziona --</option>
             {% for option in corso.data_options %}
-            <option value="{{ option.value }}" data-course-location="{{ option.location }}" {{ 'selected' if form_data.get('data_corso') == option.value }}>{{ option.date_label }}</option>
+            <option value="{{ option.value }}" data-course-location="{{ option.location }}"
+                    {% if corso.nexi_only %}data-seat-limit="{{ option.seat_limit if option.seat_limit is not none else '' }}" data-payable="{{ 1 if corso.nexi_ready and option.payment_quote else 0 }}"{% endif %} data-weaning="{{ 1 if option.weaning else 0 }}" {{ 'selected' if form_data.get('data_corso') == option.value }}>{{ option.date_label }}{% if option.questionnaire_deadline %} · Questionario entro il {{ option.questionnaire_deadline }}{% endif %}{% if corso.nexi_only and option.posti_disponibili and option.payment_quote %} · Quota base {{ '%.2f'|format(option.payment_quote.total_cents / 100)|replace('.', ',') }} € · Ora {{ '%.2f'|format(option.payment_quote.due_cents / 100)|replace('.', ',') }} € · Saldo {{ '%.2f'|format(option.payment_quote.balance_cents / 100)|replace('.', ',') }} €{% elif corso.nexi_only and option.posti_disponibili and corso_tipo != 'disostruzione-pediatrica' %} · Quota da definire{% endif %}</option>
             {% endfor %}
         </select>
     </div>
@@ -25,7 +26,7 @@
 </aside>
 {% endmacro %}
 {% block titolo %}{{ corso.titolo }} | S.C. Studio Infermieristico{% endblock %}
-{% block meta_description %}{% if corso_tipo == 'bls-d' %}Corso BLSD di 5 ore con teoria ed esercitazioni su manichino per cittadini, associazioni, aziende e gruppi a Montesilvano.{% elif corso_tipo == 'disostruzione-pediatrica' %}Corso teorico-pratico di disostruzione pediatrica e tagli sicuri per genitori, nonni e caregiver a Montesilvano.{% elif corso_tipo == 'laboratorio-infanzia' %}Laboratori in presenza per bambini dai 6 mesi ai 5 anni e famiglie: alimentazione, gioco sensoriale, creatività e autonomia a Montesilvano.{% else %}Scopri contenuti, prossime date e modalità di iscrizione a {{ corso.titolo }} presso S.C. Studio Infermieristico.{% endif %}{% endblock %}
+{% block meta_description %}{% if corso.weaning_only %}Date e iscrizioni al laboratorio di svezzamento a Montesilvano. In assenza di date puoi chiedere di essere ricontattato.{% elif corso_tipo == 'bls-d' %}Corso BLSD di 5 ore con teoria ed esercitazioni su manichino per cittadini, associazioni, aziende e gruppi a Montesilvano.{% elif corso_tipo == 'disostruzione-pediatrica' %}Corso teorico-pratico di disostruzione pediatrica e tagli sicuri per genitori, nonni e caregiver a Montesilvano.{% elif corso_tipo == 'laboratorio-infanzia' %}Laboratori in presenza per bambini dai 6 mesi ai 5 anni e famiglie: alimentazione, gioco sensoriale, creatività e autonomia a Montesilvano.{% elif corso_tipo == 'incontro-sonno' %}Incontro di gruppo sul sonno infantile a Montesilvano. Puoi partecipare da solo o in coppia e inviare le tue domande con un questionario per prenotazione.{% elif corso_tipo == 'baby-first-aid' %}Baby First Aid a Montesilvano, un corso in presenza per adulti. Consulta le condizioni di partecipazione, le quote e le informazioni per i gruppi.{% else %}Open day gratuito del corso di accompagnamento alla nascita a Montesilvano. Incontra i professionisti e scopri come partecipare al percorso completo.{% endif %}{% endblock %}
 
 {% block contenuto %}
 <section class="pagina-interna pagina-consulenza{% if corso_tipo == 'bls-d' %} blsd-page{% elif corso_tipo == 'disostruzione-pediatrica' %} corso-disostruzione-page{% elif corso_tipo == 'laboratorio-infanzia' %} laboratori-page{% endif %}">
@@ -61,9 +62,9 @@
     <div class="laboratori-hero">
         <div class="laboratori-hero__copy">
             <p class="eyebrow">Laboratori in presenza</p>
-            <h1>Laboratori per bambini e famiglie</h1>
-            <p class="laboratori-hero__lead">Bambini e genitori esplorano insieme cibo, consistenze, gioco e piccoli gesti di autonomia.</p>
-            <p>Attività, materiali e tempi cambiano in base all'età e alle competenze del bambino, così può osservare e provare senza pressioni.</p>
+            <h1>{{ corso.titolo if corso.weaning_only else 'Laboratori per bambini e famiglie' }}</h1>
+            {% if corso.weaning_only %}<p class="laboratori-hero__lead">Un laboratorio in studio per esplorare alimenti e consistenze insieme al tuo bambino. Lo studio prepara gli assaggi tenendo conto delle allergie dichiarate.</p>{% else %}<p class="laboratori-hero__lead">Bambini e genitori esplorano insieme cibo, consistenze, gioco e piccoli gesti di autonomia.</p>
+            <p>Attività, materiali e tempi cambiano in base all'età e alle competenze del bambino, così può osservare e provare senza pressioni.</p>{% endif %}
             <div class="laboratori-hero__meta" aria-label="Informazioni essenziali sui laboratori">
                 <span>Dai 6 mesi ai 5 anni</span>
                 <span>Insieme a un adulto</span>
@@ -81,6 +82,7 @@
     <h1>{{ corso.titolo }}</h1>
     {% endif %}
 
+    {% if not showcase_mode and corso.price_description %}<p>{{ corso.price_description }} <a href="{{ course_terms_url('svezzamento' if corso.weaning_only else corso_tipo) }}">Termini e condizioni del corso</a></p>{% endif %}
     {% if corso_tipo == 'bls-d' %}
     <div class="course-facts blsd-facts" aria-label="Informazioni essenziali sul corso BLSD">
         <article>
@@ -195,7 +197,7 @@
         </div>
     </div>
     {% elif corso_tipo == 'accompagnamento-nascita' %}
-    <p class="sottotitolo">Iscriviti all'open day gratuito per conoscere il percorso, fare domande e capire se il corso completo è adatto alla tua famiglia. L'iscrizione al corso completo avverrà solo tramite link privato fornito successivamente.</p>
+    <p class="sottotitolo">Iscriviti all'open day gratuito per conoscere il percorso, fare domande e capire se il corso completo è adatto alla tua famiglia. {% if showcase_mode %}L'iscrizione al corso completo avverrà solo tramite link privato fornito successivamente.{% else %}Per iscriverti al percorso completo, rivolgiti direttamente allo studio.{% endif %}</p>
     <div class="course-value-panel">
         <div class="section-heading section-heading-compact">
             <p class="eyebrow">Cosa chiarisci all'open day</p>
@@ -213,11 +215,11 @@
             </article>
             <article>
                 <span>Prossimo passo</span>
-                <p>Se il percorso è adatto, l'iscrizione effettiva avverrà con un modulo privato separato.</p>
+                <p>Se il percorso è adatto, {% if showcase_mode %}l'iscrizione effettiva avverrà con un modulo privato separato.{% else %}potrai iscriverti direttamente con lo studio.{% endif %}</p>
             </article>
         </div>
     </div>
-    {% elif corso_tipo == 'laboratorio-infanzia' %}
+    {% elif corso_tipo == 'laboratorio-infanzia' and not corso.weaning_only %}
     <section class="laboratori-value" aria-labelledby="laboratori-value-title">
         <div class="laboratori-section-heading">
             <p class="eyebrow">Cosa porti a casa</p>
@@ -328,11 +330,20 @@
     {% else %}
     <form class="form-prenotazione form-iscrizione-corso" method="POST" action="{{ url_for('iscrizione_corso', corso_tipo=corso_slug) }}" id="{{ form_anchor_id }}" data-course-registration-form>
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        {% if corso.nexi_only %}
+        <input type="hidden" name="payment_method" value="nexi">
+        <div class="confirmation-pending-notice" role="status">
+            <strong>Pagamento sicuro con Nexi</strong>
+            {% if corso_tipo == 'disostruzione-pediatrica' %}<p>Quota singola 34 €: 17 € online e 17 € in presenza. Quota coppia 60 €: 30 € online e 30 € in presenza.</p>
+            {% else %}<p>La data scelta indica la quota totale, l’importo da versare online e l’eventuale saldo. Il posto è confermato dopo il pagamento verificato; riceverai una email con il riepilogo.</p>{% endif %}
+            {% if not corso.nexi_ready %}<p>Il pagamento online è in preparazione. Per le iscrizioni con posto disponibile contatta lo studio. La lista d’attesa non richiede pagamenti.</p>{% endif %}
+        </div>
+        {% endif %}
         {% if corso.sandbox_payment_available %}
         <input type="hidden" name="payment_method" value="nexi_sandbox">
         <div class="confirmation-pending-notice" role="status">
             <strong>Acconto del 50% · prova Nexi</strong>
-            <span>Modalità di prova Nexi: usa soltanto dati fittizi e carte di test. Nessun addebito reale. Singolo: quota 34 €, acconto 17 €, saldo 17 €. Coppia: quota 60 €, acconto 30 €, saldo 30 €. Il saldo si versa in presenza il giorno del corso. Dopo il pagamento verificato, l’iscrizione di prova è confermata. Una data piena comporta solo la lista d’attesa, senza pagamento.</span>
+            <span>Usa solo dati fittizi e carte di prova. Nessun addebito reale. Per una persona il corso costa 34 €: 17 € online e 17 € in studio il giorno del corso. Per due persone il totale è 60 €: 30 € online e 30 € in studio. Ricevi la conferma di prova quando Nexi verifica il pagamento. Se i posti sono esauriti, entri in lista d’attesa senza pagare.</span>
         </div>
         {% endif %}
 
@@ -353,15 +364,21 @@
         </div>
         {% endif %}
 
-        <h3>Dati partecipante</h3>
+{% if corso.has_open_dates and corso_tipo != 'accompagnamento-nascita' %}{% from '_billing_fields.html' import billing_fields %}
+        {{ billing_fields(form_data|default({}), '') }}{% endif %}
+        <h3>Dati di chi partecipa</h3>
+        {% if corso_tipo == 'bls-d' %}
+        {% from '_academy_fields.html' import participant_fields %}{{ participant_fields(form_data) }}
+        {% else %}
         <div class="form-gruppo">
             <label for="nome">Nome e cognome *</label>
             <input type="text" id="nome" name="nome" value="{{ form_data.get('nome', '') }}" required>
         </div>
 
+        {% endif %}
         <div class="form-riga">
             <div class="form-gruppo">
-                <label for="codice_fiscale">Codice Fiscale *</label>
+                <label for="codice_fiscale">Codice fiscale *</label>
                 <input type="text" id="codice_fiscale" name="codice_fiscale" value="{{ form_data.get('codice_fiscale', '') }}" required>
             </div>
             <div class="form-gruppo">
@@ -373,12 +390,13 @@
         <div class="form-gruppo">
             <label for="email">Email{% if corso.has_open_dates %} *{% endif %}</label>
             <input type="email" id="email" name="email" value="{{ form_data.get('email', '') }}" maxlength="100" {% if corso.has_open_dates %}required{% endif %}>
-            {% if corso.has_open_dates %}<small>{% if corso.sandbox_payment_available %}Riceverai la conferma dell’iscrizione dopo la verifica dell’acconto Nexi.{% else %}La userò per inviarti la conferma del posto dopo la verifica dello studio.{% endif %}</small>{% endif %}
+            {% if corso.has_open_dates %}<small>{% if corso.nexi_only %}Riceverai la conferma via email dopo il pagamento verificato.{% elif corso.sandbox_payment_available %}Riceverai la conferma via email quando Nexi confermerà il pagamento dell’acconto.{% else %}Dopo aver verificato la disponibilità, lo studio ti scriverà per confermare il posto.{% endif %}</small>{% endif %}
         </div>
 
+        {% if corso_tipo in ['bls-d', 'baby-first-aid', 'incontro-sonno'] %}{% include '_group_course_fields.html' %}{% endif %}
         {% if corso_tipo == 'laboratorio-infanzia' %}
-        <h3>Dati bambino</h3>
-        <p class="nota-form">Facoltativi, ma utili se vuoi essere ricontattato per laboratori o attività dedicate all'età del bambino.</p>
+        <fieldset data-general-child-fields><h3>Dati bambino</h3>
+        <p class="nota-form">Se vuoi che lo studio ti proponga attività adatte all’età del bambino, puoi lasciare qui i suoi dati.</p>
         <div class="form-riga">
             <div class="form-gruppo">
                 <label for="nome_bambino">Nome bambino</label>
@@ -389,6 +407,7 @@
                 <input type="text" id="eta_bambino" name="eta_bambino" value="{{ form_data.get('eta_bambino', '') }}" placeholder="Es. 8 mesi, 3 anni">
             </div>
         </div>
+        </fieldset>
         {% endif %}
 
         {% if corso_tipo == 'bls-d' %}
@@ -401,26 +420,6 @@
         {% endif %}
 
         <h3>Dichiarazioni e consensi</h3>
-        {% if corso.has_open_dates %}
-        <div class="form-gruppo checkbox-stack">
-            <label>
-                <input type="checkbox" name="prove_pratiche" required {{ 'checked' if form_data.get('prove_pratiche') }}>
-                <span>Sono disponibile a partecipare alle prove pratiche previste dal corso *</span>
-            </label>
-        </div>
-        {% endif %}
-        <div class="form-gruppo checkbox-stack">
-            <label>
-                <input type="checkbox" name="buono_stato_salute" required {{ 'checked' if form_data.get('buono_stato_salute') }}>
-                <span>Dichiaro di essere in buono stato di salute per le prove pratiche e acconsento esplicitamente al trattamento di questa informazione per la sicurezza dell’attività. *</span>
-            </label>
-        </div>
-        <div class="form-gruppo checkbox-stack">
-            <label>
-                <input type="checkbox" name="richiesta_non_conferma" required {{ 'checked' if form_data.get('richiesta_non_conferma') }}>
-                <span>Sono consapevole che l'invio della richiesta non conferma automaticamente il posto al corso *</span>
-            </label>
-        </div>
         <div class="form-gruppo checkbox-stack">
             <label>
                 <input type="checkbox" name="consenso_privacy" required {{ 'checked' if form_data.get('consenso_privacy') }}>
@@ -428,15 +427,6 @@
             </label>
         </div>
         {% include "_condizioni_iscrizione_corsi_checkbox.html" %}
-        {% if corso.has_open_dates %}
-        <div class="form-gruppo">
-            <label class="privacy-label">
-                <input type="checkbox" name="conferma_finale" required class="privacy-checkbox">
-                <span class="privacy-text">Confermo di voler procedere con la richiesta di iscrizione al corso *</span>
-            </label>
-        </div>
-        {% endif %}
-
         {% elif corso_tipo == 'disostruzione-pediatrica' %}
         <h3>Dettagli corso</h3>
         {% if corso.has_open_dates %}
@@ -464,6 +454,7 @@
                 <input type="text" id="nome_secondo_partecipante" name="nome_secondo_partecipante" value="{{ form_data.get('nome_secondo_partecipante', '') }}" maxlength="100"{% if partecipazione_coppia %} required{% else %} disabled{% endif %}>
             </div>
             <div class="form-gruppo">
+                <label>Email del secondo partecipante per i promemoria (facoltativa) <input type="email" name="second_email" maxlength="100" value="{{ form_data.get('second_email','') }}"></label>
                 <label for="codice_fiscale_secondo_partecipante">Codice fiscale secondo partecipante</label>
                 <input type="text" id="codice_fiscale_secondo_partecipante" name="codice_fiscale_secondo_partecipante" value="{{ form_data.get('codice_fiscale_secondo_partecipante', '') }}" maxlength="32"{% if not partecipazione_coppia %} disabled{% endif %}>
             </div>
@@ -473,10 +464,19 @@
         <div class="form-gruppo checkbox-stack">
             <label>
                 <input type="checkbox" name="condizioni_corso" required {{ 'checked' if form_data.get('condizioni_corso') }}>
-                <span>Ho letto e accetto le <a href="{{ url_for('condizioni_iscrizione_corsi') }}" target="_blank" rel="noopener">Condizioni di iscrizione al corso</a>. Sono consapevole che il corso ha finalità informative e pratiche e non rilascia certificazioni professionali. *</span>
+                <span>Ho letto e accetto le <a href="{{ course_terms_url(corso_tipo) }}" target="_blank" rel="noopener">Condizioni di iscrizione al corso</a>. *</span>
             </label>
         </div>
-        <p class="nota-form">I dati personali sono trattati per gestire l’iscrizione, il pagamento e le comunicazioni relative al corso. Leggi l’<a href="{{ url_for('privacy') }}" target="_blank" rel="noopener">Informativa privacy</a>.</p>
+        <label><input type="checkbox" name="consenso_privacy" required {{ 'checked' if form_data.get('consenso_privacy') }}> Ho preso visione dell’<a href="{{ url_for('privacy') }}" target="_blank" rel="noopener">informativa privacy</a>.</label>
+        <h3>Foto durante il corso · facoltativo</h3>
+        <div class="form-gruppo checkbox-stack">
+            <label>
+                <input type="checkbox" name="course_photo_consent"{% if form_data.get('course_photo_consent') == 'on' %} checked{% endif %}>
+                <span>{{ corso.photo_consent_text }}</span>
+            </label>
+            <small>Puoi iscriverti anche senza spuntare la casella. Per revocare il consenso, contatta lo studio.</small>
+        </div>
+
         <h3>Per i prossimi laboratori · facoltativo</h3>
         <div class="form-gruppo checkbox-stack">
             <label>
@@ -487,7 +487,7 @@
         <div class="form-gruppo">
             <label for="eta_bambino">Età del bambino (facoltativa)</label>
             <input type="text" id="eta_bambino" name="eta_bambino" maxlength="40" placeholder="Es. 8 mesi, 3 anni" {% if form_data.get('lab_updates_consent') in ['on', 'true', '1'] %}value="{{ form_data.get('eta_bambino', '') }}"{% endif %}>
-            <small>Indica l’età solo se sei il genitore o tutore. Il nome del bambino non è richiesto. La scelta non influisce sull’iscrizione al corso.</small>
+            <small>Se sei il genitore o il tutore, puoi indicare la sua età. Il nome non serve. Puoi iscriverti al corso anche senza ricevere queste proposte.</small>
         </div>
         {% elif corso_tipo == 'accompagnamento-nascita' %}
         <h3>Dati anagrafici</h3>
@@ -535,7 +535,7 @@
         </div>
         <div class="form-gruppo radio-stack">
             <p>La gravidanza sta procedendo regolarmente?</p>
-            <label><input type="radio" name="gravidanza_regolare" value="Si"> Si</label>
+            <label><input type="radio" name="gravidanza_regolare" value="Si"> Sì</label>
             <label><input type="radio" name="gravidanza_regolare" value="No"> No</label>
         </div>
 
@@ -558,7 +558,8 @@
         <p class="nota-form">La richiesta verrà salvata come ricontatto per i prossimi open day. Se hai preferenze su giorni o orari, indicale nel campo note.</p>
         {% endif %}
 
-        <h3>Privacy e immagini</h3>
+        {% if corso.data_options|selectattr('weaning')|list %}{% include '_weaning_fields.html' %}{% endif %}
+        <h3>Privacy e iscrizione</h3>
         <div class="form-gruppo checkbox-stack">
             <label>
                 <input type="checkbox" name="consenso_privacy" required {{ 'checked' if form_data.get('consenso_privacy') }}>
@@ -575,9 +576,13 @@
         <div class="form-gruppo">
             <label class="privacy-label">
                 <input type="checkbox" name="conferma_finale" required class="privacy-checkbox">
-                <span class="privacy-text">Confermo di voler procedere con l'iscrizione all'open day gratuito *</span>
+                <span class="privacy-text">Confermo la mia iscrizione all’open day gratuito *</span>
             </label>
         </div>
+        {% elif corso_tipo in ['baby-first-aid','incontro-sonno'] %}
+        {{ course_schedule_fields(corso, form_data, selected_course_location, 'Data del corso') }}
+        <label><input type="checkbox" name="consenso_privacy" required {{ 'checked' if form_data.get('consenso_privacy') }}> Ho preso visione dell’<a href="{{ url_for('privacy') }}" target="_blank" rel="noopener">informativa privacy</a>.</label>
+        {% include "_condizioni_iscrizione_corsi_checkbox.html" %}
         {% elif corso_tipo == 'laboratorio-infanzia' %}
         <h3>Dettagli laboratorio</h3>
         <input type="hidden" name="partecipazione" value="Iscrizione individuale">
@@ -587,7 +592,8 @@
         <p class="nota-form">La richiesta verrà salvata come ricontatto per i prossimi laboratori. Nel campo note puoi indicare età del bambino, fascia oraria o tema di interesse.</p>
         {% endif %}
 
-        <h3>Privacy e immagini</h3>
+        {% if corso.data_options|selectattr('weaning')|list %}{% include '_weaning_fields.html' %}{% endif %}
+        <h3>Privacy e iscrizione</h3>
         <div class="form-gruppo checkbox-stack">
             <label>
                 <input type="checkbox" name="consenso_privacy" required {{ 'checked' if form_data.get('consenso_privacy') }}>
@@ -595,10 +601,10 @@
             </label>
         </div>
         {% include "_condizioni_iscrizione_corsi_checkbox.html" %}
-        <div class="form-gruppo">
+        <div class="form-gruppo" data-generic-registration-confirmation>
             <label class="privacy-label">
                 <input type="checkbox" name="conferma_finale" required class="privacy-checkbox">
-                <span class="privacy-text">Confermo di voler procedere con la richiesta di iscrizione al laboratorio *</span>
+                <span class="privacy-text">Chiedo di iscrivermi al laboratorio *</span>
             </label>
         </div>
         {% endif %}
@@ -609,8 +615,11 @@
             {% if corso_tipo == 'disostruzione-pediatrica' %}<small>Indica solo esigenze organizzative, senza informazioni sanitarie.</small>{% endif %}
         </div>
 
-        <button type="submit" class="btn" data-conversion="course_registration_submit">
-            {% if corso.sandbox_payment_available %}
+        {% if corso_tipo in ['baby-first-aid','bls-d','incontro-sonno'] %}<p data-group-total="{{ corso_tipo }}" aria-live="polite"></p>{% endif %}
+        <button type="submit" class="btn" data-conversion="course_registration_submit" {% if corso.nexi_only %}data-course-submit="{{ corso_tipo }}"{% endif %}>
+            {% if corso.nexi_only %}
+                Invia richiesta per la data scelta
+            {% elif corso.sandbox_payment_available %}
                 Paga l’acconto del 50% · prova Nexi
             {% elif not corso.has_open_dates %}
                 Lascia i dati per essere ricontattato
@@ -623,4 +632,5 @@
     </form>
     {% endif %}
 </section>
+{% if not showcase_mode %}<script src="{{ url_for('static', filename='js/course-editions.js') }}" defer></script>{% endif %}
 {% endblock %}

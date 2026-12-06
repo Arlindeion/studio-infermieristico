@@ -4,10 +4,12 @@
 {% block contenuto %}
 <section class="pagina-interna">
     <h1>Condizioni di iscrizione ai corsi</h1>
-    <p class="sottotitolo">Disostruzione pediatrica con acconto online: conferma dopo il pagamento del 50% e saldo il giorno del corso. Gli altri corsi mantengono le modalità indicate nel proprio modulo.</p>
+    {% if not showcase_mode %}<p class="sottotitolo">Scegli l’attività per consultare quote, acconti e condizioni di partecipazione. L’open day nascita è gratuito. Lo Studio conferma il posto via email.</p>{% else %}
+    <p class="sottotitolo">Disostruzione pediatrica con acconto online: conferma dopo il pagamento del 50% e saldo il giorno del corso. Gli altri corsi mantengono le modalità indicate nel proprio modulo.</p>{% endif %}
     <p><strong>Ultimo aggiornamento: {{ terms_updated_label }}</strong> · Versione {{ terms_version }}</p>
+    {% include '_activity_terms_links.html' %}
     <div class="privacy-contenuto">
-        {% for title, paragraphs in terms_sections %}
+        {% for title, paragraphs in (terms_sections if showcase_mode else []) %}
         <div class="privacy-blocco">
             <h2>{{ title }}</h2>
             {% for paragraph in paragraphs %}<p>{{ paragraph }}</p>{% endfor %}

@@ -120,6 +120,67 @@ Seguire [ROADMAP.md](ROADMAP.md) e [PRE_GO_LIVE_CHECKLIST.md](PRE_GO_LIVE_CHECKL
 
 ## Architettura
 
+### Prova locale PayPal sonno — 19 novembre 2026
+
+Esperimento storico, superato per i nuovi acquisti da D-143. Nessuna attivazione PayPal prevista.
+
+### Predisposizione Nexi per il sito completo — D-143
+
+Codice preparato su `codex/sito-completo`, senza credenziali nuove o chiamate a gateway
+reali. `NEXI_ONLY=True` governa i nuovi acquisti della versione completa; PayPal e
+bonifico non sono proposti. I profili di collaudo precedenti restano isolati.
+
+- `NEXI_ENABLED`: default `false`. Non attivarlo sul sito pubblico in questa fase.
+- `NEXI_ENVIRONMENT`: `sandbox` di default; `production` ammesso solo con `APP_ENV=production`.
+- `NEXI_API_KEY`: chiave HPP dell'ambiente selezionato, da conservare nel gestore dei segreti. Non riutilizzare automaticamente la chiave sandbox e non incollarla in chat o documentazione.
+- `PUBLIC_BASE_URL`: origine HTTPS del collaudo protetto, con certificato pubblico. La notifica `/payments/nexi/notification` verifica il token specifico dell'ordine e legge indipendentemente lo stato Nexi. Soltanto questa notifica è esente dalla Basic Auth di staging quando il nuovo checkout è configurato; le pagine restano protette.
+- Esiti: `/payments/nexi/result/<token>`, privati, noindex e senza cache. Retry POST con CSRF, senza secondo tentativo se l'esito precedente è incerto.
+
+Quota e percentuale online si impostano nell'admin per ogni edizione BLSD/laboratorio
+e percorso nascita privato. Entrambe restano vuote in attesa del prezziario:
+nessun importo è dedotto dal brief. Gli ordini già avviati conservano l'importo
+accettato anche se cambia il prezzo dell'edizione. Disostruzione mantiene quote
+34/60 EUR e acconti 17/30 EUR; sonno 75/200/320 EUR a saldo integrale.
+
+Migrazione additiva `d143a6b9c201`, successiva a `aa481b2601fc`: prezzi opzionali,
+fatturazione sonno e `nexi_payment_attempt`, separata dalle vecchie prove. Il
+preflight riconosce la revisione; downgrade bloccato in presenza di dati.
+Nessuna migrazione reale eseguita.
+
+Il trasporto usa host ufficiali prefissati, importi dal server, acquisizione
+implicita e sole carte (`paymentService=CARDS`). Non invia al gateway questionari,
+dati sanitari o dei minori. In admin: importo, riferimento, stato, saldo e fatturazione.
+
+Prima di attivare: listino e regole acconto/saldo mancanti, chiave compatibile HPP,
+collaudo protetto delle notifiche HTTPS, 3DS, annulli e recupero degli esiti con
+credenziali di test. Configurazione reale e rilascio richiedono un ordine distinto.
+Fonti: [API HPP](https://developer.nexi.it/it/api/post-orders-hpp) e
+[codifica paymentService](https://developer.nexi.it/it/altro-/codifiche/codifica-paymentservice).
+
+### Dettagli della precedente prova PayPal
+
+Su richiesta del committente è disponibile un esperimento separato, senza riattivare
+PayPal sul sito pubblico: `scripts/paypal_sleep_sandbox.py --credentials-file PERCORSO`.
+Usare il Python del virtualenv. Il file JSON, esterno al repository, contiene soltanto
+`client_id` e `client_secret` sandbox e non deve essere mostrato o versionato.
+Il comando non carica `.env`: crea dati fittizi in SQLite in memoria, simula email,
+disabilita scheduler, Calendar e Nexi, e ascolta soltanto su `127.0.0.1`.
+Alla chiusura si perdono pratica, tentativi e dati di fatturazione di prova.
+
+La proposta richiede i dati di fatturazione comuni, da compilare con dati fittizi.
+Il checkout predefinito prova il pulsante Pay Later SDK v5; aggiungendo `?sdk=v6`
+all'URL locale del checkout si carica soltanto il core sandbox SDK v6 e si avvia
+`createPayLaterOneTimePaymentSession`. Questa variante non acquisisce l'ordine
+neppure nella callback di approvazione e non offre il pulsante di riconciliazione.
+
+Riscontro del 19 novembre: la sessione SDK v6.72.6, con paese IT e totale 200 EUR,
+ha riutilizzato l'accesso sandbox precedente e mostrato sia pagamento intero sia
+3 rate sia 6/12/24 rate. Nessuna prosecuzione o acquisizione eseguita.
+La sessione dedicata non impone quindi le sole rate nella configurazione provata.
+Fonti: [configurazione SDK v6](https://developer.paypal.com/sdk/js/set-up/) e
+[sessioni Pay Later](https://developer.paypal.com/sdk/js/reference/).
+Nessuna modifica a Render, gateway pubblici o regole commerciali approvata da questa prova.
+
 Il collaudo locale Nexi HPP usa un profilo isolato distinto da questi ambienti:
 [procedura Nexi sandbox](NEXI_SANDBOX.md), D-133. Nessun cambio automatico a Render,
 alle integrazioni live o alla protezione staging.

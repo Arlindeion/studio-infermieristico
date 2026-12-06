@@ -4,9 +4,9 @@ Questa cartella raccoglie la memoria stabile di S.C. Studio Infermieristico: con
 
 `AGENTS.md` resta la fonte prevalente per le regole che devono essere rispettate durante gli interventi sul repository. Questa cartella deve spiegare il progetto e conservarne le decisioni senza trasformare il `README.md` tecnico o le conversazioni in fonti parallele e contraddittorie.
 
-## Lavoro corrente — 22 ottobre 2026
+## Lavoro corrente
 
-Il dominio definitivo è collegato e funziona con password, non è aperto al pubblico (D-131). La [roadmap di sviluppo](ROADMAP.md) è la fonte unica per collaudo privato, futuro GO, stabilizzazione e backlog P1/P2. La [checklist di pubblicazione](PRE_GO_LIVE_CHECKLIST.md) raccoglie le verifiche e il [resoconto del 22 ottobre](VERIFICHE_RILASCIO_2026-10-22.md) distingue conferme del committente, controlli diretti e limiti. La [riconciliazione post-patch](ROADMAP_POST_PATCH_2026-10-20.md) e le altre proposte datate restano archivio, non piani paralleli. Nessun documento apre il sito, avvia spesa o riattiva PayPal.
+Per distinguere la vetrina pubblicata dal sito completo in collaudo, partire dalla [roadmap](ROADMAP.md). Per verificare un comportamento del ramo completo, consultare la [mappa dei flussi](SITE_MAP_AND_FLOWS.md) e le [decisioni commerciali e operative](DECISIONS.md). La [checklist di ottobre](PRE_GO_LIVE_CHECKLIST.md) e le [evidenze del 22 ottobre](VERIFICHE_RILASCIO_2026-10-22.md) si riferiscono alla candidata `3fe6033`.
 
 ## Ordine di lettura
 

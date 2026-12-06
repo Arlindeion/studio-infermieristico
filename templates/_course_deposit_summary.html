@@ -1,8 +1,18 @@
+{% macro couple_balance(terms_version) -%}
+{% if terms_version == '2026-11-28' %}
+Se uno dei due rinuncia in tempo, ciascuno salda 19 € alla propria data. Fuori termine il presente salda 15 € e chi manca perde il proprio acconto.
+{% elif terms_version in ('2026-11-14', '2026-11-14.2', '2026-11-19') %}
+Se partecipa una sola persona, la quota singola è di 34 €. Dopo l’acconto di 30 €, il saldo è di 4 €.
+{% else %}
+Per il saldo in caso di rinuncia di un partecipante, verifica con lo Studio le condizioni della prenotazione.
+{% endif %}
+{%- endmacro %}
+
 {% macro deposit_summary(extra) %}
 {% if extra.get('nexi_deposit') %}
 {% set quote = extra.nexi_deposit %}
 <p class="text-muted">Acconto Nexi del 50%: {{ '%.2f'|format(quote.deposit_cents / 100)|replace('.', ',') }} € · {{ 'verificato' if extra.get('nexi_payment', {}).get('status') == 'paid' else 'da completare' }}<br>Saldo in presenza: {{ '%.2f'|format(quote.balance_cents / 100)|replace('.', ',') }} €</p>
 {% if extra.get('nexi_payment', {}).get('email_status') in ['failed', 'pending'] %}<p class="text-muted">Email di conferma: da verificare o reinviare.</p>{% endif %}
-{% if quote.total_cents == 6000 %}<p class="text-muted">Se partecipa una sola persona: quota 34 €, saldo 4 €; sconto coppia non applicabile.</p>{% endif %}
+{% if quote.total_cents == 6000 %}<p class="text-muted">{{ couple_balance(extra.get('condizioni_corso_versione')) }}</p>{% endif %}
 {% endif %}
 {% endmacro %}

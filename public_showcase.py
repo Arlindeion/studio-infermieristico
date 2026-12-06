@@ -15,10 +15,11 @@ def register_public_showcase(app, db, mail, email_model, now, retention_days,
                              limit):
     blueprint = Blueprint('showcase', __name__)
     public_endpoints = {
-        'static', 'healthz', 'homepage', 'chi_siamo', 'faq', 'prestazioni',
+        'static', 'healthz', 'robots_txt', 'sitemap_xml', 'homepage', 'chi_siamo', 'faq', 'prestazioni',
         'prima_della_nascita', 'prima_della_nascita_legacy', 'consulenze_online',
         'da_dove_parto', 'privacy', 'condizioni_iscrizione_corsi',
         'condizioni_consulenza_sonno', 'iscrizione_corsi', 'iscrizione_corso',
+        'activity_course_terms',
         'course_interest', 'course_interest_confirmation', 'richiesta_azienda',
         'richiesta_azienda_conferma', 'showcase.interest', 'showcase.confirmation',
     }

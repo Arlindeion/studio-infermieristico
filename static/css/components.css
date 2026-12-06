@@ -910,6 +910,20 @@ section[id] {
     width: auto;
 }
 
+[data-weaning-fields],
+[data-academy-participant],
+[data-birth-series] {
+    min-inline-size: 0;
+    padding: 1rem;
+    border: 1px solid var(--verde-scuro-a16);
+    border-radius: 8px;
+}
+
+[data-weaning-fields] .checkbox-stack + .checkbox-stack { margin-top: 0.75rem; }
+
+[data-weaning-fields] [hidden],
+[data-academy-other][hidden] { display: none; }
+
 .checkbox-stack {
     background: #fffaf6;
     border: 1px solid var(--salvia-bordo-a16);

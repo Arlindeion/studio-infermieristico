@@ -1,6 +1,20 @@
 # Contenuti e materiali
 
+- 29 novembre 2026. La FAQ della vetrina riprende dal sito completo indirizzo, recapito e modalità della consulenza sul sonno. I titoli di homepage e pagina sonno distinguono la sede di Montesilvano dal servizio online nazionale. Le descrizioni dei corsi distinguono open day, Baby First Aid e incontro sonno di gruppo.
+
+Nel modulo corsi del ramo completo, la data e il numero di posti richiesti determinano l’azione proposta. Il pulsante indica «Prosegui al pagamento Nexi», «Richiedi un posto in lista d’attesa» o «Pagamento online non disponibile».
+
+- 19 novembre 2026, D-144: pagine distinte `/condizioni-blsd`, `/condizioni-laboratori` e `/condizioni-disostruzione`, inizialmente con copia integrale delle condizioni generali, senza riscrittura delle clausole. Testi modificabili indipendentemente in `blsd_terms.py`, `workshop_terms.py` e `choking_course_terms.py`; la pagina sonno esistente è soltanto elencata. La pagina generale resta disponibile con l'elenco delle quattro attività. I moduli delle tre attività collegano il proprio documento.
+
+- 19 novembre 2026, D-143: nuove pagine del ramo completo con CTA «Prosegui al pagamento Nexi», quota/saldo prima dell'acquisto e avviso di indisponibilità finché mancano configurazione o listino. Condizioni corsi e sonno versione `2026-11-19`; quote approvate invariate, nessun nuovo prezzo pubblicato. [Decisione](DECISIONS.md#d-143--nexi-unico-pagamento-predisposizione-senza-attivazione).
+
 - 19 novembre 2026. Nel cambio orario del sito completo lo studio può personalizzare l’introduzione dell’email. L’applicazione aggiunge data, ora, validità e link di accettazione anche al testo personalizzato.
+
+- 18 novembre 2026. Nei moduli del sito completo le istruzioni spiegano chi riceve la fattura, quando arriva la conferma e quali scelte sono facoltative. I testi dei consensi foto e laboratori mostrati al partecipante sono condivisi con la registrazione della scelta in `course_terms.py`.
+
+- 18 novembre 2026, D-142. «Foto durante il corso · facoltativo» è una scelta individuale distinta dalle condizioni e dalle proposte di laboratori. Testo condiviso tra modulo e registrazione in `course_terms.py`.
+
+- 18 novembre 2026, D-141. La sezione condivisa «Dati per la fattura» accompagna le prenotazioni individuali a pagamento. L’informativa del sito completo descrive la raccolta dei dati dell’intestatario. [Regola dei moduli](SITE_MAP_AND_FLOWS.md#dati-per-la-fattura-nelle-prenotazioni).
 
 - 14 novembre 2026, D-137: modulo disostruzione con il testo esatto approvato dal committente in una sola spunta obbligatoria e nota privacy senza checkbox. Sezione distinta per le proposte di futuri laboratori: spunta facoltativa e sola età del bambino, conservata esclusivamente con opt-in; nome e dichiarazione sanitaria rimossi. Condizioni `2026-11-14.2`, informativa `2026-11-14`; fonti `course_terms.py` e `templates/privacy.html`.
 - 14 novembre 2026, D-136: avviso Nexi esplicito anche nel profilo staging del corso, con invito a usare dati e carte fittizi. Le email dei nuovi acconti hanno prefisso `[PROVA NEXI]`; l'esito distingue invio simulato da invio secondo la configurazione SMTP dello staging. [Attivazione](NEXI_SANDBOX.md#collaudo-del-corso-sullo-staging-render-d-136).
@@ -244,3 +258,13 @@ Ogni immagine deve avere:
 - dimensioni ottimizzate senza perdere qualità.
 
 Non aggiungere immagini soltanto per riempire uno spazio.
+
+## Materiali corsi del sito completo · 27 novembre 2026
+
+Il modello A4 originale fornito dal committente è in `resources/blsd-academy-2025.pdf`. Gli export riservati sovrappongono i dati del partecipante e la sua fototessera. Il modello identifica Selene Campetta come istruttore. La fonte della dichiarazione sugli assaggi approvata dal committente è `course_workshops.WEANING_DECLARATION`.
+
+Nel menu del sito completo «Disostruzione pediatrica e tagli sicuri» ha una voce autonoma. «Laboratori per l’infanzia» contiene la voce «Laboratorio di svezzamento».
+
+## Testi dei corsi da finalizzare
+
+Prima della pubblicazione del sito completo, finalizzare i testi del catalogo e delle schede corso. Per Baby First Aid resta da chiarire con Selene il programma effettivo. Usarlo per descrivere le situazioni affrontate e aiutare le famiglie a scegliere tra Baby First Aid e «Disostruzione pediatrica e tagli sicuri».

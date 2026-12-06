@@ -14,7 +14,7 @@
 
     <aside class="sleep-pending-alert" role="alert">
         <strong>La call non è ancora confermata</strong>
-        <p>La richiesta riserva provvisoriamente lo slot. Considera fissato l'appuntamento solo dopo la mia email di conferma. Se l'orario non fosse disponibile, entro il giorno lavorativo successivo ti chiamerò per concordarne uno diverso.</p>
+        <p>Quando invii la richiesta, ti riservo l’orario scelto. L’appuntamento è fissato quando ricevi la mia email di conferma. Se quell’orario non è disponibile, ti chiamo entro il giorno lavorativo successivo per sceglierne un altro insieme.</p>
     </aside>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
@@ -86,7 +86,7 @@
         <div class="form-gruppo">
             <label for="obiettivo_call">Che cosa vorresti capire durante questi 20 minuti?</label>
             <textarea id="obiettivo_call" name="obiettivo_call" maxlength="300" rows="3">{{ form_data.get('obiettivo_call', '') }}</textarea>
-            <small>La call serve a capire se il servizio è appropriato e quale formula valutare. Non sostituisce la consulenza.</small>
+            <small>Durante la call capiamo insieme se una consulenza può aiutarti e quale formula fa al caso tuo. La consulenza vera e propria si svolge in un altro momento.</small>
         </div>
 
         <div class="sleep-slot-grid">

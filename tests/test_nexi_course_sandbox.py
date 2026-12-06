@@ -63,12 +63,14 @@ def csrf(client, path=COURSE_URL):
 
 
 def enroll(client, course, **changes):
+    from tests.billing_samples import BILLING_FORM
     form = {
+        **BILLING_FORM,
         '_csrf_token': csrf(client), 'payment_method': 'nexi_sandbox',
         'nome': 'Partecipante di prova', 'codice_fiscale': 'TESTONLY00000000',
         'telefono': '3330000000', 'email': 'prova@example.invalid',
         'partecipazione': 'Singolo 34 euro', 'data_corso': str(course.id),
-        'condizioni_corso': 'on',
+        'condizioni_corso': 'on', 'consenso_privacy': 'on',
     }
     form.update(changes)
     return client.post(COURSE_URL, data=form)
@@ -117,7 +119,8 @@ def test_server_prices_and_seats_saved_before_gateway(client, course, gateway, p
 
 @pytest.mark.parametrize('changes', [
     {'_csrf_token': 'wrong'}, {'condizioni_corso': ''}, {'partecipazione': 'Coppia 60 euro'},
-    {'partecipazione': 'Singolo 1 euro'},
+    {'partecipazione': 'Singolo 1 euro'}, {'billing_street': '   '},
+    {'billing_tax_id': ''}, {'billing_postal_code': 'invalid'},
 ])
 def test_invalid_forms_do_not_create_orders(client, course, gateway, changes):
     assert enroll(client, course, **changes).status_code == 200
@@ -333,8 +336,8 @@ def test_deposit_confirms_patient_and_email_once(client, course, gateway, monkey
     body = sender.call_args.args[0].body
     assert 'Acconto del 50% verificato' in body
     assert 'Saldo in presenza il giorno del corso' in body
-    assert 'versione 2026-11-14' in body and 'almeno 24 ore' in body
-    assert 'saldo da pagare in presenza è di 4 €' in body
+    assert 'versione ' + site.catalog.VERSION in body and 'almeno 24 ore' in body
+    assert 'Ciascuno conserva 15 €' in body
     assert payment.order_id in body
 
 
@@ -393,6 +396,7 @@ def test_historical_full_payment_keeps_original_manual_confirmation(client, cour
     data = registration.extra_dict()
     data.pop('nexi_deposit')
     data.pop('condizioni_corso_testo')
+    data.pop('condizioni_corso_documento', None)
     data.pop('acconto_condizioni_accettate_il', None)
     data.pop('course_conditions_acceptance', None)
     data['condizioni_corso_versione'] = '2026-08-30'
@@ -447,8 +451,48 @@ def test_course_sheet_contains_both_couple_names_and_adjusted_single_balance(cli
     page = client.get(f'/admin/pratica/Corso/{course.id}')
     assert page.status_code == 200
     for expected in ['Partecipante di prova', 'Secondo partecipante di prova', 'Confermato',
-                     'Acconto Nexi del 50%: 30,00 €', 'quota 34 €, saldo 4 €']:
+                     'Acconto Nexi del 50%: 30,00 €', 'il presente salda 15 €']:
         assert expected in page.text
+
+
+@pytest.mark.parametrize('version,expected', [
+    ('2026-11-14', 'il saldo è di 4 €'),
+    ('2026-11-14.2', 'il saldo è di 4 €'),
+    ('2026-11-19', 'il saldo è di 4 €'),
+    (None, 'verifica con lo Studio'),
+])
+def test_couple_balance_follows_original_terms(client, course, gateway, monkeypatch, version, expected):
+    enroll(client, course, partecipazione='Coppia 60 euro',
+           nome_secondo_partecipante='Secondo partecipante di prova')
+    payment = attempt()
+    gateway[1].return_value = {'operations': [operation(payment)]}
+    notify(client, payment)
+    registration = payment.registration
+    details = registration.extra_dict()
+    details.pop('offer_quote', None)
+    details.update(condizioni_corso_versione=version,
+                   condizioni_corso_testo='Copia di prova delle condizioni.' if version else None)
+    registration.dati_extra = json.dumps(details)
+    site.db.session.commit()
+    result = client.get(f'{BASE}/result/{payment.access_token}')
+    login_admin(client)
+    path = f'/admin/pratica/IscrizioneCorso/{registration.id}'
+    detail = client.get(path)
+    for page in (result, detail, client.get(f'/admin/pratica/Corso/{course.id}')):
+        assert page.status_code == 200 and expected in page.text
+        assert 'salda 19 €' not in page.text
+    if version:
+        assert 'Copia di prova delle condizioni.' in detail.text
+    sender = Mock()
+    monkeypatch.setattr(site.mail, 'send', sender)
+    assert site.invia_email_conferma_iscrizione_corso(registration)
+    body = sender.call_args.args[0].body
+    assert ('Copia di prova delle condizioni.' if version else 'contatta lo Studio') in body
+    assert 'salda 19 €' not in body
+    action = f'/admin/iscrizione-corso/{registration.id}/gestione-quota'
+    assert action not in detail.text
+    assert client.post(action, data={'_csrf_token': csrf(client, path),
+                                     'action': 'cancel', 'notice': 'yes'}).status_code == 409
 
 
 def test_failed_confirmation_can_be_resent_without_new_payment(client, course, gateway, monkeypatch):
@@ -489,15 +533,15 @@ def test_single_required_course_acceptance_and_optional_lab_choice(client, cours
     form = FormFields()
     form.feed(page)
     boxes = [field for field in form.fields if field.get('type') == 'checkbox']
-    assert [box['name'] for box in boxes if 'required' in box] == ['condizioni_corso']
-    assert [box['name'] for box in boxes] == ['condizioni_corso', 'lab_updates_consent']
-    assert 'checked' not in boxes[1]
+    assert [box['name'] for box in boxes if 'required' in box] == ['condizioni_corso', 'consenso_privacy']
+    assert [box['name'] for box in boxes] == ['condizioni_corso', 'consenso_privacy', 'course_photo_consent', 'lab_updates_consent']
+    assert all('checked' not in box for box in boxes[1:])
     fields = {field.get('name'): field for field in form.fields}
     assert 'required' not in fields['eta_bambino']
     assert 'nome_bambino' not in fields
     assert 'Ho letto e accetto le' in page
-    assert 'non rilascia certificazioni professionali' in page
-    assert 'I dati personali sono trattati per gestire l’iscrizione, il pagamento' in page
+    assert 'Ho preso visione' in page
+    assert 'informativa privacy' in page
 
 
 @pytest.mark.parametrize('opt_in,age_saved', [('', False), ('on', True)])
@@ -551,3 +595,21 @@ def test_admin_can_revoke_lab_consent_and_remove_age_without_affecting_course(cl
     assert 'eta_bambino' not in extra
     assert payment.status == 'confirmed' and payment.registration.stato == 'Confermato'
     gateway[0].assert_called_once()
+
+
+@pytest.mark.parametrize('opt_in', [False, True])
+def test_photo_choice_only_authorizes_the_main_adult_for_internal_photos(client, course, gateway, opt_in):
+    fields = {'course_photo_consent': 'on'} if opt_in else {}
+    response = enroll(client, course, partecipazione='Coppia 60 euro',
+                      nome_secondo_partecipante='Altro partecipante di prova', **fields)
+    assert response.status_code == 303
+    registration = attempt().registration
+    assert len(registration.autorizzazioni_immagini_attive) == int(opt_in)
+    if opt_in:
+        consent, = registration.autorizzazioni_immagini_attive
+        assert consent.soggetto_nome == registration.nome
+        assert consent.soggetto_tipo == 'Adulto' and consent.finalita_didattica
+        assert not any((consent.canale_sito, consent.canale_social, consent.canale_materiali,
+                        consent.finalita_informativa, consent.finalita_promozionale))
+        assert consent.prestato_il and consent.versione_informativa
+        assert site.COURSE_PHOTO_CONSENT_TEXT in consent.note

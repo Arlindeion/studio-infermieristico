@@ -1598,6 +1598,13 @@ section[data-home-scene] {
     }
 }
 
+/* Keep the full-site chapter rail outside the 1240px scene on smaller desktops. */
+@media (max-width: 1519px) {
+    .home-scroll-story-ready [data-public-site-mode="full"] .home-scene-nav {
+        display: none;
+    }
+}
+
 @keyframes home-scene-nav-arrive {
     from {
         filter: blur(5px);

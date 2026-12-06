@@ -1,22 +1,37 @@
 """Versioned course terms shared by the public page and confirmation email."""
 
-COURSE_TERMS_VERSION = '2026-11-14.2'
-COURSE_TERMS_UPDATED_LABEL = '14 novembre 2026'
+import blsd_terms
+import workshop_terms
+import choking_course_terms
+
+ACTIVITY_TERMS = {
+    'bls-d': ('blsd', blsd_terms),
+    'laboratorio-infanzia': ('laboratori', workshop_terms),
+    'disostruzione-pediatrica': ('disostruzione', choking_course_terms),
+}
+
+COURSE_TERMS_VERSION = '2026-11-19'
+COURSE_TERMS_UPDATED_LABEL = '19 novembre 2026'
+COURSE_PHOTO_CONSENT_TEXT = (
+    'Mi iscrivo come partecipante principale e sono maggiorenne. Autorizzo lo Studio '
+    'a fotografarmi durante le esercitazioni per documentarle a uso didattico interno. '
+    'Il mio consenso riguarda solo me e non autorizza la pubblicazione delle foto.'
+)
 LAB_UPDATES_CONSENT_TEXT = (
-    'Acconsento all’uso dei miei recapiti e dell’eventuale età del bambino per ricevere '
-    'via email o WhatsApp proposte di futuri laboratori dello Studio. '
-    'Il consenso è facoltativo e posso revocarlo in qualsiasi momento.'
+    'Vorrei ricevere via email o WhatsApp le proposte dello Studio per i prossimi laboratori. '
+    'Acconsento all’uso dei miei recapiti e, se la indico, dell’età del bambino per scegliere '
+    'le proposte adatte. Posso revocare il consenso in qualsiasi momento.'
 )
 COURSE_TERMS_SECTIONS = (
     ('1. Iscrizione e conferma', (
         'Per il corso di disostruzione pediatrica e tagli sicuri con pagamento online, il modulo è seguito dal versamento su Nexi di un acconto pari al 50% della quota. Il posto è confermato automaticamente solo dopo la verifica del pagamento; viene inviata una email con i dettagli dell’iscrizione.',
         'Un pagamento non completato o soltanto autorizzato non conferma il posto. Le richieste di ricontatto e la lista d’attesa non richiedono pagamenti e non confermano un’iscrizione.',
-        'Per gli altri corsi e per le richieste gestite senza pagamento online, l’invio del modulo è una richiesta: il posto viene confermato dallo studio con una successiva comunicazione.',
+        'Per corsi e laboratori con pagamento online, il modulo indica la quota totale, l’importo da versare su Nexi e l’eventuale saldo in presenza. Il posto è confermato dopo il pagamento verificato. Per open day gratuiti e richieste gestite senza pagamento online, l’invio del modulo è una richiesta: il posto viene confermato dallo studio con una successiva comunicazione.',
     )),
     ('2. Quota, acconto e saldo', (
         'Disostruzione pediatrica e tagli sicuri: singolo 34 €, di cui 17 € di acconto online e 17 € di saldo; coppia 60 € complessivi per due persone, di cui 30 € di acconto online e 30 € di saldo. Il saldo del restante 50% si versa in presenza il giorno del corso.',
         'Prima del pagamento sono indicati quota totale, acconto dovuto e saldo residuo. L’acconto è parte del prezzo del corso, non un costo aggiuntivo né una caparra confirmatoria.',
-        'Negli altri casi la quota è quella indicata per il corso scelto e si paga in presenza, salvo un diverso accordo espresso con lo studio. L’ambiente Nexi di prova usa operazioni simulate, senza addebiti reali.',
+        'Per gli altri corsi e laboratori la quota e la parte da pagare online sono indicate per l’edizione scelta prima dell’acquisto; in assenza di tali informazioni il pagamento non è disponibile. Non sono previste rateizzazioni tramite il sito. L’ambiente Nexi di prova usa operazioni simulate, senza addebiti reali.',
     )),
     ('3. Rinuncia e comunicazioni', (
         'La rinuncia o richiesta di spostamento deve essere comunicata allo studio, tramite email a info@scstudioinfermieristico.it oppure telefono o WhatsApp al 380 631 7175, indicando nominativo e data prenotata.',
@@ -44,7 +59,20 @@ COURSE_TERMS_SECTIONS = (
 )
 
 
-def course_terms_text():
-    sections = [f'Condizioni di iscrizione ai corsi — versione {COURSE_TERMS_VERSION}']
-    sections.extend(title + '\n' + '\n'.join(paragraphs) for title, paragraphs in COURSE_TERMS_SECTIONS)
+def course_terms_document(course_type=None):
+    activity = ACTIVITY_TERMS.get(course_type)
+    if activity:
+        slug, terms = activity
+        return {'key': course_type, 'slug': slug, 'title': terms.TERMS_TITLE,
+                'version': terms.TERMS_VERSION, 'updated_label': terms.TERMS_UPDATED_LABEL,
+                'sections': terms.TERMS_SECTIONS}
+    return {'key': 'general', 'slug': None, 'title': 'Condizioni di iscrizione ai corsi',
+            'version': COURSE_TERMS_VERSION, 'updated_label': COURSE_TERMS_UPDATED_LABEL,
+            'sections': COURSE_TERMS_SECTIONS}
+
+
+def course_terms_text(course_type=None):
+    document = course_terms_document(course_type)
+    sections = [f'{document["title"]} — versione {document["version"]}']
+    sections.extend(title + '\n' + '\n'.join(paragraphs) for title, paragraphs in document['sections'])
     return '\n\n'.join(sections)

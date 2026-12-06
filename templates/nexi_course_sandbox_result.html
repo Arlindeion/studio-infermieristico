@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from '_course_deposit_summary.html' import couple_balance %}
 {% block titolo %}Pagamento di prova del corso | S.C. Studio Infermieristico{% endblock %}
 {% block meta_description %}Verifica del pagamento simulato del corso di disostruzione pediatrica e tagli sicuri.{% endblock %}
 {% block head_extra %}<meta name="robots" content="noindex,nofollow,noarchive">{% endblock %}
@@ -38,7 +39,7 @@
         <p>{{ 'Coppia · 2 partecipanti' if payment.participation == 'Coppia 60 euro' else 'Singolo · 1 partecipante' }}<br><strong>Importo di prova: {{ '%.2f'|format(payment.amount_cents / 100)|replace('.', ',') }} €</strong></p>
         {% if deposit %}
         <p>Quota totale: {{ '%.2f'|format(deposit.total_cents / 100)|replace('.', ',') }} €<br>Acconto del 50%: {{ '%.2f'|format(deposit.deposit_cents / 100)|replace('.', ',') }} €<br><strong>Saldo in presenza il giorno del corso: {{ '%.2f'|format(deposit.balance_cents / 100)|replace('.', ',') }} €</strong></p>
-        {% if payment.participation == 'Coppia 60 euro' %}<p>Se partecipa una sola persona: quota singola di 34 €, saldo di 4 € dopo l’acconto già versato di 30 €.</p>{% endif %}
+        {% if payment.participation == 'Coppia 60 euro' %}<p>{{ couple_balance(registration.extra_dict().get('condizioni_corso_versione')) }}</p>{% endif %}
         {% endif %}
         <p>Riferimento: {{ payment.order_id }}</p>
         {% if retry_available %}

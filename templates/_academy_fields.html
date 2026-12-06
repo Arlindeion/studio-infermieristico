@@ -1,0 +1,27 @@
+{% macro participant_fields(values, stored=none) %}
+<fieldset class="form-gruppo" data-academy-participant><legend>Dati del partecipante per il modulo Academy</legend>
+    {% for key, label, limit in academy_fields %}
+    <label>{{ label }} <input name="academy_{{ key }}" type="{{ 'date' if key == 'birth_date' else 'text' }}" maxlength="{{ limit }}" value="{{ values.get('academy_' ~ key, '') if stored is none else stored.get(key, '') }}" required></label>
+    {% endfor %}
+</fieldset>
+{% endmacro %}
+{% macro course_type(value) %}
+<label>Tipologia sul modulo Academy
+    <select name="academy_type" required><option value="">Seleziona la tipologia</option>
+    {% for choice in academy_choices %}<option {% if value == choice or (choice == 'Altro' and value and value not in academy_choices) %}selected{% endif %}>{{ choice }}</option>{% endfor %}
+    </select>
+</label>
+<label data-academy-other>Specifica l’altro corso <input name="academy_other" maxlength="100" value="{{ value if value and value not in academy_choices else '' }}"></label>
+{% endmacro %}
+{% macro participant_actions(person, has_photo) %}
+{% if not person.dati_anonimizzati_il and not person.archiviata_il %}
+<form method="post" enctype="multipart/form-data" action="{{ url_for('upload_academy_photo', id=person.id) }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    <label>{{ 'Sostituisci fototessera' if has_photo else 'Foto mancante · Allega fototessera' }}
+        <input type="file" name="portrait" accept="image/jpeg,image/png,image/webp" required>
+    </label>
+    <button class="btn-azione" type="submit">Salva fototessera</button>
+</form>
+<a class="btn-azione" href="{{ url_for('download_academy_pdf', id=person.corso_id, registration_id=person.id) }}">Scarica modulo</a>
+{% endif %}
+{% endmacro %}

@@ -1,0 +1,16 @@
+{% macro edition_payment_fields(edition=none, prefix='edition-') %}
+<div class="form-gruppo">
+    <label for="{{ prefix }}price">Quota totale per iscrizione (€)</label>
+    <input type="number" id="{{ prefix }}price" name="payment_price" min="0.01" max="100000" step="0.01" value="{{ '%.2f'|format(edition.payment_price_cents / 100) if edition and edition.payment_price_cents else '' }}">
+    <small>BLSD: per persona. Laboratori: per bambino. Percorso nascita: per coppia. Per disostruzione restano le quote singolo/coppia già approvate.</small>
+</div>
+<div class="form-gruppo">
+    <label for="{{ prefix }}percent">Quota da versare online</label>
+    <select id="{{ prefix }}percent" name="payment_due_percent">
+        <option value="">Da definire</option>
+        <option value="50" {% if edition and edition.payment_due_percent == 50 %}selected{% endif %}>Acconto del 50%</option>
+        <option value="100" {% if edition and edition.payment_due_percent == 100 %}selected{% endif %}>Intera quota</option>
+    </select>
+    <small>Senza quota e modalità definite, il pagamento per questa edizione resta indisponibile.</small>
+</div>
+{% endmacro %}

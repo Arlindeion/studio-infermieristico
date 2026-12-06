@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block titolo %}Corso di accompagnamento alla nascita | S.C. Studio Infermieristico{% endblock %}
-{% block meta_description %}Corso di accompagnamento alla nascita a Montesilvano: 9 incontri con ostetrica, psicologa, osteopata, nutrizionista e infermiera.{% endblock %}
+{% block meta_description %}Corso di accompagnamento alla nascita a Montesilvano: {{ '9 incontri' if showcase_mode else '9 incontri più un appuntamento in farmacia' }} con ostetrica, psicologa, osteopata, nutrizionista e infermiera.{% endblock %}
 
 {% block contenuto %}
 <section class="birth-course">
@@ -8,7 +8,7 @@
         <div class="birth-course__hero-copy">
             <p class="eyebrow">Corso in presenza · Montesilvano</p>
             <h1>Corso di accompagnamento alla nascita</h1>
-            <p class="birth-course__lead">Nove incontri per arrivare alla nascita con informazioni chiare e riferimenti concreti per i primi giorni con il neonato.</p>
+            <p class="birth-course__lead">{{ 'Nove incontri' if showcase_mode else '9+1 incontri' }} per arrivare alla nascita con informazioni chiare e riferimenti concreti per i primi giorni con il neonato.</p>
             <p>Cinque professionisti affrontano il percorso da competenze diverse e coordinate intorno ai bisogni della famiglia.</p>
             <a href="/iscrizione-corsi/accompagnamento-nascita" class="btn" data-conversion="accompagnamento_open_day_hero">Scopri l’open day gratuito</a>
         </div>
@@ -26,7 +26,7 @@
         </article>
         <article>
             <span>Cosa</span>
-            <h2>Nove incontri</h2>
+            <h2>{{ 'Nove incontri' if showcase_mode else '9+1 incontri' }}</h2>
             <p>Gravidanza, parto, allattamento, cura del neonato, alimentazione, benessere emotivo e cambiamenti nella coppia.</p>
         </article>
         <article>
@@ -39,8 +39,8 @@
     <section class="birth-course__team" aria-labelledby="birth-course-team-title">
         <div class="birth-course__section-heading">
             <p class="eyebrow">Il percorso e l’équipe</p>
-            <h2 id="birth-course-team-title">Nove incontri, prima e dopo la nascita</h2>
-            <p>Il corso comprende 8 incontri durante la gravidanza e 1 incontro dopo il parto con tutta l’équipe, per offrire continuità anche dopo l’arrivo del bambino.</p>
+            <h2 id="birth-course-team-title">{{ 'Nove incontri' if showcase_mode else '9+1 incontri' }}, prima e dopo la nascita</h2>
+            <p>{% if showcase_mode %}Il corso comprende 8 incontri durante la gravidanza e 1 incontro dopo il parto con tutta l’équipe, per offrire continuità anche dopo l’arrivo del bambino.{% else %}Il corso comprende 8 incontri durante la gravidanza e 1 incontro dopo il parto. Uno dei nove incontri è in collaborazione con la libreria. Il decimo si tiene in farmacia.{% endif %}</p>
         </div>
 
         <div class="birth-course__professionals">
@@ -89,7 +89,7 @@
     <section class="cta birth-course__cta">
         <p class="eyebrow">Il primo passo</p>
         <h2>Conosci il percorso e chi lo conduce</h2>
-        <p>{% if showcase_mode %}Lascia il tuo interesse per conoscere il percorso e le prossime possibilità di incontro con l’équipe. Il modulo non comporta iscrizione all’open day o al corso completo.{% else %}Iscriviti all’open day gratuito: potrai incontrare i professionisti, fare domande e capire se il corso completo è adatto alla tua famiglia. L’iscrizione al percorso avverrà in un secondo momento tramite link privato.{% endif %}</p>
+        <p>{% if showcase_mode %}Lascia il tuo interesse per conoscere il percorso e le prossime possibilità di incontro con l’équipe. Il modulo non comporta iscrizione all’open day o al corso completo.{% else %}Iscriviti all’open day gratuito: potrai incontrare i professionisti, fare domande e capire se il corso completo è adatto alla tua famiglia. L’iscrizione al percorso avverrà in un secondo momento direttamente con lo studio.{% endif %}</p>
         <a href="/iscrizione-corsi/accompagnamento-nascita" class="btn" data-conversion="accompagnamento_open_day_finale">Scopri il prossimo open day</a>
     </section>
 

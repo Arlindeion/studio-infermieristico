@@ -1,0 +1,24 @@
+<section class="admin-surface" id="ricontatto"><h2>Gestisci ricontatto</h2>
+{% set history = callback.extra_dict().get('callback_history', []) %}
+{% if history %}<ol>{% for entry in history|reverse %}<li>{{ entry.at[8:10] }}/{{ entry.at[5:7] }}/{{ entry.at[:4] }} {{ entry.at[11:16] }} · {{ entry.action }}{% if entry.registration_id %} · <a href="{{ url_for('dettaglio_admin', tipo='IscrizioneCorso', entita_id=entry.registration_id) }}">Apri iscrizione</a>{% endif %}</li>{% endfor %}</ol>{% endif %}
+{% if callback.stato not in ['Gestito', 'Annullato'] and not callback.archiviata_il and not callback.dati_anonimizzati_il %}
+{% set action_url = url_for('manage_callback', id=callback.id) %}
+<form method="post" action="{{ action_url }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+<button class="btn-azione" name="action" value="Tentativo senza risposta">Segna tentativo senza risposta</button>
+{% if callback.corso_tipo == 'laboratorio-infanzia' and callback.extra_dict().get('tematica_interesse') != 'svezzamento' %}<button class="btn-azione" name="action" value="Laboratorio di svezzamento">Specifica interesse per lo svezzamento</button>{% endif %}
+</form>
+<form method="post" action="{{ action_url }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+<label>Esito del ricontatto <select name="action" required><option value="">Seleziona</option><option>Non più interessata</option><option>Conferma interesse per altra data</option></select></label>
+<button class="btn-azione" type="submit">Segna ricontatto come gestito</button></form>
+<details><summary>Iscritto · collega o crea un’iscrizione</summary>
+{% if matching_registrations %}<form method="post" action="{{ action_url }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+<label>Iscrizioni confermate con recapiti corrispondenti <select name="registration_id" required><option value="">Verifica e scegli</option>{% for r in matching_registrations %}<option value="{{ r.id }}">{{ r.nome }} · {{ r.corso.titolo }} · {{ r.corso.data }}</option>{% endfor %}</select></label>
+<button class="btn-azione" name="action" value="Iscritto">Collega iscrizione esistente</button></form>{% endif %}
+{% if callback_series %}<form method="post" action="{{ action_url }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+<label>Percorso nascita 9+1 <select name="series_id" required><option value="">Scegli l’edizione</option>{% for s in callback_series %}<option value="{{ s.id }}">{{ s.titolo }}</option>{% endfor %}</select></label>
+{% if not callback.email %}<label>Email per i promemoria <input name="email" type="email" required></label>{% endif %}
+<button class="btn-azione" name="action" value="Iscritto">Collega al percorso e aggiungi ai promemoria</button></form>{% endif %}
+{% set editions = corsi_disponibili|selectattr('tipo','equalto',callback.corso_tipo)|list %}
+{% if callback.extra_dict().get('tematica_interesse') == 'svezzamento' %}{% set editions = editions|selectattr('weaning')|list %}{% endif %}
+{% if editions %}{% with corsi=editions, persone_corsi=persone_disponibili, persone_corsi_count=persone_disponibili|length %}{% include '_course_manual_enrollment.html' %}{% endwith %}{% else %}<p>Nessuna edizione disponibile per una nuova iscrizione.</p>{% endif %}
+</details>{% endif %}</section>

@@ -26,6 +26,7 @@
         </div>
     </header>
 
+    {% if callback %}{% include '_callback_management.html' %}{% endif %}
     {% if tipo == 'Corso' %}
     <section class="admin-surface admin-course-participants" id="partecipanti-corso">
         <div class="admin-section-heading">
@@ -35,6 +36,14 @@
             </div>
             <span class="admin-total">{{ iscrizioni_corso|length }} richiest{% if iscrizioni_corso|length == 1 %}a{% else %}e{% endif %}</span>
         </div>
+        {% if not showcase_mode %}
+        <details><summary>Aggiungi iscritto a questa edizione</summary>
+            {% with corsi=[entita], corso_filtro_attivo=entita, persone_corsi=persone_disponibili, persone_corsi_count=persone_disponibili|length %}
+            {% include '_course_manual_enrollment.html' %}{% endwith %}
+        </details>
+        {% if entita.tipo == 'bls-d' %}<a class="btn-azione" href="{{ url_for('download_academy_pdf', id=entita.id) }}">Scarica tutti i moduli Academy</a>{% endif %}
+        {% endif %}
+        {% from '_academy_fields.html' import participant_actions %}
         {% if iscrizioni_corso %}
         <table class="tabella-admin tabella-desktop">
             <thead><tr><th>Partecipante</th><th>Contatti</th><th>Partecipazione</th><th>Stato</th><th>Azioni</th></tr></thead>
@@ -45,8 +54,8 @@
                     <td><strong>{{ iscrizione.nome }}</strong>{% if extra.nome_secondo_partecipante %}<br><span class="text-muted">Con {{ extra.nome_secondo_partecipante }}</span>{% endif %}</td>
                     <td>{{ iscrizione.telefono }}<br><span class="text-muted">{{ iscrizione.email or 'Email non indicata' }}</span></td>
                     <td>{{ iscrizione.partecipazione or 'Non indicata' }}<br><span class="text-muted">{{ iscrizione.posti }} post{% if iscrizione.posti == 1 %}o{% else %}i{% endif %}</span></td>
-                    <td><span class="badge">{{ iscrizione.stato }}</span>{{ deposit_summary(extra) }}</td>
-                    <td><a class="btn-azione blu" href="{{ url_for('dettaglio_admin', tipo='IscrizioneCorso', entita_id=iscrizione.id) }}">Apri iscrizione</a></td>
+                    <td><span class="badge">{{ iscrizione.stato }}</span>{{ deposit_summary(extra) }}{% if extra.refund_status %}<p>{{ extra.refund_status }} · 10 €</p>{% endif %}{% if extra.recovery_pending %}<p>In attesa di recupero</p>{% endif %}{% if extra.manual_payment %}<p>{{ extra.manual_payment }}{% if 'balance_cents' in extra %} · Da riscuotere {{ '%.2f'|format(extra.balance_cents / 100)|replace('.', ',') }} €{% endif %}</p>{% endif %}</td>
+                    <td><a class="btn-azione blu" href="{{ url_for('dettaglio_admin', tipo='IscrizioneCorso', entita_id=iscrizione.id) }}">Apri iscrizione</a>{% if entita.tipo == 'incontro-sonno' and iscrizione.stato == 'Confermato' and not extra.questionnaire_received %}<form method="post" action="{{ url_for('manage_course_fee', id=iscrizione.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button name="action" value="questionnaire">Segna questionario ricevuto</button></form>{% endif %}{% include '_allergy_update.html' %}{% if entita.tipo == 'bls-d' and not showcase_mode %}{{ participant_actions(iscrizione, iscrizione.id in academy_photo_ids) }}{% endif %}</td>
                 </tr>
                 {% endfor %}
             </tbody>
@@ -62,9 +71,9 @@
                     <p><span>Email</span> {{ iscrizione.email or 'Non indicata' }}</p>
                     <p><span>Partecipazione</span> {{ iscrizione.partecipazione or 'Non indicata' }}</p>
                     <p><span>Posti</span> {{ iscrizione.posti }}</p>
-                    {{ deposit_summary(extra) }}
+                    {{ deposit_summary(extra) }}{% if extra.refund_status %}<p>{{ extra.refund_status }} · 10 €</p>{% endif %}{% if extra.recovery_pending %}<p>In attesa di recupero</p>{% endif %}{% if extra.manual_payment %}<p>{{ extra.manual_payment }}{% if 'balance_cents' in extra %} · Da riscuotere {{ '%.2f'|format(extra.balance_cents / 100)|replace('.', ',') }} €{% endif %}</p>{% endif %}
                 </div>
-                <div class="card-admin-azioni"><a class="btn-azione blu" href="{{ url_for('dettaglio_admin', tipo='IscrizioneCorso', entita_id=iscrizione.id) }}">Apri iscrizione</a></div>
+                <div class="card-admin-azioni"><a class="btn-azione blu" href="{{ url_for('dettaglio_admin', tipo='IscrizioneCorso', entita_id=iscrizione.id) }}">Apri iscrizione</a>{% if entita.tipo == 'incontro-sonno' and iscrizione.stato == 'Confermato' and not extra.questionnaire_received %}<form method="post" action="{{ url_for('manage_course_fee', id=iscrizione.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button name="action" value="questionnaire">Segna questionario ricevuto</button></form>{% endif %}{% include '_allergy_update.html' %}{% if entita.tipo == 'bls-d' and not showcase_mode %}{{ participant_actions(iscrizione, iscrizione.id in academy_photo_ids) }}{% endif %}</div>
             </article>
             {% endfor %}
         </div>
@@ -74,6 +83,15 @@
     </section>
     {% endif %}
 
+    {% if tipo == 'IscrizioneCorso' and entita.corso_tipo == 'bls-d' and not showcase_mode and not entita.dati_anonimizzati_il %}
+    <details class="admin-surface"><summary>Dati per il modulo Academy</summary>
+        <form method="post" action="{{ url_for('update_academy_details', id=entita.id) }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            {% from '_academy_fields.html' import participant_fields %}{{ participant_fields({}, entita.extra_dict().get('academy', {})) }}
+            <button class="btn-azione" type="submit">Salva dati del modulo</button>
+        </form>
+    </details>
+    {% endif %}
     {% if tipo == 'CallSonno' %}
     <section class="admin-surface admin-sleep-workflow" id="offerta-sonno">
         <div class="admin-section-heading">
@@ -141,6 +159,32 @@
 
     <div class="admin-detail-grid">
         <section class="admin-surface admin-detail-main">
+            {% if paypal_sandbox_payment %}
+            <h2>Fatturazione PayPal di prova</h2>
+            <p>Dati fittizi conservati solo in memoria fino alla chiusura del collaudo.</p>
+            <dl class="admin-facts">
+            {% for key, label, _, _ in billing_field_specs %}
+                <div><dt>{{ label }}</dt><dd>{{ paypal_sandbox_payment.billing_details[key] }}</dd></div>
+            {% endfor %}
+            <div><dt>Esito PayPal</dt><dd>{{ paypal_sandbox_payment.status }}</dd></div>
+            <div><dt>Tre rate verificate</dt><dd>No: l’esito di pagamento non attesta il piano rateale.</dd></div>
+            </dl>
+            {% endif %}
+            {% for payment in nexi_payments %}
+            <div><dt>Pagamento Nexi{% if payment.environment == 'sandbox' %} di prova{% endif %}</dt><dd>{{ {'confirmed': 'Confermato', 'failed': 'Non completato', 'initialization_failed': 'Avvio non riuscito', 'review': 'Da verificare', 'authorized': 'Solo autorizzato'}.get(payment.status, 'In attesa') }} · {{ '%.2f'|format(payment.amount_cents / 100)|replace('.', ',') }} € · {{ payment.order_id }}<br><a href="{{ url_for('nexi_checkout.result', access_token=payment.access_token) }}">Controlla esito Nexi</a></dd></div>
+            {% endfor %}
+            {% if tipo == 'IscrizioneCorso' and entita.extra_dict().get('nexi_quote') %}
+            {% set quote = entita.extra_dict()['nexi_quote'] %}
+            <div><dt>Quota e saldo</dt><dd>Totale {{ '%.2f'|format(quote.total_cents / 100)|replace('.', ',') }} € · Online {{ '%.2f'|format(quote.due_cents / 100)|replace('.', ',') }} € · Saldo {{ '%.2f'|format(quote.balance_cents / 100)|replace('.', ',') }} €</dd></div>
+            {% endif %}
+            {% if tipo in ['Appuntamento', 'IscrizioneCorso', 'CallSonno'] and entita.billing_details %}
+            <h2>Dati per la fattura</h2>
+            <dl class="admin-facts">
+            {% for key, label, _, _ in billing_field_specs %}
+                <div><dt>{{ label }}</dt><dd>{{ entita.billing_details[key] }}</dd></div>
+            {% endfor %}
+            </dl>
+            {% endif %}
             <h2>Dati della pratica</h2>
             <dl class="admin-facts">
                 {% if entita.servizio %}<div><dt>Prestazione</dt><dd>{{ entita.servizio }}</dd></div>{% endif %}
@@ -158,13 +202,29 @@
                 {% if entita.data_corso %}<div><dt>Edizione</dt><dd>{{ entita.data_corso }}</dd></div>{% endif %}
                 {% if entita.partecipazione %}<div><dt>Partecipazione</dt><dd>{{ entita.partecipazione }}</dd></div>{% endif %}
                 {% if entita.posti_richiesti %}<div><dt>Posti richiesti</dt><dd>{{ entita.posti_richiesti }}</dd></div>{% endif %}
+                {% if tipo == 'IscrizioneCorso' %}{% set extra = entita.extra_dict() %}
+                {% if extra.manual_payment %}<div><dt>Pagamento</dt><dd>{{ extra.manual_payment }}</dd></div>{% endif %}
+                {% if extra.weaning %}<div><dt>Svezzamento</dt><dd>{{ extra.weaning.age_months }} mesi · Iniziato: {{ extra.weaning.started }} {{ extra.weaning.method or '' }} {{ extra.weaning.other or '' }}</dd></div>
+                <div><dt>Allergie alimentari dichiarate</dt><dd>{{ extra.weaning.foods or 'Nessuna nota' }}</dd></div>
+                <div><dt>Dichiarazione sugli assaggi</dt><dd>{{ extra.weaning.declaration }} · {{ extra.weaning.accepted_at[:10] }}</dd></div>{% endif %}{% endif %}
                 {% if tipo == 'IscrizioneCorso' and entita.extra_dict().get('nexi_deposit') %}<div><dt>Acconto e saldo</dt><dd>{{ deposit_summary(entita.extra_dict()) }}</dd></div>{% endif %}
                 {% if tipo == 'IscrizioneCorso' and (config.NEXI_SANDBOX_ENABLED or config.NEXI_COURSE_SANDBOX_ENABLED) %}
                 {% for payment in entita.sandbox_payment_attempts|reverse %}
                 <div><dt>Pagamento Nexi di prova</dt><dd>{{ {'confirmed': 'Confermato', 'failed': 'Non completato', 'initialization_failed': 'Avvio non riuscito', 'review': 'Da verificare', 'authorized': 'Solo autorizzato'}.get(payment.status, 'In attesa') }} · {{ '%.2f'|format(payment.amount_cents / 100)|replace('.', ',') }} € · {{ payment.order_id }}</dd></div>
                 {% endfor %}
                 {% endif %}
-                {% if tipo == 'IscrizioneCorso' %}<div><dt>Condizioni corsi</dt><dd>{% if entita.extra_dict().get('condizioni_corso_versione') %}Accettate · versione {{ entita.extra_dict().get('condizioni_corso_versione') }}{% else %}Accettazione non registrata{% endif %}</dd></div>{% endif %}
+                {% if tipo == 'IscrizioneCorso' %}
+                <div><dt>Condizioni corsi</dt><dd>
+                    {% if extra.condizioni_corso_versione %}
+                    Accettate · versione {{ extra.condizioni_corso_versione }}
+                    {% if extra.condizioni_corso_testo %}
+                    <details><summary>Leggi le condizioni accettate</summary>
+                        {% for paragraph in extra.condizioni_corso_testo.split('\n\n') %}<p>{{ paragraph }}</p>{% endfor %}
+                    </details>
+                    {% endif %}
+                    {% else %}Accettazione non registrata{% endif %}
+                </dd></div>
+                {% endif %}
                 {% if tipo == 'IscrizioneCorso' and entita.extra_dict().get('privacy_notice_provided_at') %}<div><dt>Informativa privacy</dt><dd>Fornita nel modulo · versione {{ entita.extra_dict().get('privacy_notice_version') }}. Trattamento per la gestione dell’iscrizione; nessun consenso generico richiesto.</dd></div>{% endif %}
                 {% if tipo == 'IscrizioneCorso' and entita.extra_dict().get('lab_updates_consent') %}<div><dt>Proposte di laboratori</dt><dd>{{ 'Consenso facoltativo registrato · email e WhatsApp' if entita.extra_dict().lab_updates_consent.accepted else 'Consenso non attivo' }}{% if entita.extra_dict().lab_updates_consent.accepted and entita.extra_dict().get('eta_bambino') %} · Età indicata: {{ entita.extra_dict().eta_bambino }}{% endif %}</dd></div>{% endif %}
                 {% if tipo == 'IscrizioneCorso' and entita.extra_dict().get('data_presunta_parto') %}<div><dt>Dati gravidanza</dt><dd>{{ 'Consenso esplicito registrato il ' ~ (entita.consenso_dati_gravidanza_il|local_timestamp) if entita.consenso_dati_gravidanza else 'Consenso non registrato' }}</dd></div>{% endif %}
@@ -193,7 +253,7 @@
             {% elif tipo == 'CallSonno' %}
                 {% if entita.stato == 'In attesa' %}<form class="admin-state-form" method="post" action="{{ url_for('conferma_call_sonno_admin', id=entita.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="btn-azione verde" type="submit">Conferma call</button></form>{% endif %}
                 {% if entita.stato not in ['Annullata', 'Conclusa'] %}<a class="btn-azione blu" href="{{ url_for('modifica_call_sonno_admin', id=entita.id) }}">Modifica orario</a><form class="admin-state-form" method="post" action="{{ url_for('annulla_call_sonno_admin', id=entita.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="btn-azione rosso" type="submit">Annulla</button></form>{% endif %}
-            {% elif tipo == 'IscrizioneCorso' %}
+            {% elif tipo == 'IscrizioneCorso' and not callback %}
                 {% if entita.extra_dict().get('lab_updates_consent', {}).get('accepted') %}<form class="admin-state-form" method="post" action="{{ url_for('revoke_course_lab_updates', id=entita.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="btn-azione rosso" type="submit">Revoca proposte laboratori</button></form>{% endif %}
                 {% for stato, classe, messaggio_conferma in [
                     ('Contattato', 'blu', ''),
@@ -347,6 +407,10 @@ S.C. Studio Infermieristico</textarea></label>
             <label>Ora<input type="time" name="ora" value="{{ entita.ora or '' }}"></label>
             <label>Luogo<input name="luogo" value="{{ entita.luogo or '' }}"></label>
             <label>Durata ore<input type="number" name="durata_ore" min="0.5" max="12" step="0.5" value="{{ entita.durata_ore }}"></label>
+            {% from '_edition_payment_fields.html' import edition_payment_fields %}
+            {% if showcase_mode or (entita.tipo == 'laboratorio-infanzia' and not entita.weaning) %}{{ edition_payment_fields(entita, 'edit-course-') }}{% endif %}
+            {% if entita.tipo == 'incontro-sonno' %}<label>Scadenza questionario <input type="datetime-local" name="questionnaire_deadline" value="{{ entita.questionnaire_deadline.strftime('%Y-%m-%dT%H:%M') if entita.questionnaire_deadline else '' }}"><small>Predefinita tre giorni prima alle 18:00.</small></label>{% endif %}
+            {% if entita.tipo == 'bls-d' and not showcase_mode %}{% from '_academy_fields.html' import course_type %}{{ course_type(entita.academy_type) }}{% endif %}
             <label>Capienza nominale<input type="number" name="capienza_massima" min="1" value="{{ entita.capienza_massima or '' }}"></label>
             <label>Stato<select name="stato">{% for stato in ['Aperto', 'Completo', 'Chiuso', 'Annullato', 'Concluso'] %}<option {% if entita.stato == stato %}selected{% endif %}>{{ stato }}</option>{% endfor %}</select></label>
             <label class="admin-form-wide">Descrizione<textarea name="descrizione" rows="3">{{ entita.descrizione or '' }}</textarea></label>
@@ -361,8 +425,9 @@ S.C. Studio Infermieristico</textarea></label>
     </div>
     {% endif %}
 
-    {% if tipo == 'IscrizioneCorso' %}
-    <section class="admin-surface"><p class="admin-eyebrow">Cambio edizione</p><h2>Sposta partecipante</h2><form class="admin-form-grid" method="post" action="{{ url_for('sposta_iscrizione_corso_admin', id=entita.id) }}" data-confirm="Spostare questa iscrizione nella nuova edizione e inviare la comunicazione a {{ entita.email or 'email non indicata' }}?"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><label>Nuova edizione<select name="corso_destinazione_id" required><option value="">Seleziona</option>{% for corso in corsi_disponibili if corso.id != entita.corso_id %}<option value="{{ corso.id }}">{{ corso.titolo }} · {{ corso.data }}</option>{% endfor %}</select></label><button class="btn-azione verde" type="submit">Sposta</button></form></section>
+    {% if tipo == 'IscrizioneCorso' and not callback %}
+    {% if not showcase_mode and entita.corso and uses_catalog_fees(entita.extra_dict()) and (entita.corso.weaning or entita.corso_tipo in ['baby-first-aid', 'incontro-sonno','disostruzione-pediatrica','bls-d']) %}{% include '_course_fee_management.html' %}{% endif %}
+    <section class="admin-surface"><p class="admin-eyebrow">Cambio edizione</p><h2>Sposta partecipante</h2><form class="admin-form-grid" method="post" action="{{ url_for('sposta_iscrizione_corso_admin', id=entita.id) }}" ><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><label>Nuova edizione<select name="corso_destinazione_id" required><option value="">Seleziona</option>{% for corso in corsi_disponibili if corso.id != entita.corso_id %}<option value="{{ corso.id }}">{{ corso.titolo }} · {{ corso.data }}</option>{% endfor %}</select></label><button class="btn-azione verde" type="submit" name="send_email" value="no">Sposta soltanto</button><button class="btn-azione" name="send_email" value="yes">Sposta e invia email</button></form></section>
 
     <section class="admin-surface admin-image-consents">
         <p class="admin-eyebrow">Consenso facoltativo e revocabile</p>
@@ -374,7 +439,8 @@ S.C. Studio Infermieristico</textarea></label>
             <li>
                 <time>{{ autorizzazione.prestato_il|local_timestamp }}</time>
                 <p><strong>{{ autorizzazione.soggetto_nome }}</strong> · {{ autorizzazione.soggetto_tipo }} · {% if autorizzazione.revocato_il %}Revocata il {{ autorizzazione.revocato_il|local_timestamp }}{% else %}Attiva{% endif %}</p>
-                <p>Finalità: {% if autorizzazione.finalita_didattica %}didattica {% endif %}{% if autorizzazione.finalita_informativa %}informativa {% endif %}{% if autorizzazione.finalita_promozionale %}promozionale{% endif %}<br>Canali: {% if autorizzazione.canale_sito %}sito {% endif %}{% if autorizzazione.canale_social %}social {% endif %}{% if autorizzazione.canale_materiali %}materiali{% endif %}</p>
+                <p>Finalità: {% if autorizzazione.finalita_didattica %}didattica {% endif %}{% if autorizzazione.finalita_informativa %}informativa {% endif %}{% if autorizzazione.finalita_promozionale %}promozionale{% endif %}<br>Canali: {% if autorizzazione.canale_sito %}sito {% endif %}{% if autorizzazione.canale_social %}social {% endif %}{% if autorizzazione.canale_materiali %}materiali{% endif %}{% if not (autorizzazione.canale_sito or autorizzazione.canale_social or autorizzazione.canale_materiali) %}nessuna diffusione autorizzata{% endif %}</p>
+                {% if autorizzazione.note %}<p>{{ autorizzazione.note }}</p>{% endif %}
                 {% if autorizzazione.soggetto_tipo == 'Minore' %}<p>Responsabilità genitoriale: {{ autorizzazione.primo_genitore_nome }}{% if autorizzazione.secondo_genitore_nome %} e {{ autorizzazione.secondo_genitore_nome }}{% else %} · dichiarata esclusiva{% endif %}</p>{% endif %}
                 {% if not autorizzazione.revocato_il %}<form method="post" action="{{ url_for('revoca_autorizzazione_immagini_admin', id=autorizzazione.id) }}" data-confirm="Registrare la revoca e interrompere ogni nuovo utilizzo delle immagini?"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="btn-azione rosso" type="submit">Registra revoca</button></form>{% endif %}
             </li>
@@ -427,4 +493,5 @@ S.C. Studio Infermieristico</textarea></label>
     <details class="admin-surface admin-audit"><summary>Registro modifiche ({{ modifiche_admin|length }})</summary><ol class="admin-timeline">{% for modifica in modifiche_admin %}<li><time>{{ modifica.creato_il|local_timestamp }}</time><p>{{ modifica.azione }}</p></li>{% else %}<li>Nessuna modifica registrata.</li>{% endfor %}</ol></details>
 </div>
 <script src="{{ url_for('static', filename='js/admin-azioni.js') }}?v=1.4"></script>
+{% if not showcase_mode %}<script src="{{ url_for('static', filename='js/course-editions.js') }}" defer></script>{% endif %}
 {% endblock %}

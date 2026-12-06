@@ -7,7 +7,7 @@
 <section class="pagina-interna">
     <h1>Informativa sul trattamento dei dati personali</h1>
     <p class="sottotitolo">Ai sensi degli artt. 13 e 14 del Regolamento (UE) 2016/679 (“GDPR”) e del D.Lgs. 30 giugno 2003, n. 196, come successivamente modificato</p>
-    <p><strong>Ultimo aggiornamento: 14 novembre 2026</strong></p>
+    <p><strong>Ultimo aggiornamento: 18 novembre 2026</strong></p>
 
     <div class="privacy-contenuto">
         <div class="privacy-blocco privacy-blocco--intro">
@@ -37,6 +37,7 @@
                 <li>codice fiscale, ove necessario;</li>
                 <li>numero di telefono;</li>
                 <li>indirizzo di posta elettronica;</li>
+                <li>per le prenotazioni a pagamento, nome, cognome, identificativo fiscale e indirizzo completo di residenza dell’intestatario, per predisporre la fattura anche in caso di acconto;</li>
                 <li>dati del genitore o dell’esercente la responsabilità genitoriale;</li>
                 <li>dati del partner o del secondo partecipante, ove previsti.</li>
             </ul>
@@ -56,6 +57,10 @@
             <p>Nell’ambito delle prestazioni sanitarie il Titolare può trattare dati relativi alla salute ai sensi dell’art. 9 GDPR, compresi quelli necessari all’erogazione dell’assistenza infermieristica e quelli contenuti nella cartella o nella documentazione sanitaria.</p>
             <p>Nell’ambito del percorso di accompagnamento alla nascita possono essere trattati dati relativi alla gravidanza, tra cui la <strong>data presunta del parto</strong> e, quando richiesta dal modulo, la <strong>settimana di gravidanza attuale</strong>, nonché, ove volontariamente fornite, ulteriori informazioni relative all’andamento della gravidanza utili alla personalizzazione del percorso.</p>
             <p>Nell’ambito della consulenza educativa sul sonno possono essere trattate, previo consenso esplicito ove richiesto, informazioni relative a <strong>patologie note e indicazioni mediche già ricevute</strong>.</p>
+            {% if not showcase_mode %}
+            <p>Per il BLS-D, lo studio usa i dati del partecipante e la fototessera ricevuta su WhatsApp per compilare il modulo Academy che viene firmato in presenza. La fototessera è accessibile all’area amministrativa e segue la conservazione dell’iscrizione.</p>
+            <p>Per il percorso nascita lo studio registra gli indirizzi email forniti dai partecipanti per inviare il promemoria di ogni incontro.</p>
+            {% endif %}
             <p>Per i laboratori dedicati all’infanzia possono inoltre essere trattate informazioni relative alla salute del minore, quali allergie, intolleranze o altre condizioni rilevanti per la sicurezza e la corretta organizzazione dell’attività.</p>
             <h3>2.4 Immagini e registrazioni</h3>
             <p>Previo specifico consenso possono essere trattate fotografie, registrazioni audio e riprese video realizzate durante corsi, laboratori, eventi e altre attività organizzate dallo Studio.</p>

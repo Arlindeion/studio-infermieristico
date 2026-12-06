@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block titolo %}S.C. Studio Infermieristico{% endblock %}
+{% block titolo %}S.C. Studio Infermieristico a Montesilvano | Corsi e consulenza del sonno{% endblock %}
 {% block meta_description %}Corsi pratici per genitori a Montesilvano e consulenza del sonno online o in studio con Selene Campetta, infermiera iscritta all'Albo OPI di Pescara.{% endblock %}
 
 {% block contenuto %}
@@ -200,7 +200,7 @@
     <div class="home-scene-shell home-birth-shell">
         <div class="home-birth-copy" data-scene-motion="left">
             <p class="eyebrow">Corso di accompagnamento alla nascita</p>
-            <h2 id="home-birth-title">Nove incontri con cinque professionisti, prima e dopo la nascita.</h2>
+            <h2 id="home-birth-title">{{ 'Nove incontri con cinque professionisti, prima e dopo la nascita.' if showcase_mode else 'Accompagnamento alla nascita in 9+1 incontri.' }}</h2>
             <p>Il percorso affronta gravidanza, parto, alimentazione, vissuti emotivi, cambiamenti del corpo e prime cure del neonato.</p>
             <div class="home-birth-actions">
                 <a href="/iscrizione-corsi/accompagnamento-nascita" class="btn" data-conversion="home_nascita_open_day">Scopri l’open day gratuito</a>
