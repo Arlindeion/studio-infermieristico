@@ -91,6 +91,39 @@ rimuovendo l'override email e le credenziali temporanee di Basic Auth solo dopo
 aver verificato che la vetrina sia di nuovo attiva. Registrare deploy, test
 effettuati, recapito ricevuto e limiti residui in questa sezione e in ROADMAP.md.
 
+Riscontro del collaudo del 6 dicembre 2026:
+
+- Sul servizio collegato al dominio è stato distribuito il commit `a52f64d`
+  (`dep-dcapohbrjlhs73artn5g`, Deploy succeeded | Live). Il preflight ha
+  riconosciuto il cutover già applicato, `flask db check` non ha rilevato nuove
+  operazioni e `/healthz` ha risposto `200`.
+- Verifica successiva delle variabili Render: `APP_ENV=staging` e
+  `DISABLE_SCHEDULER=true`, ma `STAGING_LIVE_INTEGRATIONS=true`, in contrasto
+  con il vincolo concordato. Il flag è stato corretto a `false` e applicato con
+  deploy `dep-dcaq1vgu01pc73e2hdj0`, riuscito e live alle 18:54 circa (Europe/Rome).
+  Nessun accesso o modifica al Calendar Google è stato eseguito dagli agenti.
+- Poiché la conferma della prestazione mostrava lo stato «Calendar
+  sincronizzato» mentre il gate live era attivo, non è possibile attestare che
+  non siano stati creati o aggiornati eventi prima della correzione. L'eventuale
+  scrittura resta da chiarire; non verificare o ripulire Calendar operativo.
+  Fermare ulteriori prove che potrebbero interagire con Calendar.
+- Verificati su Render i flussi di richiesta prestazione, call sonno, lista
+  d'attesa e richiesta open day; la prestazione sintetica in data 2028 è stata
+  confermata in admin e la call resta in attesa di conferma. Creato il corso
+  test 9+1 con dieci incontri nel 2028. Nessuna iscrizione open day è stata
+  inviata: il modulo richiede l'accettazione delle condizioni del corso.
+- Email SMTP reali di notifica e conferma sono state ricevute nella casella di
+  prova, ma collocate in Indesiderata, non in Posta in arrivo. Non attestare la
+  consegna in Inbox. Il test locale mirato
+  `test_ten_meetings_are_atomic_and_remind_each_recipient` è passato (1 test);
+  non prova un invio reminder SMTP live né l'esecuzione temporale di
+  APScheduler, rimasto disabilitato.
+- Nessun pagamento è stato avviato. Restano da completare la prova di iscrizione
+  corso (dopo decisione sull'accettazione delle condizioni), la verifica di
+  reminder con tempo simulato sul solo record test e la verifica dei link
+  nell'email ricevuta. Il collaudo è quindi parziale e il ripristino della
+  vetrina non è ancora documentato come eseguito.
+
 Riscontro live del 17 novembre, successivo alle verifiche locali:
 
 - Commit/push e deploy manuale autorizzati dal committente fino al punto 2.

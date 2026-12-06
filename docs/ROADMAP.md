@@ -1,5 +1,7 @@
 # Roadmap di sviluppo e pubblicazione
 
+- 6 dicembre 2026, D-148, collaudo live parziale sul servizio protetto: richieste prestazione, call sonno, lista d'attesa e interesse open day registrati; corso test 9+1 creato per il 2028; prestazione confermata. Email ricevute solo in Indesiderata. Rilevato `STAGING_LIVE_INTEGRATIONS=true` contro il vincolo Calendar simulato; corretto a `false` e deploy protettivo riuscito. L'eventuale scrittura Calendar precedente non è stata verificata né ripulita. Test locale mirato reminder superato (1); timer e invio reminder SMTP live restano da verificare. Iscrizione open day e ripristino vetrina ancora da completare. [Registro e limiti](OPERATIONS.md#collaudo-temporaneo-sul-servizio-collegato-al-dominio--d-148).
+
 - 29 novembre 2026. Sul dominio la FAQ ha risposto HTTP 200, `/robots.txt` e `/sitemap.xml` HTTP 404. Il ramo completo ora genera la sitemap delle pagine informative disponibili nella modalità attiva e la segnala nel robots.txt di produzione. Verifica locale dei canonical e dei riferimenti strutturati a Selene, allo studio e al servizio sonno. La verifica di indicizzazione e visibilità richiede il rilascio e dati successivi di Search Console.
 
 - 29 novembre 2026. Revisione locale dei corsi completata su inserimenti manuali, lista d’attesa e condizioni accettate dalle coppie. Verificati 765 test Python e 64 JavaScript. Dodici prove richiedono ambienti dedicati PostgreSQL o PowerShell. I moduli di gruppo e le capienze admin sono stati controllati in Chrome a 1440 e 390 px.
