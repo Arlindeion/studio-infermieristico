@@ -10,7 +10,10 @@ import textwrap
 from html import unescape
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
-from flask import Flask, render_template, request, redirect, url_for, flash, abort, session, jsonify, Response
+from flask import (
+    Flask, Response, abort, current_app, flash, jsonify, redirect, render_template,
+    request, session, url_for,
+)
 from dotenv import load_dotenv
 import os
 import secrets
@@ -198,8 +201,21 @@ app.jinja_env.globals['csrf_token'] = generate_csrf_token
 # modifica al file .env. Assicurati che nel tuo .env siano presenti sia
 # MAIL_USERNAME che MAIL_PASSWORD.
 
+class MailWithRecipientOverride(Mail):
+    """Redirect every outgoing message to the configured test recipient."""
+
+    def send(self, message):
+        recipient = current_app.config.get('MAIL_RECIPIENT_OVERRIDE')
+        if recipient:
+            message.recipients = [recipient.strip()]
+            message.cc = []
+            message.bcc = []
+            message.reply_to = recipient.strip()
+        return super().send(message)
+
+
 db = SQLAlchemy(app)
-mail = Mail(app)
+mail = MailWithRecipientOverride(app)
 migrate = Migrate(app, db) if Migrate else None
 scheduler = BackgroundScheduler()
 login_manager = LoginManager(app)
@@ -4453,6 +4469,13 @@ def _campi_integrazioni_mancanti():
 
 
 def _valida_integrazioni_reali():
+    if app.config.get('APP_ENV') == 'staging' and app.config.get('STAGING_LIVE_INTEGRATIONS'):
+        recipient_override = app.config.get('MAIL_RECIPIENT_OVERRIDE')
+        if (not recipient_override or not isinstance(recipient_override, str)
+                or not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', recipient_override.strip())):
+            raise RuntimeError(
+                'La preproduzione con email reali richiede MAIL_RECIPIENT_OVERRIDE valido.'
+            )
     mancanti = _campi_integrazioni_mancanti()
     if mancanti:
         raise RuntimeError(f'Configurazione integrazioni incompleta: {", ".join(mancanti)}.')

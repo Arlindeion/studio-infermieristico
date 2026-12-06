@@ -51,6 +51,33 @@ protetto con `PUBLIC_SITE_MODE=full`, `APP_ENV=staging` e credenziali staging.
 Non impostare `full` sul servizio pubblico per provarla. Le configurazioni live
 e l'effettivo rilascio della vetrina non sono attestati da questi controlli locali.
 
+### Collaudo temporaneo sul servizio collegato al dominio — D-148
+
+Il 6 dicembre 2026 il committente autorizza a caricare temporaneamente il sito
+completo sul servizio Render già collegato al dominio, senza creare risorse o
+costi aggiuntivi. Durante il collaudo mantenere `APP_ENV=staging`, Basic Auth e
+blocco all'indicizzazione. `STAGING_AUTH_*` devono essere configurate: il sito
+non deve essere accessibile anonimamente.
+
+Le registrazioni create appositamente per il collaudo e i nuovi corsi devono
+avere date nel 2028. Non leggere né modificare dati preesistenti per preparare
+le prove. Non creare, aggiornare o eliminare eventi sul Calendar operativo:
+eventuali verifiche Calendar usano soltanto simulazioni locali.
+
+Con integrazioni email live, `MAIL_RECIPIENT_OVERRIDE` deve essere configurata
+con `conti_gabriele_94@hotmail.it`. L'applicazione reindirizza a quel recapito
+ogni invio SMTP, sostituendo destinatari, CC, BCC e Reply-To, e non parte se
+l'override manca o non è valido. Il mittente SMTP e i record salvati nel
+database restano quelli originali; questo non prova da solo che un messaggio
+sia arrivato nella casella.
+
+Nexi live e PayPal restano disattivati; usare soltanto un profilo sandbox già
+predisposto. A collaudo concluso ripristinare il branch `main`,
+`PUBLIC_SITE_MODE=showcase` e la configurazione precedente del servizio,
+rimuovendo l'override email e le credenziali temporanee di Basic Auth solo dopo
+aver verificato che la vetrina sia di nuovo attiva. Registrare deploy, test
+effettuati, recapito ricevuto e limiti residui in questa sezione e in ROADMAP.md.
+
 Riscontro live del 17 novembre, successivo alle verifiche locali:
 
 - Commit/push e deploy manuale autorizzati dal committente fino al punto 2.
@@ -406,6 +433,7 @@ condiviso, per esempio Redis, e ripetere i test di concorrenza.
 | `MAIL_PASSWORD` | Password applicativa SMTP | Sì |
 | `MAIL_DEFAULT_SENDER` | Nome/indirizzo mittente | Potenzialmente |
 | `MAIL_ADMIN_RECIPIENT` | Destinatario interno degli avvisi | Potenzialmente |
+| `MAIL_RECIPIENT_OVERRIDE` | Destinatario unico temporaneo per ogni invio SMTP | Potenzialmente |
 | `CALENDARIO_CACHE_SECONDI` | Durata cache calendario, default 300 | No |
 | `CALENDARIO_CACHE_STALE_SECONDI` | Età massima del fallback Calendar, default 900 | No |
 | `CALENDARIO_CACHE_ERRORE_SECONDI` | Pausa del circuito dopo un errore Calendar, default 30 | No |

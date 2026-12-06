@@ -12,9 +12,9 @@
 
 - Lavorare esclusivamente su `codex/sito-completo` per finalizzare il sito con prenotazioni e pagamenti. Verificare il branch prima di modificare file.
 - `main` resta il riferimento della vetrina pubblica: non modificarlo, unirvi il ramo di sviluppo o distribuirvi nuove versioni senza un nuovo ordine esplicito.
-- Collaudare la modalità `PUBLIC_SITE_MODE=full` soltanto in locale o in un ambiente separato e protetto. Non cambiare la modalità della vetrina Render per fare prove.
+- In via ordinaria collaudare `PUBLIC_SITE_MODE=full` soltanto in locale o in un ambiente separato e protetto. Per l'eccezione temporanea sul servizio collegato al dominio seguire integralmente D-148 in `docs/DECISIONS.md` e `docs/OPERATIONS.md`.
 - Lavorare sui pagamenti non autorizza incassi reali né l'attivazione dei gateway sul sito pubblico. Restano validi i vincoli su Calendar, dati reali, email e integrazioni live.
-- Questa disposizione supera le precedenti autorizzazioni circoscritte di commit/push su `main` e deploy della vetrina. Il passaggio online del sito completo richiederà un ordine distinto dopo il collaudo.
+- Questa disposizione supera le precedenti autorizzazioni circoscritte di commit/push su `main` e deploy della vetrina. D-148 autorizza soltanto la sostituzione temporanea, protetta e a costo invariato descritta nei documenti operativi; al termine va ripristinata la vetrina.
 
 ## Fonti di verità
 
@@ -45,7 +45,7 @@ In caso di contraddizione, questo file prevale sulle altre fonti. Non duplicare 
 
 ## Obiettivo e priorità di prodotto
 
-Aggiornamento del 17 novembre 2026 (D-138): il committente riferisce che il sito è pubblico e richiede una vetrina parallela senza prenotazioni, con raccolta di interesse via email. Stato e limiti in `docs/ROADMAP.md`, comportamento temporaneo in `docs/SITE_MAP_AND_FLOWS.md`, attivazione in `docs/OPERATIONS.md`. Queste indicazioni sospendono temporaneamente i flussi di prenotazione pubblici descritti sotto; la versione completa resta per il collaudo privato. Dominio principale invariato: `https://scstudioinfermieristico.it`. Lo stato con password D-131 resta storico; la pubblicazione della vetrina va verificata separatamente. Deploy e DNS restano passaggi espliciti.
+Aggiornamento del 17 novembre 2026 (D-138): il committente riferisce che il sito è pubblico e richiede una vetrina parallela senza prenotazioni, con raccolta di interesse via email. Stato e limiti in `docs/ROADMAP.md`, comportamento temporaneo in `docs/SITE_MAP_AND_FLOWS.md`, attivazione in `docs/OPERATIONS.md`. Queste indicazioni sospendono temporaneamente i flussi di prenotazione pubblici descritti sotto; la versione completa resta per il collaudo privato, salvo l'eccezione temporanea D-148. Dominio principale invariato: `https://scstudioinfermieristico.it`. Lo stato con password D-131 resta storico; la pubblicazione della vetrina va verificata separatamente. Deploy e DNS restano passaggi espliciti.
 
 Il sito è una vetrina autorevole con un gestionale commerciale leggero. Deve sostenere una crescita controllata e generare contatti qualificati.
 

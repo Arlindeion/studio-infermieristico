@@ -1206,3 +1206,11 @@ Il committente riferisce che il calendario dei corsi è vuoto e approva la decor
 Selene valuta il preavviso e può trasferire il credito alla prima edizione successiva, scegliendo se inviare l’email. Per Baby First Aid esegue personalmente il rimborso su Nexi e ne registra l’esito per il singolo adulto. Per l’incontro sonno conta un questionario per prenotazione. Il termine predefinito è tre giorni prima alle 18:00 e Selene può modificarlo per edizione. La consegna tardiva consente di partecipare e mantiene il recupero per una rinuncia nei termini.
 
 Resta aperta la decisione sul prezzo e sulla prenotazione di più bambini della stessa famiglia al laboratorio di svezzamento. Il programma e i testi di Baby First Aid saranno finalizzati con Selene prima del rilascio.
+
+## D-148 — Pubblicazione temporanea del sito completo per il collaudo
+
+- Data: 2026-12-06.
+- Ordine del committente: caricare online il sito completo sul servizio già pagato, senza nuova spesa, e ripristinare la vetrina al termine del collaudo. Password temporanea attiva durante la prova.
+- Le richieste e i nuovi corsi creati per i test devono usare date del 2028. Ogni email SMTP in uscita deve essere indirizzata esclusivamente a `conti_gabriele_94@hotmail.it`; l'app introduce un override globale e un controllo fail-fast per impedire invii a destinatari diversi.
+- Non creare, aggiornare o eliminare eventi sul Calendar operativo. Nexi live e PayPal non si attivano; i test di pagamento usano solo profili sandbox già disponibili.
+- Ambito e ripristino in [OPERATIONS.md](OPERATIONS.md#collaudo-temporaneo-sul-servizio-collegato-al-dominio--d-148). La pubblicazione non certifica i flussi finché ogni prova e ricevuta non è verificata.

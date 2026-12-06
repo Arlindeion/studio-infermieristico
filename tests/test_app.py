@@ -418,6 +418,45 @@ def test_validazione_staging_accetta_solo_configurazione_sicura(app, monkeypatch
     valida_configurazione_runtime()
 
 
+def test_email_live_in_staging_requires_recipient_override(app, monkeypatch):
+    monkeypatch.setitem(app.config, 'APP_ENV', 'staging')
+    monkeypatch.setitem(app.config, 'STAGING_LIVE_INTEGRATIONS', True)
+    monkeypatch.setitem(app.config, 'MAIL_RECIPIENT_OVERRIDE', None)
+
+    with pytest.raises(RuntimeError, match='MAIL_RECIPIENT_OVERRIDE valido'):
+        app_module._valida_integrazioni_reali()
+
+
+def test_mail_recipient_override_redirects_all_recipients(app, monkeypatch):
+    captured = {}
+
+    def capture_send(_mail, message):
+        captured['recipients'] = message.recipients
+        captured['cc'] = message.cc
+        captured['bcc'] = message.bcc
+        captured['reply_to'] = message.reply_to
+
+    monkeypatch.setattr(app_module.Mail, 'send', capture_send)
+    monkeypatch.setitem(app.config, 'MAIL_RECIPIENT_OVERRIDE', 'conti_gabriele_94@hotmail.it')
+    message = app_module.Message(
+        subject='Verifica email',
+        recipients=['cliente@example.invalid'],
+        cc=['copia@example.invalid'],
+        bcc=['nascosto@example.invalid'],
+        reply_to='cliente@example.invalid',
+        body='Messaggio di prova',
+    )
+
+    app_module.mail.send(message)
+
+    assert captured == {
+        'recipients': ['conti_gabriele_94@hotmail.it'],
+        'cc': [],
+        'bcc': [],
+        'reply_to': 'conti_gabriele_94@hotmail.it',
+    }
+
+
 def test_validazione_staging_rifiuta_secret_key_effimera(app, monkeypatch):
     _configura_runtime_esterno_sicuro(app, monkeypatch)
     monkeypatch.setitem(app.config, 'SECRET_KEY_IS_EPHEMERAL', True)
@@ -508,6 +547,7 @@ def test_preproduzione_privata_ammette_integrazioni_reali(app, monkeypatch, tmp_
         'S.C. Studio Infermieristico <info@scstudioinfermieristico.it>',
     )
     monkeypatch.setitem(app.config, 'MAIL_ADMIN_RECIPIENT', 'admin@example.invalid')
+    monkeypatch.setitem(app.config, 'MAIL_RECIPIENT_OVERRIDE', 'conti_gabriele_94@hotmail.it')
     monkeypatch.setitem(app.config, 'GOOGLE_SERVICE_ACCOUNT_FILE', str(service_account_file))
     monkeypatch.setitem(app.config, 'GOOGLE_CALENDAR_ID', 'calendar@example.invalid')
 
