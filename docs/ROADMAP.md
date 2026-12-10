@@ -2,7 +2,9 @@
 
 Revisione: **22 ottobre 2026**. Fonte unica delle priorità; registro delle scelte in [DECISIONS.md](DECISIONS.md), procedure in [OPERATIONS.md](OPERATIONS.md), prove e limiti in [VERIFICHE_RILASCIO_2026-10-22.md](VERIFICHE_RILASCIO_2026-10-22.md).
 
-## Stato attuale: vetrina pubblicata e verificata sul dominio
+## Stato attuale della vetrina
+
+- 10 dicembre 2026. Preparata la [candidata compatibile con il database aggiornato](OPERATIONS.md#ripristino-vetrina-del-10-dicembre-2026). Il deploy manuale e la verifica sul dominio sono ancora da eseguire.
 
 - 17 novembre 2026, D-138: il committente conferma l'apertura pubblica e richiede una vetrina parallela senza prenotazioni di corsi, prestazioni o call sonno. Implementata localmente con raccolta interesse via email; versione completa conservata tramite configurazione. Deploy manuale autorizzato dal committente fino al punto 2 ed eseguito: commit `a502765`, Render Live il 17 novembre alle 21:30 circa (Europe/Rome). Vetrina osservata sul dominio; su successivo ordine del committente aggiunto esplicitamente `PUBLIC_SITE_MODE=showcase` nel pannello Render, con Save and deploy riuscito alle 21:41 circa. Altri parametri invariati. Riscontri HTTP e limiti in OPERATIONS.md. Procedura in [OPERATIONS.md](OPERATIONS.md#vetrina-pubblica-parallela--17-novembre-2026-d-138). Il riepilogo del 22 ottobre sottostante resta storico, non certifica la configurazione online attuale.
 

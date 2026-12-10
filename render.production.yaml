@@ -44,6 +44,8 @@ projects:
               - key: MAIL_SUPPRESS_SEND
                 value: "false"
               - key: STAGING_LIVE_INTEGRATIONS
+                value: "false"
+              - key: DISABLE_SCHEDULER
                 value: "true"
               - key: STAGING_AUTH_USERNAME
                 sync: false

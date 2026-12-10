@@ -42,9 +42,11 @@ EXPECTED_TABLES = {
     'calendar_patient_decision',
     'sandbox_payment_attempt',
     'sandbox_course_payment_attempt',
+    'nexi_payment_attempt',
+    'course_reminder',
 }
 
-LATEST_REVISION = 'b7e2d9c4a601'
+LATEST_REVISION = 'f4a2d9c61305'
 PATIENT_CUTOVER_REVISION = 'd4a7c2e9f610'
 
 
@@ -113,6 +115,25 @@ def test_predeploy_accepts_sleep_revision_then_course_upgrade_and_redeploy(tmp_p
         }
     finally:
         engine.dispose()
+
+
+def test_showcase_predeploy_requires_current_schema_and_preserves_data(tmp_path):
+    path = tmp_path / 'showcase.sqlite'
+    env = dict(_migration_env(path), PUBLIC_SITE_MODE='showcase')
+    gate = [sys.executable, 'patient_cutover_preflight.py', '--allow-applied']
+    _run_flask(env, 'db', 'upgrade', 'ce2711a90d04')
+    result = subprocess.run(gate, cwd=PROJECT_ROOT, env=env, capture_output=True, text=True)
+    assert result.returncode == 1
+    assert 'SHOWCASE_SCHEMA_MISMATCH' in result.stdout
+    _run_flask(env, 'db', 'upgrade')
+    with sqlite3.connect(path) as connection:
+        connection.execute("INSERT INTO course_reminder VALUES ('synthetic', '2028-05-10')")
+        before = list(connection.iterdump())
+    subprocess.run(gate, cwd=PROJECT_ROOT, env=env, check=True)
+    _run_flask(env, 'db', 'upgrade')
+    _run_flask(env, 'db', 'check')
+    with sqlite3.connect(path) as connection:
+        assert list(connection.iterdump()) == before
 
 
 def test_upgrade_crea_schema_vuoto_ed_e_idempotente(tmp_path):
@@ -313,7 +334,7 @@ with app.app_context():
         _run_flask(env, 'db', 'downgrade', 'f3c8a1b6d902')
     with sqlite3.connect(database_path) as connection:
         assert connection.execute('SELECT COUNT(*) FROM sandbox_course_payment_attempt').fetchone()[0] == 1
-        assert connection.execute('SELECT version_num FROM alembic_version').fetchone()[0] == LATEST_REVISION
+        assert connection.execute('SELECT version_num FROM alembic_version').fetchone()[0] == 'b7e2d9c4a601'
 
 
 def test_upgrade_durata_appuntamento_preserva_righe_esistenti(tmp_path):

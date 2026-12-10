@@ -105,6 +105,9 @@ app = Flask(__name__)
 
 # Caricamento della configurazione
 app.config.from_object(config[config_name])
+if app.config['PUBLIC_SITE_MODE'] == 'showcase' and app.config['APP_ENV'] == 'staging':
+    # The protected preview must not send contact requests to real recipients.
+    app.config['MAIL_SUPPRESS_SEND'] = True
 if config_name == 'paz_a2_postgres_testing':
     dedicated_url = app.config.get('SQLALCHEMY_DATABASE_URI')
     if (
@@ -1178,7 +1181,8 @@ def orari_occupati_da_calendario(data_str, ignore_google_event_id=None):
 # di servizio, condiviso soltanto sul calendario operativo.
 
 def _integrazione_calendar_abilitata():
-    """Richiede l'opt-in esplicito soltanto nell'ambiente di staging."""
+    if app.config.get('PUBLIC_SITE_MODE') == 'showcase':
+        return False
     return not (
         app.config.get('APP_ENV') == 'staging'
         and not app.config.get('STAGING_LIVE_INTEGRATIONS')
@@ -1891,6 +1895,7 @@ class Admin(UserMixin, db.Model):
 
 
 class Appuntamento(db.Model):
+    billing_details = db.Column(db.JSON(none_as_null=True), nullable=True)
     id = db.Column(db.Integer, primary_key=True)
     nome = db.Column(db.String(100), nullable=False)
     telefono = db.Column(db.String(20), nullable=False)
@@ -1927,6 +1932,7 @@ class Appuntamento(db.Model):
 
 
 class CallSonno(db.Model):
+    billing_details = db.Column(db.JSON(none_as_null=True), nullable=True)
     id = db.Column(db.Integer, primary_key=True)
     nome = db.Column(db.String(100), nullable=False)
     telefono = db.Column(db.String(20), nullable=False)
@@ -2004,6 +2010,27 @@ class QuestionarioSonno(db.Model):
             return {}
 
 
+class NexiPaymentAttempt(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    kind = db.Column(db.String(10), nullable=False)
+    environment = db.Column(db.String(12), nullable=False)
+    sleep_call_id = db.Column(db.Integer, db.ForeignKey('call_sonno.id'), nullable=True)
+    registration_id = db.Column(db.Integer, db.ForeignKey('iscrizione_corso.id'), nullable=True)
+    active_purchase_key = db.Column(db.String(80), unique=True, nullable=True)
+    order_id = db.Column(db.String(18), unique=True, nullable=False)
+    access_token = db.Column(db.String(96), unique=True, nullable=False)
+    amount_cents = db.Column(db.Integer, nullable=False)
+    currency = db.Column(db.String(3), nullable=False, default='EUR')
+    purchase_digest = db.Column(db.String(64), nullable=False)
+    status = db.Column(db.String(30), nullable=False, default='creating')
+    security_token_hash = db.Column(db.String(64), nullable=True)
+    checkout_url = db.Column(db.Text, nullable=True)
+    operation_id = db.Column(db.String(120), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=utc_now)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    verified_at = db.Column(db.DateTime, nullable=True)
+
+
 class SandboxPaymentAttempt(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     order_id = db.Column(db.String(18), unique=True, nullable=False)
@@ -2057,7 +2084,17 @@ class SandboxCoursePaymentAttempt(db.Model):
     ))
 
 
+class CourseReminder(db.Model):
+    delivery_key = db.Column(db.String(64), primary_key=True)
+    event_date = db.Column(db.Date, nullable=False)
+
+
 class Corso(db.Model):
+    questionnaire_deadline = db.Column(db.DateTime, nullable=True)
+    academy_type = db.Column(db.String(100))
+    weaning = db.Column(db.Boolean, nullable=False, default=False, server_default=sql_false())
+    payment_price_cents = db.Column(db.Integer, nullable=True)
+    payment_due_percent = db.Column(db.Integer, nullable=True)
     id = db.Column(db.Integer, primary_key=True)
     titolo = db.Column(db.String(200), nullable=False)
     tipo = db.Column(db.String(100), nullable=True)
@@ -2437,6 +2474,9 @@ event.listen(RelazionePersona, 'before_update', _prepare_relazione_for_storage)
 
 
 class PercorsoAccompagnamento(db.Model):
+    reminder_emails = db.Column(db.JSON(none_as_null=True))
+    payment_price_cents = db.Column(db.Integer, nullable=True)
+    payment_due_percent = db.Column(db.Integer, nullable=True)
     id = db.Column(db.Integer, primary_key=True)
     titolo = db.Column(db.String(200), nullable=False)
     slug = db.Column(db.String(120), unique=True, nullable=False)
@@ -2449,6 +2489,7 @@ class PercorsoAccompagnamento(db.Model):
 
 
 class IncontroAccompagnamento(db.Model):
+    end_time = db.Column(db.String(5))
     id = db.Column(db.Integer, primary_key=True)
     percorso_id = db.Column(db.Integer, db.ForeignKey('percorso_accompagnamento.id'), nullable=False)
     numero = db.Column(db.Integer, nullable=False)
@@ -2466,6 +2507,8 @@ class IncontroAccompagnamento(db.Model):
 
 
 class IscrizioneCorso(db.Model):
+    academy_photo = db.deferred(db.Column(db.LargeBinary))
+    billing_details = db.Column(db.JSON(none_as_null=True), nullable=True)
     id = db.Column(db.Integer, primary_key=True)
     corso_id = db.Column(db.Integer, db.ForeignKey('corso.id'), nullable=True)
     persona_id = db.Column(db.Integer, db.ForeignKey('persona_corso.id'), nullable=True)
@@ -2880,6 +2923,7 @@ def _pulisci_dati_operativi_collegati(entita_tipo, entita_id):
 
 
 def _anonimizza_appuntamento(appuntamento, adesso):
+    appuntamento.billing_details = None
     appuntamento.nome = ANONYMIZED_PERSON_PLACEHOLDER
     appuntamento.telefono = ''
     appuntamento.email = 'privacy-deleted@example.invalid'
@@ -2900,6 +2944,7 @@ def _anonimizza_appuntamento(appuntamento, adesso):
 
 
 def _anonimizza_call_sonno(call, adesso):
+    call.billing_details = None
     if call.questionario:
         db.session.delete(call.questionario)
     call.nome = ANONYMIZED_PERSON_PLACEHOLDER
@@ -2934,6 +2979,8 @@ def _anonimizza_call_sonno(call, adesso):
 
 
 def _anonimizza_iscrizione(iscrizione, adesso):
+    iscrizione.billing_details = None
+    iscrizione.academy_photo = None
     iscrizione.nome = ANONYMIZED_PERSON_PLACEHOLDER
     iscrizione.telefono = ''
     iscrizione.email = None
@@ -4380,6 +4427,8 @@ def valida_configurazione_runtime():
             _valida_integrazioni_reali()
         return
 
+    if app.config['PUBLIC_SITE_MODE'] == 'showcase' and os.environ.get('MAIL_RECIPIENT_OVERRIDE'):
+        raise RuntimeError('Rimuovere il destinatario di prova prima di pubblicare la vetrina.')
     if app.config.get('MAIL_SUPPRESS_SEND'):
         raise RuntimeError('La produzione richiede MAIL_SUPPRESS_SEND=false.')
     _valida_integrazioni_reali()
@@ -5681,6 +5730,7 @@ def esegui_promemoria_richieste_con_contesto():
 #   come doppio "Scheduler started").
 if (
     not app.config.get('TESTING')
+    and app.config.get('PUBLIC_SITE_MODE') != 'showcase'
     and os.environ.get('DISABLE_SCHEDULER', '').lower() not in {'1', 'true', 'yes'}
     and (not app.debug or os.environ.get('WERKZEUG_RUN_MAIN') == 'true')
 ):

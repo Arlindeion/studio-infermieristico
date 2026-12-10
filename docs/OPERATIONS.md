@@ -2,6 +2,32 @@
 
 Revisione documentale: 22 ottobre 2026. Le evidenze esterne mantengono la propria data e non dimostrano da sole lo stato corrente dei pannelli.
 
+## Ripristino vetrina del 10 dicembre 2026
+
+Candidata per il servizio esistente, senza rollback né sincronizzazione del
+Blueprint. La vetrina include le quattro revisioni successive a `b7e2d9c4a601`
+e i modelli corrispondenti. Il preflight con `--allow-applied` in showcase
+richiede la revisione finale `f4a2d9c61305`. Se lo schema è indietro o
+sconosciuto, fermarsi. Non usare stamp, downgrade o ripristini automatici.
+
+1. Verificare su Render il commit della candidata, `FLASK_ENV=production`,
+   `APP_ENV=staging`, Basic Auth configurata, `PUBLIC_SITE_MODE=showcase`,
+   `DISABLE_SCHEDULER=true`, `STAGING_LIVE_INTEGRATIONS=false` e sandbox Nexi
+   disattivata. Avviare il deploy manuale con il pre-deploy ordinario intatto.
+   Attendere `cutover_gia_applicato`, nessuna migrazione da eseguire, `db check`
+   pulito e amministratore già presente.
+2. Verificare /healthz, accesso anonimo negato e, con password, modalità
+   showcase, moduli di interesse e blocco delle prenotazioni. In staging
+   la vetrina sopprime SMTP anche con i vecchi flag di collaudo. Non inviare
+   prove sul database operativo. Scheduler e Calendar restano spenti in
+   vetrina anche dopo l'apertura, compresa la manutenzione programmata.
+3. Solo dopo la verifica protetta, applicare insieme `APP_ENV=production`,
+   rimozione dell'override email e delle credenziali temporanee di staging,
+   `STAGING_LIVE_EMAILS=false` e configurazione pubblica D-138 riportata sotto.
+   Usare la stessa build verificata. La produzione rifiuta l'override residuo.
+   Verificare homepage pubblica, moduli, reindirizzamenti, API bloccate e
+   login admin. La posta delle richieste reali torna allo studio.
+
 ## Vetrina pubblica parallela — 17 novembre 2026, D-138
 
 Il committente riferisce che il sito è pubblico e richiede una versione

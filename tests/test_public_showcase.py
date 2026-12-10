@@ -16,6 +16,22 @@ def showcase(app):
     app.config['PUBLIC_SITE_MODE'] = 'full'
 
 
+@pytest.mark.parametrize('environment', ['staging', 'production'])
+def test_showcase_keeps_calendar_off(app, monkeypatch, environment):
+    monkeypatch.setitem(app.config, 'APP_ENV', environment)
+    monkeypatch.setitem(app.config, 'STAGING_LIVE_INTEGRATIONS', True)
+    assert not module._integrazione_calendar_abilitata()
+
+
+def test_public_showcase_rejects_staging_recipient(app, monkeypatch):
+    from tests.test_app import _configura_runtime_esterno_sicuro
+
+    _configura_runtime_esterno_sicuro(app, monkeypatch, 'production')
+    monkeypatch.setenv('MAIL_RECIPIENT_OVERRIDE', 'test@example.invalid')
+    with pytest.raises(RuntimeError, match='destinatario di prova'):
+        module.valida_configurazione_runtime()
+
+
 def token(client):
     with client.session_transaction() as session:
         session['_csrf_token'] = 'showcase-test-token'

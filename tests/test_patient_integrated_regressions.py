@@ -372,14 +372,18 @@ def _create_a4_schema(engine, *, with_patient=False, revision=PAZ_A4_ALEMBIC_REV
             connection.exec_driver_sql(
                 "CREATE TABLE calendar_patient_decision (id INTEGER PRIMARY KEY)"
             )
-        if revision in {"f3c8a1b6d902", "b7e2d9c4a601"}:
+        if revision in {"f3c8a1b6d902", "b7e2d9c4a601", "aa481b2601fc", "d143a6b9c201", "ce2711a90d04", "f4a2d9c61305"}:
             connection.exec_driver_sql(
                 "CREATE TABLE sandbox_payment_attempt (id INTEGER PRIMARY KEY)"
             )
-        if revision == "b7e2d9c4a601":
+        if revision in {"b7e2d9c4a601", "aa481b2601fc", "d143a6b9c201", "ce2711a90d04", "f4a2d9c61305"}:
             connection.exec_driver_sql(
                 "CREATE TABLE sandbox_course_payment_attempt (id INTEGER PRIMARY KEY)"
             )
+        if revision in {"ce2711a90d04", "f4a2d9c61305"}:
+            connection.exec_driver_sql("CREATE TABLE course_reminder (delivery_key VARCHAR(64) PRIMARY KEY)")
+        if revision in {"d143a6b9c201", "ce2711a90d04", "f4a2d9c61305"}:
+            connection.exec_driver_sql("CREATE TABLE nexi_payment_attempt (id INTEGER PRIMARY KEY)")
         if with_patient:
             connection.exec_driver_sql("INSERT INTO persona(id) VALUES (1)")
 
@@ -425,10 +429,11 @@ def test_predeploy_recognizes_every_post_cutover_migration():
 
 @pytest.mark.parametrize("missing_table", [
     "calendar_patient_decision", "sandbox_payment_attempt", "sandbox_course_payment_attempt",
+    "nexi_payment_attempt", "course_reminder",
 ])
 def test_predeploy_rejects_missing_post_a4_table(missing_table):
     engine = _sqlite_engine()
-    _create_a4_schema(engine, revision="b7e2d9c4a601")
+    _create_a4_schema(engine, revision="f4a2d9c61305")
     with engine.begin() as connection:
         connection.exec_driver_sql(f'DROP TABLE "{missing_table}"')
     payload = build_patient_cutover_preflight(engine, allow_applied=True)
