@@ -2,6 +2,50 @@
 
 Revisione documentale: 22 ottobre 2026. Le evidenze esterne mantengono la propria data e non dimostrano da sole lo stato corrente dei pannelli.
 
+## Diagnosi della consegna in Indesiderata — 10 dicembre 2026
+
+Successiva prova comparativa dalla stessa Shell Render, su copia temporanea
+del codice completo `f523c42`, senza database operativo o accessi Calendar.
+Tre soli messaggi sintetici, destinatario esclusivo autorizzato, appuntamento
+nel 2028 e testo semplice privo di link web, allegati o prefisso QA nell'oggetto:
+
+| Oggetto distintivo | Message-ID | Reply-To | Ricezione osservata |
+|---|---|---|---|
+| `Recapito 2028 A` | Generato da Flask-Mail sul nome interno Render | Casella destinataria, come nel precedente probe | Indesiderata |
+| `Recapito 2028 B` | Generato sul dominio dello studio | Casella destinataria | Indesiderata |
+| `Recapito 2028 C` | Generato sul dominio dello studio | Mittente dello studio | Indesiderata |
+
+Tutti e tre accettati da SMTP e trovati direttamente in Mail. Il sorgente
+originale della variante C conferma `SCL: 5`, `dest:J`, `RF:JunkEmail`, con
+SPF, DKIM, DMARC e autenticazione composita validi. L'IP di uscita OVH della
+variante C è diverso da quello dell'incontro finale del precedente probe;
+non è quindi dimostrata una causa limitata a quel primo IP. Non sono stati
+salvati gli header integrali o identificativi dei messaggi nel repository.
+
+DNS pubblici consultati: un solo record SPF applicabile
+`v=spf1 include:mx.ovh.com ~all`, DMARC
+`v=DMARC1; p=none; adkim=r; aspf=r; pct=100`, MX OVH. L'autenticazione riuscita
+dei messaggi non dimostra la reputazione del dominio o del pool SMTP. Non si
+attribuisce una causa certa né si cambia la policy DMARC per tentare di
+influenzare il filtro. Le modifiche di intestazione provate non risolvono il
+problema e non sono state introdotte nel codice applicativo.
+
+Passaggio successivo: segnalare a Microsoft uno dei messaggi sintetici come
+falso positivo tramite Outlook.com, controllare eventuali blocchi del mittente
+e poi misurare la cartella di arrivo di **nuovi invii**, distinti dai messaggi
+spostati manualmente. Outlook Web non dispone di una sessione autenticata;
+serve l'accesso del titolare. Nessun filtro, elenco di mittenti attendibili o
+regola di spostamento è stato modificato. Un eventuale esito ottenuto con
+un'eccezione personale andrà qualificato come limitato alla casella di prova,
+senza dichiarare risolta la consegna generale ai clienti.
+
+Riferimenti: [falsi positivi Outlook.com](https://support.microsoft.com/en-us/outlook/mail-goes-to-the-junk-folder-by-mistake)
+e [supporto mittenti Microsoft](https://support.microsoft.com/en-us/outlook/sender-support-in-outlook-com).
+Se la classificazione persiste, preparare una segnalazione al gestore SMTP
+OVH/Microsoft; l'invio a un supporto esterno richiede un ordine esplicito.
+Vetrina e configurazione del servizio invariate, nessun deploy o costo aggiunto.
+**Consegna in Posta in arrivo non ancora verificata.**
+
 ## Ricezione SMTP e timer isolato su Render — 10 dicembre 2026
 
 Eseguito dalla Shell del servizio Render esistente un processo temporaneo con
