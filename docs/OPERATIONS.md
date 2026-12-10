@@ -2,31 +2,34 @@
 
 Revisione documentale: 22 ottobre 2026. Le evidenze esterne mantengono la propria data e non dimostrano da sole lo stato corrente dei pannelli.
 
-## Ripristino vetrina del 10 dicembre 2026
+## Distribuzione pubblica vetrina del 10 dicembre 2026
 
-Candidata per il servizio esistente, senza rollback né sincronizzazione del
-Blueprint. La vetrina include le quattro revisioni successive a `b7e2d9c4a601`
-e i modelli corrispondenti. Il preflight con `--allow-applied` in showcase
-richiede la revisione finale `f4a2d9c61305`. Se lo schema è indietro o
-sconosciuto, fermarsi. Non usare stamp, downgrade o ripristini automatici.
+Distribuita su Render la candidata `5fad654` dal branch
+`codex/vetrina-compatibile`, senza rollback né sincronizzazione del Blueprint.
+Il preflight ha rilevato `f4a2d9c61305` (`cutover_gia_applicato`);
+`db upgrade` non ha applicato modifiche, `db check` è riuscito e l'admin
+esistente è stato verificato.
 
-1. Verificare su Render il commit della candidata, `FLASK_ENV=production`,
-   `APP_ENV=staging`, Basic Auth configurata, `PUBLIC_SITE_MODE=showcase`,
-   `DISABLE_SCHEDULER=true`, `STAGING_LIVE_INTEGRATIONS=false` e sandbox Nexi
-   disattivata. Avviare il deploy manuale con il pre-deploy ordinario intatto.
-   Attendere `cutover_gia_applicato`, nessuna migrazione da eseguire, `db check`
-   pulito e amministratore già presente.
-2. Verificare /healthz, accesso anonimo negato e, con password, modalità
-   showcase, moduli di interesse e blocco delle prenotazioni. In staging
-   la vetrina sopprime SMTP anche con i vecchi flag di collaudo. Non inviare
-   prove sul database operativo. Scheduler e Calendar restano spenti in
-   vetrina anche dopo l'apertura, compresa la manutenzione programmata.
-3. Solo dopo la verifica protetta, applicare insieme `APP_ENV=production`,
-   rimozione dell'override email e delle credenziali temporanee di staging,
-   `STAGING_LIVE_EMAILS=false` e configurazione pubblica D-138 riportata sotto.
-   Usare la stessa build verificata. La produzione rifiuta l'override residuo.
-   Verificare homepage pubblica, moduli, reindirizzamenti, API bloccate e
-   login admin. La posta delle richieste reali torna allo studio.
+Stato Render verificato dopo il deploy: `APP_ENV=production`,
+`FLASK_ENV=production`, `PUBLIC_SITE_MODE=showcase`,
+`DISABLE_SCHEDULER=true`, `STAGING_LIVE_EMAILS=false`,
+`STAGING_LIVE_INTEGRATIONS=false`, sandbox Nexi disattivata. Rimosse le
+variabili `STAGING_AUTH_*` e `MAIL_RECIPIENT_OVERRIDE`. SMTP è abilitato
+(`MAIL_SUPPRESS_SEND=false`); per disposizione temporanea del committente,
+`MAIL_ADMIN_RECIPIENT` punta alla sola casella di prova autorizzata. La
+ricezione SMTP non è stata collaudata in questa distribuzione. Le pagine
+pubbliche non inviano conferme ai visitatori e non creano prenotazioni.
+
+Verifiche non mutative sul dominio: homepage e pagine corsi/prestazioni/sonno
+accessibili senza password; `/prenota` e `/prenota-call-sonno` reindirizzano ai
+moduli d'interesse; `/api/orari-occupati/2028-01-01` risponde che le prenotazioni
+non sono disponibili; `/healthz` risponde `200`. Non sono state inviate
+richieste, create prenotazioni o programmati corsi.
+
+Il processo APScheduler resta disattivato, quindi sono sospesi anche i job
+periodici di conservazione privacy e pulizia email. Calendar resta disabilitato
+dalla modalità showcase. Per riattivare la manutenzione periodica occorre un
+ordine separato e una procedura che non abiliti prenotazioni o Calendar reali.
 
 ## Vetrina pubblica parallela — 17 novembre 2026, D-138
 
