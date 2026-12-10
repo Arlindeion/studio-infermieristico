@@ -2,6 +2,48 @@
 
 Revisione documentale: 22 ottobre 2026. Le evidenze esterne mantengono la propria data e non dimostrano da sole lo stato corrente dei pannelli.
 
+## Nuovi promemoria in Posta in arrivo — 10 dicembre 2026
+
+Dopo l'accesso Outlook.com completato dal titolare, segnalato il solo messaggio
+sintetico `Recapito 2028 C` tramite **Non indesiderato**. Nella conferma è stata
+**deselezionata** l'opzione «Non inviare mai messaggi futuri da [mittente] alla
+cartella Posta indesiderata». Outlook ha mostrato «Segnalato come non
+indesiderato»; il precedente messaggio segnalato è stato spostato dal servizio.
+Non aggiunti mittenti attendibili o regole di spostamento. Lo spostamento di
+quel messaggio precedente non viene contato come una nuova consegna riuscita.
+
+Ripetuto successivamente il probe isolato nella Shell Render con identificativo
+distinto `QA-INBOX-20261210-R1`, stessa revisione applicativa `f523c42`, stessi
+contenuti e intestazioni del primo lotto (nessuna correzione applicativa).
+Tra le 23:22:13 e le 23:22:37 circa, Europe/Rome: **12 cicli automatici,
+14 invii, esito PASS**, timer terminato. Record solo nel 2028, SQLite in memoria,
+Calendar simulato, destinatario esclusivo la casella autorizzata. La copia
+temporanea del probe cambia soltanto il marker rispetto al collaudo precedente.
+
+Verifica diretta della ricezione: **14/14 nuovi messaggi in Posta in arrivo**,
+ricerca dello stesso marker in Indesiderata **0 risultati**. Il conteggio e
+l'elenco completo sono stati rilevati in Mail; Outlook.com mostra anch'esso
+i nuovi messaggi con cartella «Posta in arrivo». Copertura: 1 prestazione,
+2 call sonno (24 e 2 ore), 1 BLS-D e tutti i 10 incontri nascita 9+1. Nessuno
+dei nuovi messaggi è stato spostato manualmente o segnalato individualmente.
+
+Nel sorgente del nuovo promemoria dell'incontro 10/10: SPF/DKIM/DMARC e
+autenticazione composita validi, **SCL: 1** e **dest:I**, rispetto a SCL: 5 e
+dest:J della precedente variante C. I due messaggi esaminati usano lo stesso
+IP di uscita OVH; la consegna riuscita è avvenuta senza cambiare provider o
+distribuire nuovo codice. Queste evidenze attestano il miglioramento dopo la
+segnalazione per **questa casella e questo lotto**; non dimostrano che il
+problema sia risolto per tutti i destinatari o che il recapito futuro sia
+garantito. Non sono conservati header integrali nel repository.
+
+Verifica finale: vetrina pubblica senza password, release `5fad654`,
+`PUBLIC_SITE_MODE=showcase`, `APP_ENV=production`, `DISABLE_SCHEDULER=true`,
+`STAGING_LIVE_INTEGRATIONS=false`. Nessuna modifica alle configurazioni del
+servizio, DNS, integrazioni live o codice distribuito. Resta distinto il
+collaudo degli intervalli ordinari dello scheduler definitivo, disabilitato
+durante la vetrina. Modifiche al repository soltanto documentali;
+`git diff --check` superato, suite applicativa non rieseguita.
+
 ## Diagnosi della consegna in Indesiderata — 10 dicembre 2026
 
 Successiva prova comparativa dalla stessa Shell Render, su copia temporanea
@@ -44,7 +86,9 @@ e [supporto mittenti Microsoft](https://support.microsoft.com/en-us/outlook/send
 Se la classificazione persiste, preparare una segnalazione al gestore SMTP
 OVH/Microsoft; l'invio a un supporto esterno richiede un ordine esplicito.
 Vetrina e configurazione del servizio invariate, nessun deploy o costo aggiunto.
-**Consegna in Posta in arrivo non ancora verificata.**
+Al termine di questa prima diagnosi la consegna in Posta in arrivo non era
+verificata. Il [successivo riscontro positivo](#nuovi-promemoria-in-posta-in-arrivo--10-dicembre-2026)
+documenta segnalazione e nuovo lotto, senza cancellare gli esiti precedenti.
 
 ## Ricezione SMTP e timer isolato su Render — 10 dicembre 2026
 
