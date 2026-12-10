@@ -1,5 +1,7 @@
 # Contenuti e materiali
 
+- 10 dicembre 2026, ramo completo: l'email di promemoria delle prestazioni usa «Promemoria appuntamento» e «Ti ricordiamo il tuo appuntamento», con data e ora esplicite. Rimosso «domani» per mantenere corretto il testo anche nei recuperi SMTP e nelle finestre vicine alla mezzanotte.
+
 - 29 novembre 2026. La FAQ della vetrina riprende dal sito completo indirizzo, recapito e modalità della consulenza sul sonno. I titoli di homepage e pagina sonno distinguono la sede di Montesilvano dal servizio online nazionale. Le descrizioni dei corsi distinguono open day, Baby First Aid e incontro sonno di gruppo.
 
 Nel modulo corsi del ramo completo, la data e il numero di posti richiesti determinano l’azione proposta. Il pulsante indica «Prosegui al pagamento Nexi», «Richiedi un posto in lista d’attesa» o «Pagamento online non disponibile».

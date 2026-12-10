@@ -5796,14 +5796,29 @@ def invia_email_alert_iscrizione_accompagnamento(iscrizione, percorso):
 
 def invia_email_ricordo_24h(appuntamento):
     """Invia email di promemoria 24 ore prima dell'appuntamento."""
+    if showcase_enabled():
+        return False
+    delivery_key = hashlib.sha256(
+        f'Appuntamento|{appuntamento.id}|{appuntamento.data}|{appuntamento.ora}|{appuntamento.email.lower()}'.encode()
+    ).hexdigest()
+    if db.session.get(CourseReminder, delivery_key):
+        return False
+    db.session.add(CourseReminder(
+        delivery_key=delivery_key, event_date=date.fromisoformat(appuntamento.data),
+    ))
+    try:
+        db.session.flush()
+    except IntegrityError:
+        db.session.rollback()
+        return False
     try:
         logger.info('>>> Invio email ricordo appuntamento %s...', appuntamento.id)
         msg = Message(
-            subject='Ricordo: Appuntamento domani - S.C. Studio Infermieristico',
+            subject='Promemoria appuntamento - S.C. Studio Infermieristico',
             recipients=[appuntamento.email],
             body=(
                 f'Gentile {appuntamento.nome},\n\n'
-                f'Ti ricordo che hai un appuntamento domani:\n\n'
+                f'Ti ricordiamo il tuo appuntamento:\n\n'
                 f'Servizio: {appuntamento.servizio}\n'
                 f'Data:     {appuntamento.data}\n'
                 f'Ora:      {appuntamento.ora}\n\n'
@@ -5813,10 +5828,11 @@ def invia_email_ricordo_24h(appuntamento):
                 f'S.C. Studio Infermieristico'
             )
         )
-        _invia_email_tracciata(msg, 'Appuntamento', appuntamento.id)
+        _invia_email_tracciata(msg, 'Appuntamento', appuntamento.id, commit_before_send=False)
         logger.info('>>> Email ricordo 24h inviata con successo!')
         return True
     except Exception as e:
+        db.session.rollback()
         logger.error('>>> Errore invio email ricordo 24h (%s).', type(e).__name__)
         registra_evento('email', 'errore', 'Email promemoria 24h non inviata.', 'Appuntamento', appuntamento.id, {'errore': str(e)})
         return False
@@ -5824,22 +5840,20 @@ def invia_email_ricordo_24h(appuntamento):
 
 def controlla_e_invia_ricordi_24h():
     """Controlla gli appuntamenti che avvengono nelle prossime 24 ore e invia promemoria."""
+    if showcase_enabled():
+        return
     try:
         logger.info('>>> Controllo appuntamenti per invio ricordi 24h...')
 
-        # Calcola la finestra temporale: ora + 24 ore +/- 30 minuti
+        # Allow hourly retries after SMTP failures, until the appointment starts.
         adesso = local_now()
-        target_time = adesso + timedelta(hours=24)
-        window_start = target_time - timedelta(minutes=30)
-        window_end = target_time + timedelta(minutes=30)
-
-        # Format data per il confronto con i campi stringa nel DB
-        target_date = target_time.strftime('%Y-%m-%d')
-
-        # Troviamo gli appuntamenti per la data target e controlliamo se l'ora è nella finestra
+        window_start = adesso
+        window_end = adesso + timedelta(hours=24, minutes=30)
         appuntamenti = Appuntamento.query.filter(
-            Appuntamento.data == target_date,
-            Appuntamento.stato == 'Confermato'
+            Appuntamento.data >= window_start.date().isoformat(),
+            Appuntamento.data <= window_end.date().isoformat(),
+            Appuntamento.stato == 'Confermato',
+            Appuntamento.archiviato_il.is_(None),
         ).all()
 
         ricordi_inviati = 0
@@ -5850,25 +5864,29 @@ def controlla_e_invia_ricordi_24h():
                     app.ora,
                     app.duration_minutes,
                 )
-                if window_start <= app_datetime <= window_end:
-                    invia_email_ricordo_24h(app)
-                    ricordi_inviati += 1
+                if window_start < app_datetime <= window_end:
+                    if invia_email_ricordo_24h(app):
+                        ricordi_inviati += 1
             except (TypeError, ValueError):
                 # Salta gli appuntamenti con formato data/ora non valido
                 continue
 
         logger.info(f'> Inviati {ricordi_inviati} ricordi 24h')
     except Exception as e:
+        db.session.rollback()
         logger.error('> Errore controllo ricordi 24h (%s).', type(e).__name__)
 
 
 def controlla_e_invia_promemoria_call_sonno(adesso=None):
     """Invia una sola volta i promemoria 24h e 2h delle call confermate."""
+    if showcase_enabled():
+        return
     adesso = adesso or local_now()
     oggi = adesso.date().isoformat()
     limite = (adesso.date() + timedelta(days=1)).isoformat()
     calls = CallSonno.query.filter(
         CallSonno.stato == 'Confermata',
+        CallSonno.archiviata_il.is_(None),
         CallSonno.data >= oggi,
         CallSonno.data <= limite,
     ).all()
@@ -6026,7 +6044,11 @@ def send_course_reminders(today=None):
         for recipient in recipients:
             send('IscrizioneCorso', registration.id, f'{course.id}/{course.data}/{course.ora}', recipient,
                  course.titolo, _etichetta_data_corso(course), course.tipo == 'bls-d')
-    for meeting in IncontroAccompagnamento.query.filter_by(data=target.isoformat(), archiviato_il=None):
+    for meeting in IncontroAccompagnamento.query.join(PercorsoAccompagnamento).filter(
+        IncontroAccompagnamento.data == target.isoformat(),
+        IncontroAccompagnamento.archiviato_il.is_(None),
+        PercorsoAccompagnamento.stato.notin_(['Annullato', 'Concluso']),
+    ):
         details = f'{_formatta_data_corso(meeting.data)} · {meeting.ora or ""}–{meeting.end_time or ""} · {meeting.luogo or ""}'
         for email in meeting.percorso.reminder_emails or []:
             send('IncontroAccompagnamento', meeting.id, meeting.data, email,

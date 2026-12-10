@@ -2,6 +2,54 @@
 
 Revisione documentale: 22 ottobre 2026. Le evidenze esterne mantengono la propria data e non dimostrano da sole lo stato corrente dei pannelli.
 
+## Collaudo isolato dei promemoria — 10 dicembre 2026
+
+Sul ramo `codex/sito-completo`, `tests/test_reminder_delivery.py` usa SQLite
+in memoria, record sintetici nel 2028 e un server SMTP vincolato a
+`127.0.0.1` su porta casuale. I messaggi sono ricevuti e analizzati dal server
+locale con il trasporto Flask-Mail effettivo. Il destinatario dei messaggi di
+prova è la casella autorizzata, ma nessun messaggio lascia la macchina.
+Calendar è sostituito da una funzione che fa fallire la prova se chiamata.
+
+APScheduler esegue singolarmente i wrapper applicativi in thread separati con
+trigger immediato; l'orologio applicativo seleziona le scadenze nel 2028.
+Questo verifica il passaggio scheduler → contesto Flask → selezione record →
+SMTP → registrazione dell'esito. Non verifica il decorso reale degli intervalli
+orari del servizio Render né la ricezione su Hotmail.
+
+Copertura:
+
+- prestazioni confermate: circa 24 ore, confini temporali e mezzanotte,
+  tentativo SMTP fallito seguito dal controllo dell'ora successiva, nessun
+  duplicato dopo successo, escluse richieste annullate/in attesa/archiviate;
+- call sonno confermate: 24 e 2 ore, link di collegamento, errore SMTP e nuovo
+  tentativo per ciascuna scadenza, nessun invio a call iniziate, annullate,
+  in attesa o archiviate;
+- corsi BLS-D, disostruzione, laboratori, Baby First Aid, incontro sonno e open
+  day: invio nel secondo giorno precedente a partire dalle 09:00, esclusione
+  di iscritti non confermati/archiviati, istruzione sugli abiti comodi BLS-D;
+- percorso nascita: tutti i dieci incontri, compreso quello in farmacia,
+  data/ora/sede nel messaggio, recupero dopo errore SMTP e assenza di duplicati;
+  esclusione dei percorsi annullati o conclusi;
+- modalità showcase: nessun invio dai job di prestazioni, call o corsi.
+
+Correzioni risultanti dal collaudo: le prestazioni registrano la chiave di
+consegna nella tabella già esistente `course_reminder` nella stessa transazione
+dell'esito SMTP. Un errore non conserva la chiave e permette un nuovo tentativo;
+non occorre una migrazione. La finestra arriva fino a 24 ore e 30 minuti prima
+e recupera gli invii mancanti fino all'inizio dell'appuntamento. Sono corretti
+anche selezione a cavallo di mezzanotte, esclusione delle pratiche archiviate,
+blocco dei promemoria in showcase ed esclusione dei percorsi nascita terminati.
+
+Nessun deploy, riavvio o cambio di configurazione online incluso. Restano aperti
+il collaudo del trasporto esterno, la ricezione effettiva nella casella di prova
+e l'esecuzione periodica nell'ambiente definitivo.
+
+Verifiche: **59 test mirati superati**; suite completa **813 passed, 13 skipped**
+in 72,77 s. I test saltati richiedono PostgreSQL dedicato o PowerShell; il gate
+PostgreSQL delle prenotazioni resta attestato dalla sessione precedente.
+`git diff --check` pulito. Nessuna nuova dipendenza o migrazione.
+
 ## Verifiche isolate del 10 dicembre 2026
 
 Sul ramo `codex/sito-completo`, senza accessi al servizio online o al database
