@@ -2,6 +2,62 @@
 
 Revisione documentale: 22 ottobre 2026. Le evidenze esterne mantengono la propria data e non dimostrano da sole lo stato corrente dei pannelli.
 
+## Ricezione SMTP e timer isolato su Render — 10 dicembre 2026
+
+Eseguito dalla Shell del servizio Render esistente un processo temporaneo con
+il codice completo `f523c42effb58ed4267f24272e35979d1f5b05f4`, copiato in `/tmp`.
+Il probe riproducibile è `scripts/qa_reminder_delivery.py`: richiede un checkout
+separato esattamente a quella revisione tramite `--source-root`; senza
+`--send-live` sopprime SMTP. Il probe va copiato fuori dal checkout prima di
+selezionare la revisione, che non lo contiene. Non usarlo per certificare
+revisioni successive senza prima aggiornarne e riesaminarne il vincolo.
+
+Nel solo processo di prova: database SQLite in memoria verificato prima della
+creazione delle tabelle, record sintetici nel 2028, Calendar simulato con
+errore immediato in caso di accesso, SMTP ereditato dal servizio e destinatario
+vincolato alla sola casella autorizzata. Nessun accesso al database operativo,
+nuovo servizio, One-Off Job a pagamento, deploy o modifica delle variabili del
+servizio. Il primo avvio si è fermato prima degli invii perché mancava il
+destinatario amministrativo richiesto dalla validazione SMTP; impostato anche
+questo sulla casella di prova, il secondo avvio ha completato il collaudo.
+
+Tra le 23:07:56 e le 23:08:20 circa (Europe/Rome), APScheduler ha completato
+**12 cicli periodici accelerati**, invocando due volte per ciclo i wrapper
+applicativi. Esito finale `PASS`, **14 invii e 14 esiti persistiti** nel database
+temporaneo, nessun duplicato. Il timer si è arrestato e il processo è terminato.
+Un tick è stato saltato mentre il primo invio multiplo era ancora in corso,
+per il limite di una sola istanza; tutte le dodici fasi previste sono concluse.
+
+Ricezione verificata direttamente in Mail nella casella autorizzata: **14/14
+messaggi**, identificati dal prefisso `QA-REM-20261210-f523c42`, tutti nella
+cartella **Indesiderata**:
+
+- 1 prestazione a circa 24 ore;
+- 2 call sonno, a 24 e 2 ore;
+- 1 corso BLS-D, due giorni prima;
+- 10 incontri del percorso nascita 9+1, compreso quello finale in farmacia.
+
+Controllate date, orari e sedi sintetiche nelle anteprime; aperto il messaggio
+finale del 5 luglio 2028, ore 17:00–18:15, Farmacia TEST. Gli header di questo
+messaggio attestano mittente dello studio, destinatario autorizzato,
+`spf=pass`, `dkim=pass`, `dmarc=pass`, `compauth=pass`, ma classificazione
+Microsoft come Junk (`SCL: 5`). Non è dimostrato un errore DNS; la consegna in
+Posta in arrivo resta da migliorare e verificare. Nessuna modifica ai filtri o
+spostamento dei messaggi è stato eseguito. Il link sonno è la landing pubblica
+impostata esplicitamente come URL di prova: non certifica un collegamento reale
+alla call.
+
+Verifica finale Render: release distribuita `5fad654`, `PUBLIC_SITE_MODE=showcase`,
+`APP_ENV=production`, `DISABLE_SCHEDULER=true`,
+`STAGING_LIVE_INTEGRATIONS=false`; homepage vetrina accessibile senza password.
+Questa prova certifica SMTP esterno e timer isolato su Render con orologio
+applicativo nel 2028; **non certifica il decorso degli intervalli ordinari del
+processo di produzione**, che resta disabilitato per preservare la vetrina.
+
+Verifica finale del probe corretto: ripetizione locale con SMTP soppresso,
+`PASS` su 12 cicli e 14 consegne simulate; `tests/test_reminder_delivery.py`:
+**35 passed** in 19,13 s. Compilazione Python e `git diff --check` superati.
+
 ## Collaudo isolato dei promemoria — 10 dicembre 2026
 
 Sul ramo `codex/sito-completo`, `tests/test_reminder_delivery.py` usa SQLite
@@ -41,9 +97,10 @@ e recupera gli invii mancanti fino all'inizio dell'appuntamento. Sono corretti
 anche selezione a cavallo di mezzanotte, esclusione delle pratiche archiviate,
 blocco dei promemoria in showcase ed esclusione dei percorsi nascita terminati.
 
-Nessun deploy, riavvio o cambio di configurazione online incluso. Restano aperti
-il collaudo del trasporto esterno, la ricezione effettiva nella casella di prova
-e l'esecuzione periodica nell'ambiente definitivo.
+Nessun deploy, riavvio o cambio di configurazione online incluso. Il successivo
+[collaudo su Render](#ricezione-smtp-e-timer-isolato-su-render--10-dicembre-2026)
+verifica trasporto esterno, ricezione e timer accelerato; l'esecuzione con gli
+intervalli ordinari nell'ambiente definitivo resta da verificare.
 
 Verifiche: **59 test mirati superati**; suite completa **813 passed, 13 skipped**
 in 72,77 s. I test saltati richiedono PostgreSQL dedicato o PowerShell; il gate

@@ -41,7 +41,7 @@ def main():
 
     logging.getLogger('apscheduler').setLevel(logging.WARNING)
     site.app.config.update(MAIL_SUPPRESS_SEND=not args.send_live, MAIL_DEBUG=False,
-                           MAIL_ADMIN_RECIPIENT=None, MAIL_RECIPIENT_OVERRIDE=INBOX,
+                           MAIL_ADMIN_RECIPIENT=INBOX, MAIL_RECIPIENT_OVERRIDE=INBOX,
                            SONNO_CALL_URL='https://scstudioinfermieristico.it/consulenze-online')
     if args.send_live:
         site._valida_email_reale()
