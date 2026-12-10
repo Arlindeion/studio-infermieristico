@@ -4338,12 +4338,42 @@ def orario_call_prenotabile(data_str, ora):
     )
 
 
-def slot_occupato_db(data_str, ora, durata_minuti, ignore_call_id=None, ignore_appuntamento_id=None):
+BOOKING_LOCK_NAMESPACE = 1_938_202_612
+BOOKING_LOCK_BUCKET_SECONDS = 1_800
+
+
+def lock_booking_interval(data_str, ora, durata_minuti):
+    """Serializes overlapping booking writes for PostgreSQL transactions."""
+    if db.session.get_bind().dialect.name != 'postgresql':
+        return
+
+    start, end = _intervallo_locale(data_str, ora, durata_minuti)
+    start_bucket = int(start.astimezone(timezone.utc).timestamp() // BOOKING_LOCK_BUCKET_SECONDS)
+    last_bucket = int((end.astimezone(timezone.utc).timestamp() - 1) // BOOKING_LOCK_BUCKET_SECONDS)
+
+    for bucket in range(start_bucket, last_bucket + 1):
+        db.session.execute(
+            sql_text('SELECT pg_advisory_xact_lock(:namespace, :bucket)'),
+            {'namespace': BOOKING_LOCK_NAMESPACE, 'bucket': bucket},
+        )
+
+
+def slot_occupato_db(
+    data_str,
+    ora,
+    durata_minuti,
+    ignore_call_id=None,
+    ignore_appuntamento_id=None,
+    lock=False,
+):
     """Controlla sovrapposizioni con prestazioni, call e corsi salvati."""
     try:
         intervallo_richiesto = _intervallo_locale(data_str, ora, durata_minuti)
     except (ValueError, TypeError):
         return True
+
+    if lock:
+        lock_booking_interval(data_str, ora, durata_minuti)
 
     appuntamenti_query = Appuntamento.query.filter(
         Appuntamento.data == data_str,
@@ -7550,7 +7580,7 @@ def prenota_call_sonno():
         if not orario_call_prenotabile(data_scelta, ora):
             errori.append('Scegli un giorno lavorativo e uno degli orari disponibili.')
         elif (
-            slot_occupato_db(data_scelta, ora, BLOCCO_CALL_SONNO_MINUTI)
+            slot_occupato_db(data_scelta, ora, BLOCCO_CALL_SONNO_MINUTI, lock=True)
             or intervallo_occupato_da_calendario(data_scelta, ora, BLOCCO_CALL_SONNO_MINUTI)
         ):
             errori.append('Questo orario non è più disponibile. Scegline un altro.')
@@ -7824,7 +7854,9 @@ def prenota():
         # questo controllo lato server evita doppie prenotazioni nel caso in
         # cui qualcuno invii comunque la richiesta (bypassando il JS, o per
         # una prenotazione fatta nel frattempo da un altro utente).
-        gia_occupato_db = slot_occupato_db(data_scelta, ora, DURATA_SLOT_MINUTI)
+        gia_occupato_db = slot_occupato_db(
+            data_scelta, ora, DURATA_SLOT_MINUTI, lock=True
+        )
         gia_occupato_calendario = ora in orari_occupati_da_calendario(data_scelta)
         if gia_occupato_db or gia_occupato_calendario:
             flash('Questo orario non è più disponibile. Scegline un altro.')
@@ -9447,7 +9479,7 @@ def aggiungi_appuntamento_admin():
             status=409,
             richiede_conferma=True,
         )
-    if slot_occupato_db(data_str, ora, durata) or intervallo_occupato_da_calendario(data_str, ora, durata):
+    if slot_occupato_db(data_str, ora, durata, lock=True) or intervallo_occupato_da_calendario(data_str, ora, durata):
         return errore_modulo('L’intervallo scelto è occupato. Verifica agenda e Calendar.', status=409)
     try:
         billing = read_billing_details(request.form)
@@ -9568,6 +9600,7 @@ def sposta_appuntamento_agenda_admin(id):
             nuova_ora,
             durata,
             ignore_appuntamento_id=appuntamento.id,
+            lock=True,
         )
         or intervallo_occupato_da_calendario(
             nuova_data,
@@ -9710,6 +9743,7 @@ def update_appointment_from_week_admin(id):
             ora,
             durata,
             ignore_appuntamento_id=appuntamento.id,
+            lock=True,
         )
         or intervallo_occupato_da_calendario(
             data_str,
@@ -9946,7 +9980,7 @@ def update_external_calendar_event_admin():
         }), 409
 
     if (
-        slot_occupato_db(data_str, ora, durata)
+        slot_occupato_db(data_str, ora, durata, lock=True)
         or intervallo_occupato_da_calendario(
             data_str,
             ora,
@@ -10214,7 +10248,7 @@ def sposta_evento_calendar_esterno_admin():
         })
 
     if (
-        slot_occupato_db(nuova_data, nuova_ora, durata)
+        slot_occupato_db(nuova_data, nuova_ora, durata, lock=True)
         or intervallo_occupato_da_calendario(
             nuova_data,
             nuova_ora,
@@ -10581,6 +10615,7 @@ def accetta_calendar_admin(tipo, entita_id):
                 nuova_ora,
                 durata,
                 ignore_appuntamento_id=entita.id,
+                lock=True,
             )
             or intervallo_occupato_da_calendario(
                 nuova_data,
@@ -10602,6 +10637,7 @@ def accetta_calendar_admin(tipo, entita_id):
                 nuova_ora,
                 durata,
                 ignore_call_id=entita.id,
+                lock=True,
             )
             or intervallo_occupato_da_calendario(
                 nuova_data,
@@ -10834,6 +10870,7 @@ def accetta_proposta_slot(token):
             duration,
             ignore_call_id=ignore_call,
             ignore_appuntamento_id=ignore_appuntamento,
+            lock=True,
         ) or intervallo_occupato_da_calendario(
             proposta.data_proposta,
             proposta.ora_proposta,
@@ -11018,7 +11055,13 @@ def modifica_call_sonno_admin(id):
             and nuova_ora in ORARI_CALL_SONNO
         )
         occupato = valido and (
-            slot_occupato_db(nuova_data, nuova_ora, BLOCCO_CALL_SONNO_MINUTI, call.id)
+            slot_occupato_db(
+                nuova_data,
+                nuova_ora,
+                BLOCCO_CALL_SONNO_MINUTI,
+                call.id,
+                lock=True,
+            )
             or intervallo_occupato_da_calendario(
                 nuova_data,
                 nuova_ora,
@@ -11326,6 +11369,7 @@ def aggiorna_stato(id, stato):
             appuntamento.ora,
             duration_minutes,
             ignore_appuntamento_id=appuntamento.id,
+            lock=True,
         )
         unavailable_in_calendar = intervallo_occupato_da_calendario(
             appuntamento.data,
@@ -11438,6 +11482,7 @@ def modifica_appuntamento(id):
             nuova_ora,
             duration_minutes,
             ignore_appuntamento_id=appuntamento.id,
+            lock=True,
         )
         gia_occupato_calendario = intervallo_occupato_da_calendario(
             nuova_data,

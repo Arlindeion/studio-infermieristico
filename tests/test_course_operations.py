@@ -260,3 +260,46 @@ def test_allergy_update_preserves_original_and_confirmation(client):
     assert item.extra_dict()['weaning']['allergies'] == 'No'
     assert item.stato == 'Confermato'
     assert 'Alimento di prova' in client.get(f'/admin/pratica/Corso/{course.id}').text
+
+
+@pytest.mark.parametrize('smtp_failure', [False, True])
+def test_open_day_confirmation_persists_after_public_request(client, monkeypatch, smtp_failure):
+    monkeypatch.setitem(site.app.config, 'NEXI_ONLY', True)
+    course = edition('accompagnamento-nascita', luogo='Studio prova')
+    course.data = '2028-04-18'
+    site.db.session.commit()
+    client.get('/iscrizione-corsi/accompagnamento-nascita')
+    with client.session_transaction() as session:
+        token = session['_csrf_token']
+    with patch.object(site.mail, 'send'):
+        response = client.post('/iscrizione-corsi/accompagnamento-nascita', data={
+            'nome': 'Persona Open Day Prova', 'codice_fiscale': 'VRDLSU90A41G482Y',
+            'telefono': '3330000000', 'email': 'test@example.invalid',
+            'data_nascita': '1990-01-01', 'luogo_nascita': 'Comune prova',
+            'indirizzo': 'Via Prova 1', 'citta': 'Comune prova', 'provincia': 'PE', 'cap': '65015',
+            'data_presunta_parto': '2028-08-01', 'settimana_gravidanza': '20',
+            'gravidanza_regolare': 'Si', 'data_corso': str(course.id),
+            'consenso_privacy': 'on', 'condizioni_corso': 'on',
+            'consenso_dati_gravidanza': 'on', 'conferma_finale': 'on', '_csrf_token': token,
+        })
+    assert response.status_code == 302
+    item = site.IscrizioneCorso.query.one()
+    assert item.tipo_richiesta == 'open_day' and item.stato == 'Nuova'
+    record_id = item.id
+    token = _login_admin(client)
+    with patch.object(site.mail, 'send', side_effect=RuntimeError('SMTP test') if smtp_failure else None) as send:
+        response = client.post(f'/admin/iscrizione-corso/{record_id}/Confermato',
+                               data={'_csrf_token': token}, follow_redirects=True)
+        assert response.status_code == 200
+        site.db.session.expire_all()
+        confirmed = site.db.session.get(site.IscrizioneCorso, record_id)
+        assert confirmed.stato == 'Confermato'
+        assert confirmed.persona_v2_id is not None
+        assert send.call_count == 1
+        assert send.call_args.args[0].recipients == ['test@example.invalid']
+        assert '2028' in send.call_args.args[0].body
+        if smtp_failure:
+            assert 'email non è partita' in response.text
+        client.post(f'/admin/iscrizione-corso/{record_id}/Confermato',
+                    data={'_csrf_token': _csrf_admin(client)})
+        assert send.call_count == 1

@@ -2,6 +2,43 @@
 
 Revisione documentale: 22 ottobre 2026. Le evidenze esterne mantengono la propria data e non dimostrano da sole lo stato corrente dei pannelli.
 
+## Verifiche isolate del 10 dicembre 2026
+
+Sul ramo `codex/sito-completo`, senza accessi al servizio online o al database
+operativo, aggiunti i test di regressione open day e le prove PostgreSQL.
+La vetrina pubblica è rimasta sulla release `5fad654`; il ripristino riuscito è
+registrato dal commit documentale `215f491` su `codex/vetrina-compatibile`.
+I precedenti riferimenti al tentativo fallito descrivono soltanto quel tentativo.
+
+`tests/test_booking_postgres.py` richiede `BOOKING_TEST_DATABASE_URL` esplicita,
+crea uno schema casuale usa-e-getta e lo elimina al termine. Non usa
+`DATABASE_URL` per selezionare il database di prova. Scheduler disabilitato,
+SMTP simulato e servizio Calendar sostituito con un risultato nullo. Non
+impostare l'URL dedicato su database operativi.
+
+PostgreSQL 18 locale, soltanto socket Unix: tre coppie di richieste simultanee
+prestazione/prestazione, call/call e prestazione/call sulla stessa data/orario
+nel 2028. Ogni prova osserva in `pg_locks` la seconda transazione in attesa,
+poi verifica una sola registrazione e un messaggio di indisponibilità per
+l'altra richiesta. Sono POST applicativi con sessioni e connessioni distinte;
+non è una prova di carico né una certificazione di tutti i percorsi admin.
+
+La regressione open day attraversa modulo pubblico, conferma admin, ritorno
+alla pagina admin e rilettura dello stato persistito. Con SMTP riuscito o
+fallito il record passa a `Confermato`; in caso di errore viene mostrato
+l'avviso email e lo stato non viene perso. Una seconda conferma non duplica
+l'invio. Le prove passano sia su SQLite sia su PostgreSQL, con Nexi-only attivo
+ma nessun pagamento richiesto per l'open day gratuito.
+
+L'episodio online del 6 dicembre (record visto `Nuova` e messaggio di stato
+invariato) non è riprodotto. Non è attribuita una causa senza evidenza e non
+è stata introdotta una modifica speculativa alla transizione di stato.
+Restano da verificare la specifica richiesta fallita e la ricezione SMTP reale.
+
+Esito suite completa sul lavoro locale: **779 passed, 12 skipped** in 55,79 s,
+con `BOOKING_TEST_DATABASE_URL` impostata sul PostgreSQL temporaneo. Le dodici
+prove saltate richiedono altri ambienti dedicati. `git diff --check` pulito.
+
 ## Vetrina pubblica parallela — 17 novembre 2026, D-138
 
 Il committente riferisce che il sito è pubblico e richiede una versione
@@ -110,8 +147,12 @@ Riscontro del collaudo del 6 dicembre 2026:
 - Verificati su Render i flussi di richiesta prestazione, call sonno, lista
   d'attesa e richiesta open day; la prestazione sintetica in data 2028 è stata
   confermata in admin e la call resta in attesa di conferma. Creato il corso
-  test 9+1 con dieci incontri nel 2028. Nessuna iscrizione open day è stata
-  inviata: il modulo richiede l'accettazione delle condizioni del corso.
+  test 9+1 con dieci incontri nel 2028. Dopo autorizzazione esplicita per il
+  solo record sintetico, è stata inviata un'iscrizione open day con consenso ai
+  dati gravidanza e accettazione delle condizioni. La richiesta è presente in
+  admin nello stato `Nuova`; il successivo tentativo di conferma non ha cambiato
+  stato e l'admin ha segnalato che non è stata inviata una nuova email. Non
+  considerare collaudati il passaggio a confermata o il link email.
 - Email SMTP reali di notifica e conferma sono state ricevute nella casella di
   prova, ma collocate in Indesiderata, non in Posta in arrivo. Non attestare la
   consegna in Inbox. Il test locale mirato
@@ -119,10 +160,33 @@ Riscontro del collaudo del 6 dicembre 2026:
   non prova un invio reminder SMTP live né l'esecuzione temporale di
   APScheduler, rimasto disabilitato.
 - Nessun pagamento è stato avviato. Restano da completare la prova di iscrizione
-  corso (dopo decisione sull'accettazione delle condizioni), la verifica di
-  reminder con tempo simulato sul solo record test e la verifica dei link
-  nell'email ricevuta. Il collaudo è quindi parziale e il ripristino della
-  vetrina non è ancora documentato come eseguito.
+  corso, la verifica di reminder con tempo simulato sul solo record test, la
+  lettura dei link nelle email e la consegna di una email di conferma open day.
+  Il collaudo è quindi parziale e il ripristino della vetrina non è ancora
+  documentato come eseguito.
+
+Verifica anonima in sola lettura del dominio effettuata il 6 dicembre, dopo il
+deploy con Calendar disabilitato: `https://scstudioinfermieristico.it/` risponde
+`401` con challenge Basic Auth; `https://www.scstudioinfermieristico.it/` e
+`http://scstudioinfermieristico.it/` rispondono `301` verso l'apex HTTPS;
+`/healthz` risponde `200` con stato `ok`; `/robots.txt` risponde `200` con
+`Disallow: /`; l'header `X-Robots-Tag` è `noindex, nofollow, noarchive` anche su
+`/healthz`. La richiesta HTTPS diretta ai domini apex e `www` è riuscita. Non
+sono stati consultati i certificati dal pannello Render, né verificati con
+sessione autenticata canonical, URL generati o funzionalità admin. Questi
+controlli chiudono solo una parte delle verifiche A1 e A2 in roadmap.
+
+Tentativo di ripristino vetrina del 10 dicembre 2026: il deploy ordinario del
+ramo `main` si è fermato nel pre-deploy `patient_cutover_preflight.py`, che ha
+rilevato la revisione database `f4a2d9c61305` mentre il ramo attende
+`d4a7c2e9f610`. Il deploy non è arrivato a `db upgrade`. Il rollback storico
+non è stato avviato. È stata proposta una modifica persistente al blueprint per
+saltare controlli e migrazioni; la revisione automatica l'ha respinta perché il
+blueprint contiene anche configurazione di integrazioni e scheduler non sicura
+per il ripristino. Nessuna modifica Render o database è stata applicata da
+questo tentativo; la vetrina non è ripristinata. Prima di un nuovo deploy serve
+una procedura approvata che mantenga `DISABLE_SCHEDULER=true`,
+`STAGING_LIVE_INTEGRATIONS=false` e non esegua migrazioni sul database attuale.
 
 Riscontro live del 17 novembre, successivo alle verifiche locali:
 

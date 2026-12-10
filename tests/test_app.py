@@ -486,10 +486,22 @@ def test_validazione_staging_rifiuta_secret_key_effimera(app, monkeypatch):
 
 def test_validazione_produzione_richiede_email_e_calendar(app, monkeypatch):
     _configura_runtime_esterno_sicuro(app, monkeypatch, ambiente='production')
+    monkeypatch.setitem(app.config, 'MAIL_SERVER', 'smtp.mail.ovh.net')
+    monkeypatch.setitem(app.config, 'MAIL_PASSWORD', 'email-test-password')
+    monkeypatch.setitem(
+        app.config,
+        'MAIL_DEFAULT_SENDER',
+        'S.C. Studio Infermieristico <info@scstudioinfermieristico.it>',
+    )
+    monkeypatch.setitem(app.config, 'MAIL_ADMIN_RECIPIENT', 'admin@example.invalid')
     monkeypatch.setitem(app.config, 'MAIL_USERNAME', None)
     monkeypatch.setitem(app.config, 'GOOGLE_CALENDAR_ID', None)
 
-    with pytest.raises(RuntimeError, match='MAIL_USERNAME.*GOOGLE_CALENDAR_ID'):
+    with pytest.raises(RuntimeError, match='MAIL_USERNAME'):
+        valida_configurazione_runtime()
+
+    monkeypatch.setitem(app.config, 'MAIL_USERNAME', 'info@scstudioinfermieristico.it')
+    with pytest.raises(RuntimeError, match='GOOGLE_CALENDAR_ID'):
         valida_configurazione_runtime()
 
 
@@ -661,14 +673,21 @@ def _dati_call_sonno(client, data=None, ora='09:00'):
     }
 
 
-def test_prenotazione_call_sonno_blocca_subito_lo_slot(client):
+def test_prenotazione_call_sonno_blocca_subito_lo_slot(client, monkeypatch):
     dati = _dati_call_sonno(client)
+    lock_calls = []
+    monkeypatch.setattr(
+        app_module,
+        'lock_booking_interval',
+        lambda *args: lock_calls.append(args),
+    )
     with patch.object(app_module, 'crea_o_aggiorna_evento_calendario_call_sonno', return_value=True):
         response = client.post('/prenota-call-sonno', data=dati, follow_redirects=True)
 
     assert response.status_code == 200
     assert 'Lo slot è riservato provvisoriamente' in response.text
     assert 'La call non è ancora confermata' in response.text
+    assert lock_calls == [(dati['data'], '09:00', app_module.BLOCCO_CALL_SONNO_MINUTI)]
     with flask_app.app_context():
         call = CallSonno.query.one()
         assert call.stato == 'In attesa'
@@ -680,6 +699,52 @@ def test_prenotazione_call_sonno_blocca_subito_lo_slot(client):
 
     availability = client.get(f'/api/orari-call-sonno/{dati["data"]}').get_json()
     assert '09:00' in availability['occupati']
+
+
+def test_lock_booking_interval_emette_lock_comuni_per_intervalli_postgres(
+    app,
+    monkeypatch,
+):
+    esecuzioni = []
+    bind = MagicMock()
+    bind.dialect.name = 'postgresql'
+    monkeypatch.setattr(db.session, 'get_bind', lambda: bind)
+    monkeypatch.setattr(
+        db.session,
+        'execute',
+        lambda statement, parameters: esecuzioni.append((str(statement), parameters)),
+    )
+
+    app_module.lock_booking_interval('2028-04-15', '10:00', 30)
+    primo_numero = len(esecuzioni)
+    app_module.lock_booking_interval('2028-04-15', '10:25', 30)
+
+    primo = [parameters['bucket'] for _, parameters in esecuzioni[:primo_numero]]
+    secondo = [parameters['bucket'] for _, parameters in esecuzioni[primo_numero:]]
+    assert primo == sorted(primo)
+    assert secondo == sorted(secondo)
+    assert set(primo) & set(secondo)
+    assert all('pg_advisory_xact_lock' in statement for statement, _ in esecuzioni)
+    assert all(
+        parameters['namespace'] == app_module.BOOKING_LOCK_NAMESPACE
+        for _, parameters in esecuzioni
+    )
+
+
+def test_lock_booking_interval_non_serializza_sqlite(app, monkeypatch):
+    esecuzioni = []
+    bind = MagicMock()
+    bind.dialect.name = 'sqlite'
+    monkeypatch.setattr(db.session, 'get_bind', lambda: bind)
+    monkeypatch.setattr(
+        db.session,
+        'execute',
+        lambda *args, **kwargs: esecuzioni.append((args, kwargs)),
+    )
+
+    app_module.lock_booking_interval('2028-04-15', '10:00', 30)
+
+    assert esecuzioni == []
 
 
 def test_errori_email_e_calendar_non_perdono_la_call_sonno(client):
@@ -1906,11 +1971,15 @@ def _prossimo_giorno_con_weekday(weekday):
     return giorno + app_module.timedelta(days=giorni_da_aggiungere)
 
 
-def _prossimo_sabato_non_festivo():
-    giorno = _prossimo_giorno_con_weekday(5)
+def _prossimo_giorno_non_festivo(weekday):
+    giorno = _prossimo_giorno_con_weekday(weekday)
     while app_module.is_festivo(giorno):
         giorno += app_module.timedelta(days=7)
     return giorno
+
+
+def _prossimo_sabato_non_festivo():
+    return _prossimo_giorno_non_festivo(5)
 
 
 def _csrf_prenota(client):
@@ -3461,7 +3530,7 @@ def test_prenotazione_rifiutata_se_studio_chiuso(client):
 
 
 def test_errore_email_non_perde_prenotazione_e_viene_registrato(client):
-    giorno = _prossimo_giorno_con_weekday(1).strftime('%Y-%m-%d')
+    giorno = _prossimo_giorno_non_festivo(1).strftime('%Y-%m-%d')
     token = _csrf_prenota(client)
 
     with patch.object(app_module.mail, 'send', side_effect=RuntimeError('SMTP non disponibile')):
@@ -4137,9 +4206,19 @@ def test_endpoint_orari_occupati_unisce_db_e_calendario(client, calendario_finto
     assert orari == {'10:00', '10:30', '16:00'}
 
 
-def test_prenotazione_rifiutata_se_occupata_su_calendario(client, calendario_finto):
+def test_prenotazione_rifiutata_se_occupata_su_calendario(
+    client,
+    calendario_finto,
+    monkeypatch,
+):
     """Il server deve rifiutare una prenotazione per un orario già occupato su Arzamed,
     anche bypassando il controllo JavaScript lato client."""
+    lock_calls = []
+    monkeypatch.setattr(
+        app_module,
+        'lock_booking_interval',
+        lambda *args: lock_calls.append(args),
+    )
     resp = client.get('/prenota')
     import re
     token = re.search(r'name="_csrf_token" value="([^"]+)"', resp.text).group(1)
@@ -4150,6 +4229,7 @@ def test_prenotazione_rifiutata_se_occupata_su_calendario(client, calendario_fin
         'consenso_privacy': 'on', '_csrf_token': token
     })
     assert 'non è più disponibile' in resp.text
+    assert lock_calls == [('2099-08-11', '10:00', app_module.DURATA_SLOT_MINUTI)]
     with flask_app.app_context():
         assert Appuntamento.query.count() == 0
 
@@ -5055,7 +5135,7 @@ def test_admin_appuntamento_avvisa_se_email_fallisce_ma_calendar_riesce(
     google_calendar_scrittura_finto,
 ):
     mock_servizio = google_calendar_scrittura_finto
-    appointment_date = _prossimo_giorno_con_weekday(1).isoformat()
+    appointment_date = _prossimo_giorno_non_festivo(1).isoformat()
     mock_servizio.events.return_value.insert.return_value.execute.return_value = {
         'id': 'evento-appuntamento-email-fallita'
     }
@@ -5128,7 +5208,7 @@ def test_spostamento_aggiorna_evento_esistente(client, google_calendar_scrittura
     """Spostare un appuntamento già collegato a un evento deve aggiornarlo
     (patch) invece di crearne uno nuovo."""
     mock_servizio = google_calendar_scrittura_finto
-    original_date = _prossimo_giorno_con_weekday(1)
+    original_date = _prossimo_giorno_non_festivo(1)
     new_date = original_date + app_module.timedelta(days=1)
 
     with flask_app.app_context():
@@ -7009,7 +7089,7 @@ def test_riallineamento_automatico_non_sovrascrive_anomalie_esterne_o_attese(app
 def test_spostamento_rifiuta_slot_gia_occupato(client, google_calendar_scrittura_finto):
     """Spostare un appuntamento su uno slot già preso non deve sovrascrivere l'agenda."""
     mock_servizio = google_calendar_scrittura_finto
-    original_date = _prossimo_giorno_con_weekday(1)
+    original_date = _prossimo_giorno_non_festivo(1)
     occupied_date = original_date + app_module.timedelta(days=1)
 
     with flask_app.app_context():
@@ -7041,7 +7121,7 @@ def test_spostamento_rifiuta_slot_gia_occupato(client, google_calendar_scrittura
 def test_nessuna_chiamata_google_se_non_configurato(client):
     """Se la scrittura su Google Calendar non è configurata, confermare un
     appuntamento deve funzionare normalmente senza errori né chiamate API."""
-    appointment_date = _prossimo_giorno_con_weekday(1).isoformat()
+    appointment_date = _prossimo_giorno_non_festivo(1).isoformat()
     with flask_app.app_context():
         appt = Appuntamento(nome='Mario Rossi', telefono='333', email='m@example.com',
                              servizio='Test', data=appointment_date, ora='10:00')
