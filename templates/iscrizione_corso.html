@@ -25,7 +25,7 @@
     <a href="{{ url_for('course_interest', tematica=corso.interest_topic) }}" data-conversion="course_interest_from_registration">Lascia il tuo interesse</a>
 </aside>
 {% endmacro %}
-{% block titolo %}{{ corso.titolo }} | S.C. Studio Infermieristico{% endblock %}
+{% block titolo %}{% if corso_tipo == 'accompagnamento-nascita' %}Open day gratuito · Accompagnamento alla nascita{% else %}{{ corso.titolo }}{% endif %} | S.C. Studio Infermieristico{% endblock %}
 {% block meta_description %}{% if corso.weaning_only %}Date e iscrizioni al laboratorio di svezzamento a Montesilvano. In assenza di date puoi chiedere di essere ricontattato.{% elif corso_tipo == 'bls-d' %}Corso BLSD di 5 ore con teoria ed esercitazioni su manichino per cittadini, associazioni, aziende e gruppi a Montesilvano.{% elif corso_tipo == 'disostruzione-pediatrica' %}Corso teorico-pratico di disostruzione pediatrica e tagli sicuri per genitori, nonni e caregiver a Montesilvano.{% elif corso_tipo == 'laboratorio-infanzia' %}Laboratori in presenza per bambini dai 6 mesi ai 5 anni e famiglie: alimentazione, gioco sensoriale, creatività e autonomia a Montesilvano.{% elif corso_tipo == 'incontro-sonno' %}Incontro di gruppo sul sonno infantile a Montesilvano. Puoi partecipare da solo o in coppia e inviare le tue domande con un questionario per prenotazione.{% elif corso_tipo == 'baby-first-aid' %}Baby First Aid a Montesilvano, un corso in presenza per adulti. Consulta le condizioni di partecipazione, le quote e le informazioni per i gruppi.{% else %}Open day gratuito del corso di accompagnamento alla nascita a Montesilvano. Incontra i professionisti e scopri come partecipare al percorso completo.{% endif %}{% endblock %}
 
 {% block contenuto %}
