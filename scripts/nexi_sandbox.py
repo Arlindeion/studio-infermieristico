@@ -8,6 +8,24 @@ import secrets
 import sys
 
 
+def restrict_sandbox_routes(app, *, include_course=False):
+    """Expose only the disposable checkout flow through a temporary HTTPS proxy."""
+    from flask import Response, request
+
+    public_pages = {'/privacy', '/condizioni-consulenza-sonno'}
+    if include_course:
+        public_pages.update({'/iscrizione-corsi/disostruzione-pediatrica',
+                             '/condizioni-disostruzione', '/condizioni-iscrizione-corsi'})
+    prefixes = ('/offerta-sonno/', '/questionario-sonno/',
+                '/payments/nexi/sandbox/', '/static/')
+
+    @app.before_request
+    def limit_disposable_checkout():
+        if request.path not in public_pages and not request.path.startswith(prefixes):
+            return Response('Not found', status=404,
+                            headers={'X-Robots-Tag': 'noindex, nofollow, noarchive'})
+
+
 def main():
     parser = argparse.ArgumentParser(description='Collaudo isolato Nexi, solo pagamenti simulati.')
     parser.add_argument('--port', type=int, default=5055)
@@ -42,14 +60,17 @@ def main():
         print('Credenziali accettate dal gateway sandbox. Nessun pagamento avviato.')
         return 0
 
-    from app import app, db, CallSonno, Corso, local_today, utc_now, timedelta
+    from app import app, db, CallSonno, Corso, utc_now, timedelta
+    restrict_sandbox_routes(app, include_course=args.course)
     with app.app_context():
+        if str(db.engine.url) != 'sqlite:///:memory:' or not app.config['MAIL_SUPPRESS_SEND']:
+            raise SystemExit('Il collaudo richiede database in memoria e SMTP soppresso.')
         db.create_all()
         token = secrets.token_urlsafe(48)
         demo = CallSonno(
             nome='Famiglia di prova', telefono='0000000000', email='famiglia@example.invalid',
             eta_bambino_mesi=8, difficolta_principale='Prova sintetica',
-            consenso_privacy=True, data='2026-12-01', ora='10:00', stato='Conclusa',
+            consenso_privacy=True, data='2028-04-18', ora='10:00', stato='Conclusa',
             proposta_tipo='percorso', proposta_token=token,
             proposta_scade_il=utc_now() + timedelta(days=7),
         )
@@ -57,7 +78,7 @@ def main():
         if args.course:
             course = Corso(
                 titolo='Disostruzione pediatrica e tagli sicuri · prova', tipo='disostruzione-pediatrica',
-                data=(local_today() + timedelta(days=30)).isoformat(), ora='10:00',
+                data='2028-05-03', ora='10:00',
                 luogo='Sede di prova', durata_ore=2.5, capienza_massima=10, stato='Aperto',
             )
             db.session.add(course)
