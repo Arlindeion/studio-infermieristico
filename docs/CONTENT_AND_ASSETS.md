@@ -362,3 +362,73 @@ Non trasferire la bozza in pagina, modulo, PDF o email come offerta approvata.
 
 Queste fonti orientano i temi sanitari; non approvano durata, organizzazione,
 materiali o contenuti commerciali del corso.
+
+
+### Revisione dei testi sonno — 11 dicembre 2026
+
+**Stato: verifica editoriale avviata con il committente, testo proposto da
+approvare. Non pubblicato.** Fotografie dichiarate autorizzate dal committente;
+le testimonianze richiedono una conferma distinta. Baby First Aid resta nella
+bozza per Selene sopra riportata.
+
+La decisione [D-153](DECISIONS.md#d-153--paypal-affianca-nexi-per-la-consulenza-sonno)
+riammette PayPal per il sonno. Pagamenti, condizioni, proposta privata, FAQ e
+comunicazioni devono essere allineati alla stessa offerta quando l’integrazione
+sarà pronta: non è sufficiente cambiare una frase della landing.
+
+**Riscontri sul testo attuale:**
+
+- La FAQ della landing promette rate tramite il gestore e, se rifiutate, pagamento per fasi concordate. Il pagamento per fasi non è confermato da D-153 e va sostituito con le modalità effettivamente offerte.
+- Le condizioni sonno attuali, sezione 3, prevedono pagamento intero Nexi ed escludono PayPal/rate: serve una nuova versione coerente con D-153, preservando quella accettata dagli ordini storici.
+- Conferma manuale della call, durata indicativa di 20 minuti e prezzi 75/200/320 EUR sono coerenti fra offerta e condizioni esistenti. La modalità Meet e il link nei soli reminder sono invece requisiti da implementare, non funzioni già certificate.
+- Il confine educativo, l’assenza di diagnosi e di risultati garantiti e il rinvio al pediatra sono già dichiarati. La FAQ sul sonno sicuro parla correttamente di riduzione del rischio SIDS e rimanda al Ministero della Salute.
+
+**Testo di sintesi proposto per l’approvazione dell’offerta:**
+
+> La consulenza del sonno infantile è disponibile online in tutta Italia e in
+> studio a Montesilvano. Partiamo da una call gratuita di circa 20 minuti per
+> capire la difficoltà e valutare se il servizio è adatto alla tua famiglia.
+> L’orario richiesto diventa definitivo con l’email di conferma di Selene.
+>
+> La Consulenza mirata costa 75 EUR e comprende una call da 60 a 75 minuti su
+> una difficoltà circoscritta, senza assistenza continuativa.
+>
+> Il Percorso sonno personalizzato costa 200 EUR: comprende tre call da 60 a
+> 75 minuti, il diario del sonno e la relativa analisi. Il percorso dura circa
+> 60 giorni; la terza call va completata entro 75 giorni dall’invio del
+> questionario compilato.
+>
+> Il Percorso sonno con affiancamento costa 320 EUR: comprende il percorso
+> personalizzato e 60 giorni di supporto WhatsApp dall’attivazione. Il supporto
+> è disponibile dal lunedì al venerdì, fino a tre confronti raggruppati a
+> settimana, con risposta entro il giorno lavorativo successivo.
+>
+> Dopo la call ricevi una proposta privata, valida sette giorni. Puoi pagare
+> in un’unica soluzione con Nexi oppure tramite PayPal, anche a rate se
+> l’opzione è disponibile per il tuo acquisto e viene approvata da PayPal.
+> Dopo la verifica del pagamento ricevi il collegamento personale al
+> questionario.
+>
+> La consulenza non formula diagnosi, non sostituisce il pediatra e non
+> garantisce risultati entro un tempo prestabilito. Per urgenze sanitarie
+> rivolgiti ai servizi di emergenza.
+
+**Testo FAQ pagamento proposto:**
+
+> Dopo la call ricevi una proposta privata con il prezzo e le modalità di
+> pagamento. Puoi pagare in un’unica soluzione con Nexi oppure scegliere
+> PayPal. Se PayPal propone le rate per il tuo acquisto, puoi richiederle:
+> l’idoneità e l’approvazione dipendono da PayPal. Nella sua cassa può essere
+> disponibile anche il pagamento intero. Se le rate non sono disponibili,
+> resta possibile pagare in un’unica soluzione.
+
+Questi testi descrivono l’offerta richiesta per il rilascio, non la
+configurazione funzionante di oggi. La FAQ non va pubblicata come disponibile
+prima del collaudo. Importi, recesso, spostamenti, rimborsi e avvio anticipato
+restano soggetti alle condizioni versionate approvate; questa sintesi non
+sostituisce le condizioni complete né ne attesta la validazione legale.
+
+Fonti di riscontro: `templates/consulenze_online.html`,
+`templates/prenota_call_sonno.html`, `sleep_terms.py`,
+[PayPal per gli esercenti](https://www.paypal.com/it/business/accept-payments/installment-payments),
+[Ministero della Salute, SIDS](https://www.salute.gov.it/new/it/tema/salute-del-bambino-e-delladolescente/sids/).

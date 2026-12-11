@@ -1276,3 +1276,28 @@ Questa registrazione documentale non modifica prenotazioni o pagamenti esistenti
 - Autorizzazione specifica del committente: usare un backup reale esistente per il ripristino su questo Mac, senza riportare dati personali e cancellando la copia temporanea al termine.
 - Ambito: archivio Mac selezionato, decifratura tramite age e chiave esistente senza esposizione, PostgreSQL usa e getta su socket locale; controlli tecnici e conteggi. Nessun ripristino sul database operativo, nessuna lettura di `.env`, nessuna integrazione live, email o Calendar.
 - Esito e chiusura: [restore reale Mac verificato e temporanei rimossi](OPERATIONS.md#ripristino-del-backup-reale-mac--11-dicembre-2026). L’eccezione non costituisce accesso permanente a backup, chiavi o dati reali e non estende l’autorizzazione a Windows o Render PITR.
+
+
+## D-153 — PayPal affianca Nexi per la consulenza sonno
+
+- Data: 11 dicembre 2026, chiarimento del committente durante la revisione dei testi.
+- Requisito per il sonno: pagamento intero con Nexi e possibilità di pagamento a rate tramite PayPal Business, da configurare e collaudare. È accettato anche il pagamento intero qualora sia proposto nella cassa PayPal; decade il precedente vincolo di PayPal esclusivamente per le rate.
+- La disponibilità delle rate è subordinata all’idoneità dell’esercente, dell’acquisto e del cliente e all’approvazione di PayPal. Nessun numero di rate o accettazione garantita viene promesso dal sito. Non è stato richiesto di introdurre rate interne gestite dallo Studio o un nuovo bonifico.
+- Sostituisce per il solo sonno l’esclusività Nexi di D-143. Corsi e laboratori restano sul percorso Nexi approvato. Le condizioni e i testi della pagina sonno dovranno essere allineati insieme al checkout; le vecchie condizioni accettate restano riferite alla loro versione.
+- Stato: requisito approvato, non attivazione già eseguita. Il checkout commerciale attuale resta Nexi-only, PayPal ordinario disabilitato. La precedente prova v5/v6, che mostrava anche pagamento intero, non è più respinta per questo motivo ma non certifica pagamento, acquisizione, notifiche, rimborsi o funzionamento live.
+- Riferimenti: [revisione dei testi sonno](CONTENT_AND_ASSETS.md#revisione-dei-testi-sonno--11-dicembre-2026), [prove precedenti](OPERATIONS.md#dettagli-della-precedente-prova-paypal).
+
+## D-154 — Link Google Meet delle call gratuite nei soli promemoria
+
+- Data: 11 dicembre 2026; scelte confermate dal committente nel grill-me.
+- Un collegamento Meet distinto per ogni appuntamento, con account Google personale gratuito, senza costi aggiuntivi. Il committente conferma che è lo stesso account proprietario del calendario collegato ad Arzamed; autorizzazioni e capacità API restano da verificare.
+- Il link va inserito automaticamente nei promemoria della call (24 e 2 ore), **non nell’email di conferma della prenotazione**. Non inviare un invito Calendar anticipato che aggiri questa scelta.
+- Stato: da implementare e collaudare. L’attuale codice usa `SONNO_CALL_URL` fisso e account di servizio; la creazione per appuntamento e il collegamento dell’account personale non sono configurati. Le prove degli agenti restano simulate; il committente eseguirà quelle Calendar reali, come D-150.
+
+## D-155 — Edizioni al lancio, materiali e pulizia dei sintetici
+
+- Data: 11 dicembre 2026; decisioni del committente nel grill-me.
+- Le edizioni reali saranno inserite dal committente o da Selene nell’admin. Dove non ci sono date, il sito raccoglie interesse; non inventare edizioni pubbliche per popolare il catalogo.
+- Il committente sceglie la rimozione dei record identificati con certezza come sintetici, preservando dati reali e storico necessario e senza operazioni Calendar. L’anno 2028 da solo non identifica un test. Prima di intervenire preparare inventario e bersagli verificati e rispettare le protezioni di backup; questa decisione non attesta pulizia già eseguita.
+- Il committente conferma l’autorizzazione delle fotografie attualmente utilizzate. Non ha esteso questa conferma alle testimonianze; relativa autorizzazione da chiarire. Revisione dei testi richiesta ora, non approvazione generale già rilasciata.
+- Nexi: il committente dichiara la chiave production già generata e disponibilità di Visa e Mastercard per il futuro collaudo personale. Nessuna chiave ricevuta o riportata, nessuna configurazione production né transazione eseguita; importi e modalità del collaudo da definire quando pronto.
