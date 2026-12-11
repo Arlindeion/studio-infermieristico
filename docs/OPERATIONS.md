@@ -2,6 +2,58 @@
 
 Revisione documentale: 22 ottobre 2026. Le evidenze esterne mantengono la propria data e non dimostrano da sole lo stato corrente dei pannelli.
 
+## Intervalli ordinari dei promemoria su Render — 10–11 dicembre 2026
+
+Probe `scripts/qa_reminder_delivery.py` del commit `d561e45`, opzione
+`--ordinary-intervals --send-live`, eseguito nella Shell del servizio Render
+esistente su copia temporanea del codice applicativo `f523c42`. Identificativo
+del lotto: `QA-ORD-20261210-d561e45`. Le registrazioni dei tre job vengono lette
+dal sorgente applicativo tramite AST, mantenendo wrapper e opzioni originali:
+nessun intervallo ridotto, esecuzione immediata o anticipo di `next_run_time`.
+
+Avvio alle **23:29:15 del 10 dicembre**, conclusione alle **00:29:17 circa
+dell'11 dicembre**, Europe/Rome. Durata misurata: **3601,84 secondi**.
+
+| Job | Intervallo ordinario | Scadenze effettivamente eseguite, Europe/Rome |
+|---|---|---|
+| Call sonno | 15 minuti | 23:44:15, 23:59:15 del 10 dicembre; 00:14:15, 00:29:15 dell'11 dicembre |
+| Prestazioni | 60 minuti | 00:29:15 dell'11 dicembre |
+| Corsi e percorso nascita, nel wrapper richieste | 60 minuti | 00:29:15 dell'11 dicembre |
+
+Il primo controllo call ha completato i due invii a 901,22 secondi dall'avvio;
+i successivi controlli non li hanno duplicati. La prestazione è stata inviata
+nel controllo orario completato a 3600,71 secondi; corso e incontro nascita
+nel controllo completato a 3601,83 secondi. Esito finale **PASS**, quattro
+esecuzioni call e una per ciascun job orario, **5 invii e 5 esiti persistiti**.
+Il processo si è arrestato automaticamente; verificata successivamente anche
+l'assenza del probe tra i processi attivi.
+
+Ricezione diretta in Mail nella sola casella autorizzata: **5/5 messaggi in
+Posta in arrivo**, ricerca del marker in Indesiderata **0 risultati**:
+due call sintetiche (una a 24 ore e una a 2 ore), una prestazione, un BLS-D e
+il primo incontro nascita 9+1. Nessuno spostamento manuale dei nuovi messaggi.
+Gli altri nove incontri erano fuori scadenza in questa prova; il precedente
+lotto accelerato documenta la ricezione di tutti e dieci gli incontri.
+
+Date applicative simulate nel 2028 e congelate, orologio dello scheduler reale.
+Database SQLite esclusivamente in memoria, Calendar simulato con accesso
+vietato, invii vincolati alla casella autorizzata e limite massimo di cinque.
+Un solo worker serializza l'accesso a SQLite nel probe: questa prova non
+certifica la concorrenza del processo distribuito. Riconciliazione Calendar,
+manutenzione giornaliera e questionari sono esclusi. La prova attesta quattro
+ricorrenze a 15 minuti e la prima scadenza a 60 minuti; non la continuità su
+più ore/giorni, la ripresa dopo riavvio o l'avvio automatico nel servizio
+definitivo del sito completo.
+
+Verifica finale: vetrina pubblica accessibile senza password;
+`PUBLIC_SITE_MODE=showcase`, `APP_ENV=production`, `DISABLE_SCHEDULER=true`,
+`STAGING_LIVE_INTEGRATIONS=false`. Nessun deploy, cambio di variabili del
+servizio, accesso al database operativo o costo aggiunto. Prima dell'avvio:
+**35 test promemoria superati** in 19,64 s, probe accelerato con SMTP soppresso
+**PASS** su 12 cicli/14 consegne simulate, compilazione Python e
+`git diff --check` superati. Chiusura documentale senza ulteriori modifiche
+applicative.
+
 ## Nuovi promemoria in Posta in arrivo — 10 dicembre 2026
 
 Dopo l'accesso Outlook.com completato dal titolare, segnalato il solo messaggio
@@ -39,9 +91,10 @@ garantito. Non sono conservati header integrali nel repository.
 Verifica finale: vetrina pubblica senza password, release `5fad654`,
 `PUBLIC_SITE_MODE=showcase`, `APP_ENV=production`, `DISABLE_SCHEDULER=true`,
 `STAGING_LIVE_INTEGRATIONS=false`. Nessuna modifica alle configurazioni del
-servizio, DNS, integrazioni live o codice distribuito. Resta distinto il
-collaudo degli intervalli ordinari dello scheduler definitivo, disabilitato
-durante la vetrina. Modifiche al repository soltanto documentali;
+servizio, DNS, integrazioni live o codice distribuito. Il successivo
+[collaudo degli intervalli ordinari](#intervalli-ordinari-dei-promemoria-su-render--1011-dicembre-2026)
+verifica un'ora reale nel processo isolato; lo scheduler pubblico resta
+disabilitato durante la vetrina. Modifiche al repository soltanto documentali;
 `git diff --check` superato, suite applicativa non rieseguita.
 
 ## Diagnosi della consegna in Indesiderata — 10 dicembre 2026
