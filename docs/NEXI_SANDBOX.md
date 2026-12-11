@@ -1,6 +1,9 @@
 # Collaudo Nexi HPP prima del contratto
 
-Stato al 14 novembre 2026: collaudo della proposta sonno completato su copia
+Aggiornamento: [ricollaudo isolato dell’11 dicembre 2026](#ricollaudo-isolato--11-dicembre-2026).
+Visa confermata; anomalia Mastercard riprodotta e ancora aperta.
+
+Stato storico al 14 novembre 2026: collaudo della proposta sonno completato su copia
 temporanea, con esito positivo Visa e un'anomalia Mastercard ancora da chiarire
 con Nexi. Completato anche il collaudo Visa del corso di disostruzione, singolo
 34 EUR e coppia 60 EUR. Nessuna attivazione commerciale, nessun deploy, nessun
@@ -338,3 +341,98 @@ Fonti: [registrazione](https://developer.nexi.it/it/area-test/registrazione),
 [dettaglio operazione](https://developer.nexi.it/it/api/get-operations-operationId),
 [metodi supportati](https://developer.nexi.it/it/api/get-payment_methods),
 [collegamento HTTPS temporaneo](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/).
+
+
+## Ricollaudo isolato — 11 dicembre 2026
+
+Eseguito dal ramo `codex/sito-completo`, commit `762e35a`, con la chiave
+sandbox già disponibile su Render: nessuna nuova credenziale, attivazione o
+configurazione del servizio pubblico. La copia temporanea usa il profilo
+`payment_sandbox`, SQLite in memoria, SMTP soppresso, Calendar disabilitato e
+scheduler spento. Proposte riferite al 18 aprile 2028; corso dimostrativo al
+3 maggio 2028, senza iscrizioni create in questa sessione. L’unico recapito
+inserito nella cassa Nexi è la casella di prova autorizzata; la ricezione di
+ricevute del gateway non fa parte delle evidenze di questo collaudo.
+
+Il server temporaneo ascolta solo su loopback, dietro un Quick Tunnel gratuito.
+La copia di `cloudflared` proviene dalla release ufficiale Cloudflare, con SHA256
+confrontato con il digest della stessa release. La nuova allowlist dello script
+espone proposta, esito/notifica, questionario, condizioni, privacy, asset e, con
+`--course`, il solo modulo di disostruzione. Verificati 404 su `/admin`, `/prenota`
+e `/api/disponibilita`; i test automatici coprono anche login admin, call e API
+occupazione. Non viene esposto un gestionale con dati operativi.
+
+### Operazioni osservate
+
+Carte e scadenze confrontate con la [pagina ufficiale Nexi delle carte di
+prova](https://developer.nexi.it/it/area-test/carte-di-pagamento), consultata
+l’11 dicembre. Sono riportate soltanto le ultime quattro cifre; PAN, CVV,
+chiavi e token di accesso non sono conservati nel rapporto.
+
+| Caso | Ordine sandbox | Esito API Nexi | Riscontro applicativo |
+|---|---|---|---|
+| Visa 7289, 320 EUR, 3DS riuscito | `NX3308110f839076a3` | `EXECUTED`, `VISA` | Pratica confermata, questionario disponibile |
+| Mastercard 2903, 320 EUR | `NX6c94465ba65936ea` | `FAILED`, `NOT_DEFINED` | Errore in cassa prima del 3DS; pratica non confermata, nuovo tentativo disponibile |
+| Mastercard 5836, 320 EUR | `NX2cc9454ace5b6b93` | `FAILED`, `NOT_DEFINED` | Stesso errore prima del 3DS; pratica non confermata |
+| Mastercard 2903, 320 EUR, confronto con `paymentService=CARDS` | `NX5ea6825b8ae8fd00` | `FAILED`, `NOT_DEFINED` | Stesso errore prima del 3DS; pratica non confermata |
+| Visa 7289, 320 EUR, `CARDS`, 3DS fallito deliberatamente | `NXcdf4eae56d2effc3` | `THREEDS_FAILED`, `VISA` | Pratica non confermata, possibilità di riprovare |
+| Visa 7289, 320 EUR, `CARDS`, 3DS riuscito | `NXcf6468ab5eb1fd55` | `EXECUTED`, `VISA` | Pratica confermata; link del questionario aperto correttamente |
+| Annullamento in cassa, 200 EUR, `CARDS` | `NXe565bf56b44cab80` | `CANCELED`, `NOT_DEFINED` | Nessuna conferma; esito verificato dal link «Controlla il pagamento di prova» |
+
+Le **sette notifiche HTTPS** ricevute dalla copia isolata hanno risposto **200**.
+Gli esiti sono stati confrontati tramite GET ordine/operazione autenticati,
+oltre alla pagina Nexi e al ritorno applicativo. Il questionario non è stato
+compilato e nessuna email applicativa è stata inviata. L’annullamento non ha
+riportato automaticamente il browser al sito nel flusso osservato: il successivo
+controllo dell’esito ha riconosciuto correttamente `CANCELED`.
+
+Il confronto `CARDS` modifica soltanto la classe client nel processo usa e getta,
+senza cambiare i sorgenti committati. Verifica quel parametro della richiesta HPP;
+**non certifica da solo l’intero checkout commerciale D-143**, che usa route,
+configurazione e riconciliazione proprie. Restano distinti il collaudo Visa corsi
+storico, gli attuali test automatici del checkout comune e il futuro smoke della
+versione distribuita. Nessun incasso reale è stato eseguito o certificato.
+
+### Anomalia Mastercard: evidenze per assistenza
+
+Entrambe le carte Mastercard sono tuttora elencate fra i test positivi ufficiali.
+Il gateway riconosce il logo MC nel modulo, ma interrompe il flusso subito dopo
+«Continua», prima di riepilogo, «Paga» e 3DS. GET ordine e dettaglio operazione
+restituiscono `FAILED`, `paymentCircuit=NOT_DEFINED`, `warnings=[]`, senza un
+campo diagnostico con la causa. GET `/payment_methods` menziona `MC`: questo
+non dimostra che la configurazione del terminale funzioni per quel circuito.
+
+Riferimenti riproducibili, tutti sandbox e importo 32000 centesimi EUR:
+
+| Ultime cifre | Ordine | Operazione |
+|---|---|---|
+| 2903 | `NX6c94465ba65936ea` | `114238996391763459` |
+| 5836 | `NX2cc9454ace5b6b93` | `209267082891963459` |
+| 2903, `CARDS` | `NX5ea6825b8ae8fd00` | `697294459987963459` |
+
+Test eseguiti l’11 dicembre 2026 fra le 11:29 e le 11:35, Europe/Rome.
+Visa riesce con la stessa chiave, origine HTTPS, importo e configurazione di
+cattura implicita. Il parametro `CARDS` non risolve l’anomalia. Il guasto è
+osservato sulla cassa gestita da Nexi, ma **la causa precisa non è identificata**:
+non è corretto attribuirla con certezza al terminale né correggere il sito per
+trasformare un pagamento fallito in confermato.
+
+La richiesta da sottoporre a Nexi è verificare configurazione circuito/terminale
+e log delle tre operazioni, spiegare il fallimento prima del 3DS e confermare la
+validità delle due carte sul prodotto Phoenix HPP usato. Questa è una traccia
+pronta per l’assistenza, **nessuna segnalazione è stata inviata**. Il punto resta
+aperto fino a una prova Mastercard positiva o a un riscontro tecnico verificabile.
+
+### Chiusura e verifiche
+
+Server e tunnel temporanei arrestati, directory usa e getta eliminata e porta
+5055 verificata chiusa. Nessun dato di prova è stato scritto nel database del
+servizio pubblico. Verificati `PUBLIC_SITE_MODE=showcase`, scheduler pubblico
+disabilitato e commit distribuito `5fad654`; homepage pubblica aperta senza
+password, con CTA di raccolta interesse. Nessun deploy o cambio di variabili.
+
+La regressione mirata del ramo comprende **151 test superati** (sonno/corso
+sandbox, modalità corso staging, checkout comune e confine del tunnel).
+Suite generale: **818 superati, 13 saltati**; `git diff --check` superato.
+Gli skip dipendono dagli ambienti dedicati descritti nella roadmap e non sono
+nuove prove live Nexi.
