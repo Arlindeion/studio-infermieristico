@@ -372,7 +372,7 @@ le testimonianze richiedono una conferma distinta. Baby First Aid resta nella
 bozza per Selene sopra riportata.
 
 La decisione [D-153](DECISIONS.md#d-153--paypal-affianca-nexi-per-la-consulenza-sonno)
-riammette PayPal per il sonno. [D-156](DECISIONS.md#d-156--importi-sonno-e-formule-ammesse-alla-rateizzazione) limita le rate ai percorsi da 200 e 320 EUR; la mirata da 75 EUR resta a pagamento intero. Pagamenti, condizioni, proposta privata, FAQ e
+riammette PayPal per il sonno. [D-156](DECISIONS.md#d-156--importi-sonno-e-formule-ammesse-alla-rateizzazione) riserva Nexi alla mirata da 75 EUR e Nexi/PayPal ai percorsi da 200 e 320 EUR, unici rateizzabili tramite PayPal. Pagamenti, condizioni, proposta privata, FAQ e
 comunicazioni devono essere allineati alla stessa offerta quando l’integrazione
 sarà pronta: non è sufficiente cambiare una frase della landing.
 
@@ -403,10 +403,10 @@ sarà pronta: non è sufficiente cambiare una frase della landing.
 > è disponibile dal lunedì al venerdì, fino a tre confronti raggruppati a
 > settimana, con risposta entro il giorno lavorativo successivo.
 >
-> Dopo la call ricevi una proposta privata, valida sette giorni. Puoi pagare
-> in un’unica soluzione con Nexi oppure tramite PayPal. Per i percorsi da
-> 200 e 320 EUR puoi anche richiedere le rate, se l’opzione è disponibile
-> per il tuo acquisto e viene approvata da PayPal.
+> Dopo la call ricevi una proposta privata, valida sette giorni. La Consulenza
+> mirata da 75 EUR si paga in un’unica soluzione con Nexi. Per i percorsi da
+> 200 e 320 EUR puoi scegliere Nexi oppure PayPal. Con PayPal puoi anche
+> richiedere le rate, se disponibili per il tuo acquisto e approvate da PayPal.
 > Dopo la verifica del pagamento ricevi il collegamento personale al
 > questionario.
 >
@@ -416,9 +416,9 @@ sarà pronta: non è sufficiente cambiare una frase della landing.
 
 **Testo FAQ pagamento proposto:**
 
-> Dopo la call ricevi una proposta privata con il prezzo e le modalità di
-> pagamento. Puoi pagare in un’unica soluzione con Nexi oppure scegliere
-> PayPal. Per i percorsi da 200 e 320 EUR, se PayPal propone le rate, puoi richiederle:
+> La Consulenza mirata da 75 EUR si paga soltanto con Nexi, in un’unica
+> soluzione. Per i percorsi da 200 e 320 EUR puoi scegliere Nexi oppure
+> PayPal. Se PayPal propone le rate per il tuo acquisto, puoi richiederle:
 > l’idoneità e l’approvazione dipendono da PayPal. Nella sua cassa può essere
 > disponibile anche il pagamento intero. Se le rate non sono disponibili,
 > resta possibile pagare in un’unica soluzione.

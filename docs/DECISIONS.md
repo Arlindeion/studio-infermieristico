@@ -1307,5 +1307,5 @@ Questa registrazione documentale non modifica prenotazioni o pagamenti esistenti
 
 - Data: 11 dicembre 2026, precisazione del committente durante il confronto dei fornitori.
 - Importi confermati: Consulenza mirata 75 EUR, Percorso personalizzato 200 EUR, Percorso con affiancamento 320 EUR. Il riferimento a 70 EUR era un errore di battitura esplicitamente corretto, non una variazione del listino.
-- Soltanto le formule da 200 e 320 EUR saranno rateizzabili; la Consulenza mirata resta a pagamento integrale. L’idoneità e l’approvazione del provider restano necessarie.
-- Scalapay e Alma sono in valutazione economica, non selezionati né attivati. La ricerca delle commissioni non annulla automaticamente la scelta PayPal di D-153. [Tariffe pubbliche e limiti del confronto](OPERATIONS.md#confronto-commissioni-scalapayalma--11-dicembre-2026).
+- Scelta definitiva del committente: Consulenza mirata da 75 EUR con **solo Nexi**, a pagamento integrale; percorsi da 200 e 320 EUR con **Nexi oppure PayPal**. Le rate sono disponibili soltanto tramite PayPal per questi due percorsi, secondo idoneità e approvazione del provider. È accettato anche il pagamento intero nella cassa PayPal, come D-153.
+- PayPal Business resta da configurare e collaudare: questa decisione non lo attiva. Scalapay e Alma rimangono un confronto economico, non vengono scelti per il sito. [Tariffe pubbliche e limiti del confronto](OPERATIONS.md#confronto-commissioni-scalapayalma--11-dicembre-2026).

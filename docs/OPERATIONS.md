@@ -1974,4 +1974,4 @@ commissione dell’esercente.
 
 L’ammissibilità della consulenza sonno, l’esclusività del percorso rateale,
 le commissioni effettive e il funzionamento del conto non sono certificati da
-questa ricerca. Il fornitore finale resta da scegliere.
+questa ricerca. Il successivo chiarimento [D-156](DECISIONS.md#d-156--importi-sonno-e-formule-ammesse-alla-rateizzazione) conferma Nexi e PayPal per il sito; questo confronto non avvia integrazioni Scalapay o Alma.
