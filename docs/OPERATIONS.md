@@ -1943,3 +1943,35 @@ Non aggiungere a `docs/`:
 - JSON degli account di servizio;
 - elenchi iscritti, pazienti o partecipanti;
 - feedback non anonimizzati o prove di consenso.
+
+
+### Confronto commissioni Scalapay/Alma — 11 dicembre 2026
+
+Ricerca su fonti ufficiali, nessuna registrazione, richiesta commerciale o
+integrazione avviata. Per D-156 sono interessati i soli percorsi da 200 e
+320 EUR; la mirata resta a 75 EUR e non è rateizzabile.
+
+[Alma, listino italiano](https://almapay.com/it-IT/prezzi): offerta standard
+fino a un milione di euro di fatturato, senza installazione o canone mensile.
+Commissioni interamente a carico dello studio, senza spese al cliente:
+
+| Piano | Percentuale pubblicata | Commissione su 200 EUR | Commissione su 320 EUR |
+|---|---:|---:|---:|
+| Due rate | 3,60% | 7,20 EUR | 11,52 EUR |
+| Tre rate | 3,80% | 7,60 EUR | 12,16 EUR |
+| Quattro rate | 4,60% | 9,20 EUR | 14,72 EUR |
+
+Calcoli delle sole percentuali, senza eventuali imposte o altre condizioni
+contrattuali. Il listino ammette variazioni per rischio e maggiorazioni per
+American Express e carte aziendali. La tariffa effettiva del conto è da
+confermare; [CGV Alma, articolo 8.3](https://almapay.com/it-IT/legale/termini-e-condizioni).
+
+[Scalapay, costi esercenti](https://merchant-help.scalapay.com/hc/it/articles/38240367839261-Quanto-costa-attivare-Scalapay): la fonte ufficiale rinvia a registrazione e
+successiva comunicazione email di costi personalizzati. Nessuna percentuale
+pubblica confermata; nessun costo ipotizzato né confronto quantitativo
+presentato come preventivo. Il costo al cliente delle rate non equivale alla
+commissione dell’esercente.
+
+L’ammissibilità della consulenza sonno, l’esclusività del percorso rateale,
+le commissioni effettive e il funzionamento del conto non sono certificati da
+questa ricerca. Il fornitore finale resta da scegliere.

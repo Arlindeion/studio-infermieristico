@@ -1301,3 +1301,11 @@ Questa registrazione documentale non modifica prenotazioni o pagamenti esistenti
 - Il committente sceglie la rimozione dei record identificati con certezza come sintetici, preservando dati reali e storico necessario e senza operazioni Calendar. L’anno 2028 da solo non identifica un test. Prima di intervenire preparare inventario e bersagli verificati e rispettare le protezioni di backup; questa decisione non attesta pulizia già eseguita.
 - Il committente conferma l’autorizzazione delle fotografie attualmente utilizzate. Non ha esteso questa conferma alle testimonianze; relativa autorizzazione da chiarire. Revisione dei testi richiesta ora, non approvazione generale già rilasciata.
 - Nexi: il committente dichiara la chiave production già generata e disponibilità di Visa e Mastercard per il futuro collaudo personale. Nessuna chiave ricevuta o riportata, nessuna configurazione production né transazione eseguita; importi e modalità del collaudo da definire quando pronto.
+
+
+## D-156 — Importi sonno e formule ammesse alla rateizzazione
+
+- Data: 11 dicembre 2026, precisazione del committente durante il confronto dei fornitori.
+- Importi confermati: Consulenza mirata 75 EUR, Percorso personalizzato 200 EUR, Percorso con affiancamento 320 EUR. Il riferimento a 70 EUR era un errore di battitura esplicitamente corretto, non una variazione del listino.
+- Soltanto le formule da 200 e 320 EUR saranno rateizzabili; la Consulenza mirata resta a pagamento integrale. L’idoneità e l’approvazione del provider restano necessarie.
+- Scalapay e Alma sono in valutazione economica, non selezionati né attivati. La ricerca delle commissioni non annulla automaticamente la scelta PayPal di D-153. [Tariffe pubbliche e limiti del confronto](OPERATIONS.md#confronto-commissioni-scalapayalma--11-dicembre-2026).
