@@ -1,5 +1,34 @@
 # Roadmap di sviluppo e pubblicazione
 
+## Gate attuali del sito completo — 11 dicembre 2026
+
+La vetrina resta pubblica sul ramo compatibile. Le chiusure sotto riguardano il
+perimetro espressamente verificato, senza GO o deploy del sito completo.
+[Prove, candidata e limiti](OPERATIONS.md#chiusure-autonome-della-candidata--11-dicembre-2026).
+
+| Punto | Stato aggiornato | Residuo |
+|---|---|---|
+| A1 — HTTPS e dominio | **Chiuso**: certificati apex/www emessi nel pannello, redirect e health pubblici verificati | Nessuno per questo controllo tecnico |
+| A2 — configurazione e protezioni | Configurazione della vetrina verificata; ramo compatibile, auto-deploy disattivato; metadati e pagine private coperti nei test della candidata | Smoke della versione completa sul servizio dopo il suo rilascio |
+| A3 — admin Pazienti 2.0 | Suite superata e collaudo sintetico locale a 1440/390 px: scheda, recapiti persistenti, pratica, archiviate, tastiera e logout/Indietro; test scadenza cookie aggiunto | Collaudo del futuro admin distribuito, senza presumere che GET su dati reali siano privi di scritture |
+| A4 — flussi essenziali | **Open day verificato** su Render isolato: richiesta, login/conferma admin, stato e persona v2 persistiti, nessun invio duplicato, 2/2 email in Posta in arrivo. Promemoria e concorrenza già verificati nei rispettivi perimetri | Causa del vecchio episodio del 6 dicembre non identificata; smoke complessivo dopo rilascio, collegamenti effettivi della call e gateway |
+| A5 — backup reali | Restore Mac e script backup Windows su PowerShell/Mac verificati con record sintetici, cifratura age e confronto dati; monitor anche su Windows CI | Restore aggiornato dei dati reali, DPAPI/PC Windows e continuità operativa: non certificati da queste prove sintetiche |
+| A6 — contenuti e posta | **Posta tecnica verificata** verso la casella autorizzata: mittente, SPF/DKIM/DMARC, conferme e promemoria ricevuti in Posta in arrivo | Programma Baby First Aid e approvazioni professionali/materiali; recapito verso l'intero pubblico non garantito da una casella |
+| C1 — integrità PostgreSQL | Prove locali e CI dedicate superate, incluse le tre gare tra prenotazioni pubbliche | Rilascio della protezione nel sito completo e controlli operativi successivi |
+| C6 — SEO della candidata | Pagine sitemap controllate in full/showcase, corretta duplicazione del titolo open day; canonical/OG coerenti | Deploy, verifica degli URL pubblicati e successivi dati Search Console |
+| C9 — processo tecnico | **CI PostgreSQL aggiunta e verde**, insieme a SQLite/JavaScript; revisione Standards/Spec senza difetti bloccanti | Protezione del branch e limiti distribuiti da valutare prima di scalare; nessuna modifica automatica all'infrastruttura |
+
+Migrazioni da database nuovo e `db check` superati. CI candidata `4e33613`:
+**816 Python + 8 PostgreSQL + 64 JavaScript superati**, più il restore Mac
+sintetico e i test PowerShell: tutti i tredici skip della suite generale sono
+coperti da esecuzioni dedicate. CI con tre job verdi, incluso il monitor su
+Windows; restore completo degli script Windows provato con PowerShell su Mac.
+PayPal sospeso, Calendar reale escluso e Nexi
+non abilitato pubblicamente. Le proposte di evoluzione P1/P2 sottostanti non
+sono automaticamente attività necessarie prima del GO.
+
+## Evidenze recenti e cronologia
+
 - 11 dicembre 2026, intervalli ordinari promemoria: probe isolato su Render completato in **3601,84 secondi reali**. Quattro controlli call a 15 minuti e prima esecuzione a 60 minuti per prestazioni e corsi/percorso nascita; **5/5 email in Posta in arrivo, 0 in Indesiderata**, nessun duplicato. Processo terminato automaticamente, vetrina e configurazione pubblica invariate, Calendar simulato. Verificato questo ciclo ordinario; continuità su più ore/giorni, ripresa dopo riavvio e avvio nel futuro servizio completo restano distinti. [Orari, metodo e limiti](OPERATIONS.md#intervalli-ordinari-dei-promemoria-su-render--1011-dicembre-2026).
 
 - 10 dicembre 2026, recapito Hotmail: dopo la segnalazione del falso positivo in Outlook.com, con opzione di esclusione dei futuri messaggi deselezionata, **14/14 nuovi promemoria in Posta in arrivo e 0 in Indesiderata** (1 prestazione, 2 call, 1 BLS-D, 10 incontri nascita). Nuovo lotto distinto, 12 cicli automatici Render completati; nessuna modifica applicativa, DNS o deploy. Nel nuovo messaggio esaminato SCL: 1 e dest:I, autenticazione valida. Verifica chiusa per la casella autorizzata e il lotto osservato; consegna generale ai clienti e intervalli ordinari dello scheduler definitivo non certificati. Vetrina invariata e Calendar simulato. [Segnalazione, evidenze e limiti](OPERATIONS.md#nuovi-promemoria-in-posta-in-arrivo--10-dicembre-2026).

@@ -2,6 +2,146 @@
 
 Revisione documentale: 22 ottobre 2026. Le evidenze esterne mantengono la propria data e non dimostrano da sole lo stato corrente dei pannelli.
 
+## Chiusure autonome della candidata — 11 dicembre 2026
+
+Lavoro sul solo ramo `codex/sito-completo`, candidata `4e33613`. Nessun deploy
+del ramo completo. Modifiche: gate PostgreSQL nella CI, test di accettazione
+SEO/sessione e probe open day ripetibile. La logica applicativa di prenotazione
+e conferma è invariata rispetto a `1dc1e4a`; cambia soltanto il titolo HTML
+della pagina open day, prima duplicato con la presentazione del percorso.
+
+### Dominio e servizio pubblico
+
+Pannello Render, sezione Custom Domains: apex `scstudioinfermieristico.it` e
+`www.scstudioinfermieristico.it` entrambi **Verified / Certificate Issued**;
+`www` indicato come redirect verso apex. Verifica da rete pubblica con
+validazione TLS: HTTP apex e HTTPS `www` terminano su HTTPS apex con 200;
+`/healthz` risponde 200. Chiusa la verifica tecnica A1 dei certificati e dei
+redirect. Branch del servizio `codex/vetrina-compatibile`, Auto-Deploy Off,
+PR Previews Off, health check `/healthz`. Nessuna impostazione modificata.
+Shell: release `5fad654`, `PUBLIC_SITE_MODE=showcase`, `APP_ENV=production`,
+`DISABLE_SCHEDULER=true`, `STAGING_LIVE_INTEGRATIONS=false`.
+
+### Open day: richiesta, conferma e ricezione
+
+`scripts/qa_open_day_confirmation.py` richiede un checkout separato esattamente
+a `1dc1e4a91a8eb6ba65af39a15efa7d6b8957ff32`. Il file del probe va copiato fuori
+dal checkout prima di selezionare quella revisione. Default SMTP soppresso;
+`--send-live` abilita il solo trasporto SMTP ereditato, con destinatario e
+notifica admin vincolati alla casella autorizzata, limite di quattro invii.
+
+Eseguito nella Shell Render alle 04:03 circa, Europe/Rome: SQLite in memoria
+verificato prima della creazione dello schema, identità sintetiche e open day
+del 18 aprile 2028. Calendar sostituito da assenza di servizio, anche per la
+lettura dell'agenda admin; integrazioni live disabilitate. Nexi-only attivo,
+gateway disabilitato: l'open day gratuito non richiede un pagamento.
+
+Attraversati POST pubblico con CSRF → record `Nuova` → login admin con
+credenziale temporanea → POST conferma → pagina admin → rilettura persistita
+`Confermato`, con collegamento alla persona v2. Secondo POST: nessuna seconda
+conferma email. Esito **PASS**, due invii SMTP, due esiti registrati e nessun
+errore email. Mail: ricerca `QA-OPEN-DAY-20261211`, **2/2 messaggi in Posta in
+arrivo**, notifica «Nuova iscrizione corso» e «Posto confermato»; **0 in
+Indesiderata**. Nessuna modifica al database operativo.
+
+Chiusa la prova del flusso open day per questa versione in ambiente isolato
+su Render con SMTP reale. Non è stata identificata la causa del record
+operativo rimasto `Nuova` il 6 dicembre, né modificato quel record. Il probe
+non espone un server completo sul dominio pubblico e non attesta quel rilascio.
+
+### Admin, sessione e SEO della candidata
+
+Server temporaneo su solo `127.0.0.1`, SQLite in memoria, Calendar simulato e
+SMTP soppresso. Browser a **1440×900 e 390×844**: login, elenco e scheda paziente,
+recapito e pratica collegata. Modificato il telefono sintetico dal modulo,
+osservati esito e voce «Scheda aggiornata», ricaricata la scheda e verificata
+persistenza senza perdita della pratica. Da mobile: freccia destra nei tab
+seleziona Anagrafica; filtro Archiviate espone «Apri in sola lettura» e la
+scheda archiviata non espone il salvataggio. Logout → Indietro → ricarica
+richiedono nuovamente il login. Scheda senza overflow globale alle due
+larghezze osservate. Server di prova arrestato al termine.
+
+`tests/test_release_acceptance.py` aggiunge la scadenza della firma del cookie
+oltre i 60 minuti con la stessa cookie jar (nessuna cancellazione preventiva)
+e la protezione no-store; la fixture conserva un contesto applicativo esterno,
+quindi il test svuota il solo utente memorizzato in `g` per riprodurre una nuova
+richiesta reale. Verificate tutte le pagine della sitemap nelle due modalità:
+un h1, titolo e descrizione non vuoti e distinti, canonical e OG coerenti.
+Individuato e corretto il titolo duplicato dell'open day; ora è «Open day
+gratuito · Accompagnamento alla nascita | S.C. Studio Infermieristico».
+Nessuna variazione al contenuto visibile, ai prezzi o ai flussi.
+
+Queste prove integrano la suite su audit/consensi/archiviate; non attestano un
+collaudo dell'admin popolato sul futuro dominio completo, né un audit esaustivo
+di accessibilità o contrasto.
+
+### Migrazioni, PostgreSQL, CI e revisione
+
+- Database SQLite nuovo e usa e getta: catena completa `flask db upgrade` fino
+  a `f4a2d9c61305` e `flask db check` riusciti, nessuna divergenza dai modelli.
+- PostgreSQL 18.4 locale temporaneo, solo socket Unix: **8 test superati**
+  (PAZ-A1, PAZ-A2, prenotazioni simultanee e conferma open day). Cluster
+  arrestato al termine. Nessun uso di `DATABASE_URL` operativo.
+- [CI della candidata 4e33613](https://github.com/Arlindeion/studio-infermieristico/actions/runs/48702770544):
+  entrambi i job **success**. SQLite **816 passed, 13 skipped**, JavaScript
+  **64 passed**; job PostgreSQL separato **8 passed**, con servizio PostgreSQL
+  18 usa e getta. Gli otto skip PostgreSQL della suite generale sono quindi
+  coperti dal job dedicato. Dei cinque altri skip, tre richiedono PowerShell,
+  uno il restore Windows con tool nativi e uno il restore Mac con PostgreSQL.
+- Restore Mac eseguito separatamente con il test opt-in
+  `test_real_crypto_and_restore_on_disposable_postgres`: **1 passed**. Cluster
+  PostgreSQL 18.4 temporaneo su solo socket Unix, due database usa e getta e due
+  record sintetici. Eseguiti dump, cifratura age, verifica dell'archivio,
+  decifratura, ripristino e confronto esatto dei due record; la corruzione del
+  cifrato viene rifiutata. Cluster arrestato. Nessun backup operativo aperto e
+  nessuna credenziale reale utilizzata. Questa prova non aggiorna l'evidenza
+  del restore dei dati reali.
+- Il workflow mantiene i trigger PR/manuale: nessun deploy, protezione del
+  branch o infrastruttura operativa modificati. La compilazione comprende ora
+  anche gli script di QA.
+- [CI d90af6e](https://github.com/Arlindeion/studio-infermieristico/actions/runs/48703882714):
+  aggiunto il job `windows-backup-monitor`, eseguito con esito **success** sul
+  runner Windows e PowerShell preinstallato. Tre casi verificano successo,
+  fallimento del backup e assenza di un nuovo successo: il segnale viene
+  emesso soltanto nel primo caso e il codice d'uscita è preservato. Backup e
+  notificatore sono sintetici in directory temporanee, senza endpoint reali,
+  DPAPI o bypass delle policy. Questo copre i tre skip del wrapper; il job
+  esclude intenzionalmente il test completo di restore con PostgreSQL.
+  Esito del file selezionato: **5 passed, 1 deselected** (due controlli statici
+  e tre prove eseguibili del wrapper). Anche i job regressions e
+  postgres-regressions di questa seconda CI sono terminati con **success**.
+- Suite completa `tests/test_windows_backup.py` eseguita separatamente:
+  **6 passed** in 5,31 s, incluso il restore. PowerShell 7.7.1 portabile
+  ufficiale scaricato in `/private/tmp`, digest SHA-256 confrontato con quello
+  dell'asset GitHub Microsoft, nessuna installazione di sistema o dipendenza
+  applicativa nuova. Su macOS: PostgreSQL 18.4 temporaneo su socket Unix, due
+  database e due record sintetici; i nomi `pg_dump.exe`/`pg_restore.exe` sono
+  collegamenti ai binari locali, in una cartella temporanea. La prova attraversa
+  dump, cifratura, restore e confronto dei dati, lock concorrente, errori dei
+  tool e archivi corrotti secondo la suite esistente. Cluster arrestato.
+  Non certifica DPAPI, Windows PowerShell 5.1, Task Scheduler o restore del PC
+  operativo: il restore completo è provato con PowerShell su Mac, il wrapper
+  del monitor anche sul runner Windows. Nessun dato o backup reale utilizzato.
+  I tredici skip della suite generale sono quindi tutti coperti da esecuzioni
+  dedicate: otto PostgreSQL, quattro runtime PowerShell e uno restore Mac.
+- Code Review separata Standards/Spec sul diff `1dc1e4a...4e33613` e successiva
+  revisione Standards del job Windows `4e33613..d90af6e`: nessun
+  difetto bloccante rilevato. Preservati i limiti A3, A4 e C9: prova locale non
+  equivale a rilascio completo, SMTP non equivale a ricezione e CI non equivale
+  a protezione del branch. `git diff --check` superato.
+
+### Residui che queste prove non possono chiudere
+
+Restano il GO e il deploy completo con migrazioni operative; il collaudo del
+servizio completo dopo il rilascio; backup/restore dei dati reali Mac e Windows
+e relativa continuità; contenuti e condizioni da approvare professionalmente
+(programma Baby First Aid, autorizzazioni dei materiali); configurazione e
+abilitazione contrattuale Nexi e anomalia Mastercard sandbox ancora documentata
+in NEXI_SANDBOX.md. Non sono state lette copie o credenziali reali per tentare
+di chiudere questi punti. Calendar reale e incassi restano esclusi. Le proposte
+P1/P2 su nuove funzioni, campagna e infrastruttura non diventano gate del lancio
+senza una necessità osservata o una decisione specifica.
+
 ## Intervalli ordinari dei promemoria su Render — 10–11 dicembre 2026
 
 Probe `scripts/qa_reminder_delivery.py` del commit `d561e45`, opzione

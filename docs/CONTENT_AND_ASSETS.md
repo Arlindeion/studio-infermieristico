@@ -269,4 +269,9 @@ Nel menu del sito completo «Disostruzione pediatrica e tagli sicuri» ha una vo
 
 ## Testi dei corsi da finalizzare
 
+11 dicembre 2026, solo ramo completo: titolo HTML della pagina di adesione
+all'open day distinto da quello della presentazione del percorso nascita:
+«Open day gratuito · Accompagnamento alla nascita | S.C. Studio Infermieristico».
+Testi visibili, programma e condizioni invariati; nessun deploy della vetrina.
+
 Prima della pubblicazione del sito completo, finalizzare i testi del catalogo e delle schede corso. Per Baby First Aid resta da chiarire con Selene il programma effettivo. Usarlo per descrivere le situazioni affrontate e aiutare le famiglie a scegliere tra Baby First Aid e «Disostruzione pediatrica e tagli sicuri».
