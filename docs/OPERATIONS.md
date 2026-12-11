@@ -1320,6 +1320,56 @@ rappresentativo popolato. Non usare `db.create_all()` per database operativi.
 
 ## Backup e ripristino PostgreSQL
 
+### Ripristino del backup reale Mac — 11 dicembre 2026
+
+Autorizzazione specifica del committente: ripristinare su questo Mac un backup
+reale in isolamento, non riportare dati personali e rimuovere la copia
+temporanea al termine. È un’eccezione circoscritta al divieto ordinario di
+accesso ai backup, non un’autorizzazione a leggere `.env`, database operativo,
+credenziali o altri archivi. La chiave di recupero è stata utilizzata soltanto
+dallo strumento age locale, senza mostrarne il contenuto.
+
+Alle **13:08 circa, Europe/Rome**, è stata ripristinata la copia Mac creata il
+**10 dicembre alle 22:00:02** (completamento del job alle 22:00:08). Manifest,
+dimensione e SHA-256 dell’archivio cifrato di **179276 byte** coincidono. La
+chiave privata disponibile corrisponde al destinatario pubblico configurato;
+decifratura autenticata age riuscita. Non sono stati prodotti nuovi backup né
+contattati Render, Healthchecks, SMTP o Calendar.
+
+Procedura una tantum, senza importare l’applicazione:
+
+1. Directory temporanea privata sul Mac, permessi 700; dump decifrato con
+   permessi 600. Nessuna copia della chiave di recupero.
+2. PostgreSQL **18.4** temporaneo, cluster nuovo e socket Unix nella directory
+   privata, nessun listener TCP. Ambiente dei processi senza `DATABASE_URL`,
+   configurazioni PostgreSQL ereditate o password del database operativo.
+3. Restore con `--exit-on-error --single-transaction --no-owner --no-privileges`
+   su database nuovo dedicato. Esito 0; **363 voci TOC**, **32 tabelle pubbliche**,
+   revisione Alembic **`f4a2d9c61305`**.
+4. Confronto dei blocchi COPY estratti dall’archivio con un nuovo dump del
+   database ripristinato: **32 tabelle e 387 record** con conteggi e hash del
+   contenuto identici, confrontati soltanto nel processo locale. Nessun record,
+   hash dei record o informazione identificativa è stato stampato o conservato.
+5. **Zero vincoli non validati** nello schema pubblico. Il checksum dell’archivio
+   cifrato originale è invariato dopo la prova.
+6. Arresto del cluster e rimozione del database, del dump decifrato e dei log
+   temporanei. Assenza della directory verificata nuovamente dopo la pulizia.
+   Nessuna cancellazione o variazione al backup originale, alla chiave o ai job.
+
+Il primo tentativo nel sandbox di esecuzione si è fermato in `initdb`, dopo
+aver verificato e decifrato l’archivio; i temporanei sono stati rimossi anche
+in quel caso. Il successivo tentativo con permessi di esecuzione adeguati ha
+completato restore, confronto e pulizia in circa **1,43 secondi**. Il tempo
+riguarda una copia piccola: non certifica l’RTO di un database futuro più grande.
+
+**Chiuso il collaudo di ripristino del backup reale Mac selezionato.** Non
+certifica continuità dopo stop/riavvio, stato corrente del PC Windows, PITR
+Render o corrispondenza con modifiche operative successive alla copia. Non
+sono state ripristinate proprietà e ACL del server Render: il recupero dei
+record e dello schema applicativo va distinto dal successivo ripristino di
+ruoli, accessi e configurazione del servizio. Nessun avvio Flask, migrazione,
+invio email, operazione Calendar o deploy.
+
 ### Livelli di protezione
 
 1. **Render PITR:** obbligatorio prima dei dati reali. Sul workspace Hobby il database PostgreSQL a pagamento conserva una finestra point-in-time di 3 giorni. Un ripristino genera un nuovo database da verificare prima di cambiare `DATABASE_URL`.

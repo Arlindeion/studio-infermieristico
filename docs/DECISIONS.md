@@ -1268,3 +1268,11 @@ nelle condizioni esistenti; non è una riduzione a una famiglia con zero bambini
 La futura implementazione deve distinguere adulti e bambini, calcolare la
 capienza sui bambini e conservare importi/condizioni degli ordini precedenti.
 Questa registrazione documentale non modifica prenotazioni o pagamenti esistenti.
+
+
+## D-152 — Verifica isolata del backup reale Mac
+
+- Data: 11 dicembre 2026.
+- Autorizzazione specifica del committente: usare un backup reale esistente per il ripristino su questo Mac, senza riportare dati personali e cancellando la copia temporanea al termine.
+- Ambito: archivio Mac selezionato, decifratura tramite age e chiave esistente senza esposizione, PostgreSQL usa e getta su socket locale; controlli tecnici e conteggi. Nessun ripristino sul database operativo, nessuna lettura di `.env`, nessuna integrazione live, email o Calendar.
+- Esito e chiusura: [restore reale Mac verificato e temporanei rimossi](OPERATIONS.md#ripristino-del-backup-reale-mac--11-dicembre-2026). L’eccezione non costituisce accesso permanente a backup, chiavi o dati reali e non estende l’autorizzazione a Windows o Render PITR.
