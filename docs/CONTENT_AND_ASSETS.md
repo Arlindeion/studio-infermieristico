@@ -275,3 +275,90 @@ all'open day distinto da quello della presentazione del percorso nascita:
 Testi visibili, programma e condizioni invariati; nessun deploy della vetrina.
 
 Prima della pubblicazione del sito completo, finalizzare i testi del catalogo e delle schede corso. Per Baby First Aid resta da chiarire con Selene il programma effettivo. Usarlo per descrivere le situazioni affrontate e aiutare le famiglie a scegliere tra Baby First Aid e «Disostruzione pediatrica e tagli sicuri».
+
+
+### Baby First Aid — bozza per Selene, 11 dicembre 2026
+
+**Stato: bozza da validare con Selene, non pubblicata.** La locandina fornita
+dal committente nell’intervista (`WhatsApp Image 2026-12-11 at 12.57.19.jpeg`)
+è il riferimento per i temi: febbre alta, ferite, convulsioni, vomito,
+contusioni, diarrea, prevenzione SIDS e reazioni allergiche. La data
+«19 settembre, ore 10:00» della locandina non costituisce una nuova edizione:
+non è stato indicato l’anno e non va trasferita nel calendario del sito.
+
+La scaletta e i tempi sotto sono una proposta organizzativa: non descrivono
+un programma già confermato. Prezzi e condizioni restano quelli approvati in
+`course_catalog.py`. Nessuna variazione al sito pubblico.
+
+**Titolo:** Baby First Aid · Primo soccorso pediatrico.
+
+**Per chi:** genitori, nonni e altri adulti che si prendono cura di lattanti e
+bambini. Fasce d’età degli esempi ed eventuale presenza dei bambini da
+confermare con Selene.
+
+**Obiettivo:** capire che cosa osservare nelle situazioni comuni, riconoscere
+quando chiedere aiuto e ripassare i primi comportamenti utili con esempi e
+simulazioni. Il corso non promette la capacità di gestire autonomamente ogni
+emergenza e non sostituisce la valutazione pediatrica o i soccorsi.
+
+**Formato proposto:** incontro in presenza a Montesilvano di 3 ore, condotto
+da Selene, infermiera, con spiegazioni, dimostrazioni e piccoli gruppi di lavoro.
+Docenza, durata, materiali e organizzazione della pratica sono da validare:
+la capienza commerciale prevista non garantisce da sola tempo di esercitazione
+individuale per tutti.
+
+| Modulo | Minuti proposti | Contenuti e attività da validare |
+|---|---:|---|
+| Orientarsi e chiedere aiuto | 10 | Sicurezza della scena, osservazione iniziale, differenza fra contatto con il pediatra e attivazione dei soccorsi. Che cosa comunicare al 112/118. |
+| Febbre alta | 20 | Misurazione, età e condizioni generali da considerare, segnali da riferire al pediatra, comportamenti da evitare. Nessuna prescrizione o piano terapeutico individuale. |
+| Convulsioni | 20 | Riconoscimento di un possibile episodio, protezione del bambino, informazioni da raccogliere e richiesta di aiuto. Discussione di uno scenario, senza provocare sintomi o eseguire manovre sui bambini. |
+| Vomito e diarrea | 25 | Osservazione dei sintomi e dell’idratazione, indicazioni generali e segnali per richiedere assistenza. Esempi delle informazioni utili da comunicare al pediatra. |
+| Ferite e contusioni | 25 | Piccoli incidenti, medicazione semplice, cadute e colpi alla testa: primi comportamenti, errori comuni e quando chiedere una valutazione. Dimostrazione con materiali didattici. |
+| Reazioni allergiche | 20 | Riconoscere i segnali di una possibile reazione e quelli di emergenza; attivazione dei soccorsi e ruolo del piano già prescritto dal medico. Selene definisce se includere una dimostrazione con dispositivo trainer, senza farmaci reali. |
+| Sonno sicuro e riduzione del rischio SIDS | 20 | Raccomandazioni per l’ambiente e le abitudini del sonno nel lattante, fattori modificabili e falsi miti. Presentare la riduzione del rischio, senza garantire che possa essere azzerato. |
+| Scenari pratici guidati | 30 | Esempi a piccoli gruppi: chiamata di soccorso simulata, piccola ferita, informazioni da raccogliere durante un malessere. Nessuna chiamata reale, nessuna somministrazione e nessuna manovra su minori. |
+| Domande e riepilogo | 10 | Ripasso e domande generali; nessuna valutazione clinica individuale durante l’incontro. |
+
+**Totale proposto: 180 minuti.** Le procedure, le soglie e i segnali d’allarme
+saranno definiti e verificati da Selene prima di preparare dispense o svolgere
+il corso. Questo documento è una bozza di programma, non un protocollo di
+intervento per un bambino malato.
+
+**Separazione proposta dai corsi già presenti:** non aggiungere automaticamente
+la pratica delle manovre di disostruzione, i tagli sicuri, la rianimazione o
+l’uso del defibrillatore: non compaiono fra i temi della locandina fornita.
+Baby First Aid affronta incidenti e malesseri comuni, mentre disostruzione e
+BLS-D conservano percorsi propri. Selene deve confermare questa distinzione;
+la locandina da sola non certifica l’esclusione di altri contenuti effettivi.
+
+**Materiale proposto:** riepilogo degli argomenti, contatti utili e schede degli
+scenari. Non promettere sul sito una dispensa finché non pronta e revisionata.
+
+**Attestazione proposta:** eventuale attestazione di sola partecipazione, se
+Selene decide di rilasciarla. Non presentare il corso come abilitazione,
+certificazione BLSD o qualifica professionale.
+
+**Testo breve proposto, da pubblicare solo dopo validazione:**
+
+> Un incontro pratico con Selene, infermiera, per genitori, nonni e adulti che
+> si prendono cura dei bambini. Affrontiamo febbre, convulsioni, vomito e
+> diarrea, ferite e contusioni, reazioni allergiche e sonno sicuro. Con esempi,
+> dimostrazioni e domande impari che cosa osservare, quali comportamenti evitare
+> e quando chiedere aiuto. Le indicazioni non sostituiscono il pediatra né i
+> soccorsi. Per disostruzione pediatrica e tagli sicuri è previsto un corso dedicato.
+
+**Validazione richiesta a Selene:** programma effettivo e fasce d’età, durata
+e pause, dimostrazioni/materiali, pratica sostenibile per la capienza prevista,
+separazione dagli altri corsi, presenza dei bambini ed eventuale attestazione.
+Non trasferire la bozza in pagina, modulo, PDF o email come offerta approvata.
+
+**Fonti di lavoro consultate l’11 dicembre 2026:**
+
+- [Bambino Gesù — Quando portare il bambino al Pronto Soccorso](https://www.ospedalebambinogesu.it/quando-portare-il-bambino-al-pronto-soccorso-92283/): contesto per febbre, vomito/diarrea, ferite e traumi.
+- [Bambino Gesù — Convulsioni febbrili semplici](https://www.ospedalebambinogesu.it/convulsioni-febbrili-semplici-conoscerle-per-affrontarle-senza-paura-80000/): revisione del modulo sulle convulsioni.
+- [Bambino Gesù — Disidratazione](https://www.ospedalebambinogesu.it/disidratazione-80071/): contesto per il modulo su vomito e diarrea.
+- [Bambino Gesù — Shock anafilattico](https://www.ospedalebambinogesu.it/shock-anafilattico-80351/): revisione dei contenuti sulle reazioni allergiche gravi.
+- [ISS — Indagine 2025, posizione in culla](https://www.epicentro.iss.it/sorveglianza02anni/indagine-2025-posizione-culla): riferimento per il sonno sicuro e la riduzione del rischio.
+
+Queste fonti orientano i temi sanitari; non approvano durata, organizzazione,
+materiali o contenuti commerciali del corso.

@@ -1205,7 +1205,7 @@ Il committente riferisce che il calendario dei corsi è vuoto e approva la decor
 
 Selene valuta il preavviso e può trasferire il credito alla prima edizione successiva, scegliendo se inviare l’email. Per Baby First Aid esegue personalmente il rimborso su Nexi e ne registra l’esito per il singolo adulto. Per l’incontro sonno conta un questionario per prenotazione. Il termine predefinito è tre giorni prima alle 18:00 e Selene può modificarlo per edizione. La consegna tardiva consente di partecipare e mantiene il recupero per una rinuncia nei termini.
 
-Resta aperta la decisione sul prezzo e sulla prenotazione di più bambini della stessa famiglia al laboratorio di svezzamento. Il programma e i testi di Baby First Aid saranno finalizzati con Selene prima del rilascio.
+Aggiornamento dell’11 dicembre: quote, capienza e riduzioni nello svezzamento definite da [D-151](#d-151--svezzamento-famiglie-capienza-e-riduzioni). Il programma e i testi di Baby First Aid restano da validare con Selene: [bozza editoriale](CONTENT_AND_ASSETS.md#baby-first-aid--bozza-per-selene-11-dicembre-2026).
 
 ## D-148 — Pubblicazione temporanea del sito completo per il collaudo
 
@@ -1222,3 +1222,49 @@ Resta aperta la decisione sul prezzo e sulla prenotazione di più bambini della 
 - Motivazione: il gate `STAGING_LIVE_INTEGRATIONS` abilita insieme SMTP e Google Calendar; il collaudo del sito completo deve invece spedire soltanto alla casella autorizzata e mantenere Calendar simulato.
 - Decisione: introdurre `STAGING_LIVE_EMAILS` come opt-in SMTP indipendente. In staging, email reali richiedono `MAIL_SUPPRESS_SEND=false` e l'override esatto di D-148; Calendar resta disabilitato finché `STAGING_LIVE_INTEGRATIONS=false`.
 - Conseguenze: lo scheduler resta disattivato; non si creano eventi Calendar reali. Il gate precedente mantiene la compatibilità per i test integrati già autorizzati. Procedura in [OPERATIONS.md](OPERATIONS.md#collaudo-temporaneo-sul-servizio-collegato-al-dominio--d-148).
+
+
+## D-150 — Chiarimenti sul percorso di rilascio raccolti nel grill-me
+
+- Data: 11 dicembre 2026; decisioni esplicite del committente nell’intervista.
+- Il committente dichiara XPay attivo e accesso al back office disponibile; la compatibilità del terminale con HPP e la disponibilità della chiave production non sono ancora verificate dagli agenti.
+- Nessun contatto con l’assistenza Nexi autorizzato. L’anomalia Mastercard sandbox resta documentata, con causa non identificata.
+- Sequenza concordata: completare gli altri controlli, configurare le API reali, quindi eseguire pagamenti di prova prima dell’apertura agli acquisti. Importi, carte, rimborsi e autorizzazione alla singola operazione restano da concordare; il precedente rifiuto delle prove immediate non equivale al loro divieto definitivo.
+- Al lancio Google Calendar deve sincronizzarsi automaticamente con Arzamed secondo l’integrazione prevista. Tutti i test degli agenti mantengono Calendar simulato; le prove sul calendario reale saranno eseguite dal committente. Nessuna scrittura Calendar o variazione alle integrazioni live è autorizzata da questo chiarimento.
+- Queste scelte non attestano configurazione, collaudo production, GO o deploy già eseguiti.
+
+## D-151 — Svezzamento: famiglie, capienza e riduzioni
+
+- Data: 11 dicembre 2026; prezzi e regole confermati dal committente nel grill-me.
+- Stato: decisione approvata, **implementazione e collaudo ancora da eseguire** sul ramo completo; vetrina invariata. Sostituisce per lo svezzamento le quote/acconti precedenti di D-147.
+
+| Famiglia | Totale | Acconto Nexi | Saldo in presenza |
+|---|---:|---:|---:|
+| Un genitore e un bambino | 25 EUR | 12 EUR | 13 EUR |
+| Due genitori e un bambino | 35 EUR | 17 EUR | 18 EUR |
+| Un genitore e due bambini | 40 EUR | 20 EUR | 20 EUR |
+| Due genitori e due bambini | 50 EUR | 25 EUR | 25 EUR |
+
+La capienza è di **massimo otto bambini**. I genitori non consumano posti;
+uno o due bambini consumano rispettivamente uno o due posti. Non si applica al laboratorio l’eccezione della coppia sull’ultimo
+posto: con un posto residuo non si confermano due bambini. Il limite di otto
+bambini vale anche per gli inserimenti manuali; un’ulteriore eccezione non
+è stata autorizzata. Le regole di
+ammissione di altre composizioni familiari non sono state definite.
+
+Per tutte le riduzioni dei partecipanti, sia genitori sia bambini, si ricalcola
+la quota della composizione rimasta e il relativo acconto. L’eccedenza di
+acconto già versata diventa credito per l’edizione immediatamente successiva
+se la rinuncia è comunicata nei termini; fuori termine o in caso di mancata
+presentazione l’eccedenza si perde. Restano i termini di preavviso dello
+svezzamento già approvati e le condizioni del recupero applicabili.
+
+Esempio approvato: da due genitori/due bambini a due genitori/un bambino,
+25 EUR già versati → 17 EUR sulla prenotazione, saldo 18 EUR e 8 EUR di credito
+nei termini, oppure 8 EUR persi fuori termine. Nessun rimborso automatico
+Nexi è stato richiesto per queste riduzioni. La rinuncia completa continua
+nelle condizioni esistenti; non è una riduzione a una famiglia con zero bambini.
+
+La futura implementazione deve distinguere adulti e bambini, calcolare la
+capienza sui bambini e conservare importi/condizioni degli ordini precedenti.
+Questa registrazione documentale non modifica prenotazioni o pagamenti esistenti.
