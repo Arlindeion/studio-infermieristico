@@ -1,5 +1,19 @@
 # Roadmap di sviluppo e pubblicazione
 
+## Preparazione Analytics — 12 dicembre 2026
+
+Richiesta la configurazione già sulla vetrina ([D-158](DECISIONS.md#d-158--preparazione-analytics-già-sulla-vetrina)). Implementate e collaudate localmente le protezioni contro invio di URL privati e inizializzazione sulle pagine operative; account, proprietà e stream GA4 creati con il titolare scelto dal committente; impostazioni verificate nella console Google. [Identificativi, configurazione salvata e gate prima dell'attivazione](OPERATIONS.md#preparazione-ga4-per-la-vetrina--12-dicembre-2026). Nessuna raccolta reale o distribuzione eseguita. Verifica: **856 Python superati, 13 saltati; 70 JavaScript superati**, `git diff --check` superato. Browser a 1440/390 px: rifiuto, accettazione, revoca e pagina privata verificati con Google simulato, senza raccolta esterna.
+
+## Correzioni della revisione completa — 12 dicembre 2026
+
+Implementate localmente le correzioni approvate in [D-157](DECISIONS.md#d-157--verifiche-amministrative-e-correzioni-della-revisione-completa): verifica dei recapiti, quote manuali, conferma oltre capienza, compatibilità degli spostamenti e campi del secondo partecipante. Revisione indipendente del diff completata; corretto anche l’ordine dei lock nelle operazioni amministrative concorrenti.
+
+Verifiche: **840 Python superati, 13 saltati nella suite generale; 8 PostgreSQL dedicati superati; 65 JavaScript superati**. Il gate PostgreSQL comprende anche la gara fra fusione e conferma di un iscritto. Otto skip generali sono coperti dal gate dedicato; restano cinque controlli che richiedono ambienti specifici di backup/PowerShell. Controllo visuale e funzionale a 1440/390 px su anagrafica, popup e moduli, compreso annullamento da tastiera; nessuna integrazione live usata.
+
+La migrazione `a157c012d901` è verificata soltanto su database sintetici: applicazione al database operativo e deploy non eseguiti. Analytics non modificato. Restano aperti i requisiti commerciali e di rilascio già registrati nelle decisioni D-150–D-156; queste correzioni non costituiscono un GO del sito completo.
+
+Precisazioni SEO del 12 dicembre applicate localmente: FAQ e condizioni sonno coerenti con D-156, acconto svezzamento con un bambino/due adulti allineato anche nei nuovi ordini, domicilio esplicitato come contatto manuale. Restano aperti gli altri requisiti di D-151. PageSpeed rinviato al sito completo e inserito nei [controlli finali](PRE_GO_LIVE_CHECKLIST.md#controlli-finali-del-sito-completo--12-dicembre-2026). Verifica dopo queste precisazioni: **845 Python superati, 13 saltati**, `git diff --check` superato e pagine controllate a 1440/390 px senza overflow. PDF sonno della versione precedente verificati separatamente.
+
 ## Gate attuali del sito completo — 11 dicembre 2026
 
 La vetrina resta pubblica sul ramo compatibile. Le chiusure sotto riguardano il

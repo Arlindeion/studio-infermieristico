@@ -1,0 +1,22 @@
+{% extends "admin_layout.html" %}
+{% block titolo %}Conferma oltre capienza · Admin{% endblock %}
+{% macro capacity_form() %}
+<div class="admin-drag-move-dialog-body">
+    <h2>Capienza raggiunta</h2>
+    <p>La conferma supera il limite previsto per <strong>{{ course_title }}</strong>.</p>
+    <dl><div><dt>Posti già occupati</dt><dd>{{ occupied }}</dd></div><div><dt>Capienza prevista</dt><dd>{{ capacity }}</dd></div><div><dt>Posti dopo la conferma</dt><dd>{{ total }}</dd></div></dl>
+    <p>Vuoi confermare comunque? La capienza nominale del corso resta invariata.</p>
+    <form method="post" action="{{ post_url }}" class="admin-form-stack">
+        {% for key, value in form_fields %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+        <input type="hidden" name="capacity_snapshot" value="{{ capacity_snapshot }}">
+        <button type="submit" name="confirm_capacity" value="1" class="btn">Conferma oltre capienza</button>
+        <a class="btn btn-linea" href="{{ return_url }}">Annulla</a>
+    </form>
+</div>
+{% endmacro %}
+{% block admin_contenuto %}
+<section class="pagina-interna admin-page"><h1>Conferma oltre capienza</h1><p>Il posto non è stato ancora confermato. Verifica i conteggi prima di proseguire.</p><a href="{{ return_url }}">Torna alla pratica</a></section>
+<dialog class="admin-drag-move-dialog" data-capacity-dialog data-return-url="{{ return_url }}" aria-label="Conferma del superamento della capienza">{{ capacity_form() }}</dialog>
+<noscript><section class="admin-surface">{{ capacity_form() }}</section></noscript>
+<script src="{{ url_for('static', filename='js/admin-capacity-confirmation.js') }}" defer></script>
+{% endblock %}

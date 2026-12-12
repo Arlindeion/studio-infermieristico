@@ -1,5 +1,8 @@
 document.addEventListener('DOMContentLoaded', function() {
     const analyticsMeta = document.querySelector('meta[name="google-analytics-id"]');
+    const pagePath = document.querySelector('meta[name="analytics-page-path"]');
+    const pageUrl = document.querySelector('meta[name="analytics-page-url"]');
+    const pageTitle = document.querySelector('meta[name="analytics-page-title"]');
     const preferencesButton = document.getElementById('cookie-preferences');
     const measurementId = analyticsMeta ? analyticsMeta.content.trim() : '';
     const storageKey = 'sc_analytics_consent';
@@ -10,7 +13,7 @@ document.addEventListener('DOMContentLoaded', function() {
         ad_personalization: 'denied'
     };
 
-    if (!measurementId) {
+    if (!measurementId || !pagePath || !pageUrl || !pageTitle || pagePath.content !== window.location.pathname) {
         return;
     }
 
@@ -52,6 +55,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function loadGoogleAnalytics() {
+        window['ga-disable-' + measurementId] = false;
         if (window.gtag) {
             updateConsent('granted');
             return;
@@ -70,8 +74,22 @@ document.addEventListener('DOMContentLoaded', function() {
 
         updateConsent('granted');
         window.gtag('js', new Date());
+        let referrer = '';
+        try {
+            const source = new URL(document.referrer);
+            if (source.protocol === 'https:' || source.protocol === 'http:') {
+                referrer = source.origin + '/';
+            }
+        } catch (error) {
+            // No referrer, or an unsupported URL: send no referring address.
+        }
         window.gtag('config', measurementId, {
-            anonymize_ip: true
+            page_location: pageUrl.content,
+            page_title: pageTitle.content,
+            page_referrer: referrer,
+            allow_google_signals: false,
+            allow_ad_personalization_signals: false,
+            cookie_domain: 'none'
         });
     }
 
@@ -89,6 +107,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (choice === 'accepted') {
             loadGoogleAnalytics();
         } else {
+            window['ga-disable-' + measurementId] = true;
             updateConsent('denied');
             removeAnalyticsCookies();
         }

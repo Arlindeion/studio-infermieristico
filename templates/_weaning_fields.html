@@ -1,6 +1,6 @@
 <fieldset class="form-gruppo" data-weaning-fields>
     <legend>Laboratorio di svezzamento</legend>
-    <p>Acconto 12 €. Saldo in presenza 13 € con un adulto o 23 € con due. <a href="/condizioni-svezzamento">Termini del laboratorio di svezzamento</a></p>
+    <p>Con un adulto: acconto 12 € e saldo in presenza 13 €. Con due adulti: acconto 17 € e saldo in presenza 18 €. <a href="/condizioni-svezzamento">Termini del laboratorio di svezzamento</a></p>
     <label>Adulti accompagnatori <select name="weaning_adults"><option value="1">1 adulto · 25 €</option><option value="2" {{ 'selected' if form_data.get('weaning_adults') == '2' }}>2 adulti · 35 €</option></select></label>
     <label>Età del bambino in mesi <input type="number" min="0" max="999" name="age_months" value="{{ form_data.get('age_months', '') }}" required></label>
     <label>Avete già iniziato lo svezzamento?

@@ -4,6 +4,12 @@ Checklist storica della candidata `3fe6033` del 22 ottobre 2026, allora protetta
 
 Priorità del 20 ottobre 2026: [roadmap corrente](ROADMAP.md), decisione D-123. PayPal è sospeso; il flusso sonno usa il bonifico con conferma manuale. Campagna, nuove funzioni e redesign non sono gate della prima pubblicazione.
 
+## Controlli finali del sito completo — 12 dicembre 2026
+
+- [ ] A sito completo, eseguire PageSpeed Insights su mobile e desktop per homepage, consulenza sonno e una pagina corso rappresentativa, quando gli URL definitivi saranno accessibili allo strumento. Registrare URL, data, versione distribuita e punteggi Performance, Accessibilità, Best practice e SEO; distinguere le misure di laboratorio dagli eventuali dati reali Core Web Vitals. Controllo rinviato su richiesta del committente: nessun punteggio attualmente attestato. Questa voce non autorizza deploy o rimozione delle protezioni.
+
+Le sezioni seguenti conservano lo stato storico della candidata di ottobre.
+
 ## 1. Candidata locale
 
 - [x] Candidata `3fe6033`, commit e push verificati; manual deploy confermato. Test locali ricontatto/sonno e grafica desktop/mobile eseguiti; perimetro del worktree e skip nel resoconto del 22 ottobre. La CI della PR #16 non attesta queste modifiche.

@@ -1236,7 +1236,7 @@ Aggiornamento dell’11 dicembre: quote, capienza e riduzioni nello svezzamento 
 ## D-151 — Svezzamento: famiglie, capienza e riduzioni
 
 - Data: 11 dicembre 2026; prezzi e regole confermati dal committente nel grill-me.
-- Stato: decisione approvata, **implementazione e collaudo ancora da eseguire** sul ramo completo; vetrina invariata. Sostituisce per lo svezzamento le quote/acconti precedenti di D-147.
+- Stato: decisione approvata; il 12 dicembre allineati localmente testo e nuovo ordine per un bambino con due adulti (acconto 17 €, saldo 18 €). Restano da completare composizioni con due bambini, conteggio distinto e riduzioni; vetrina invariata. Sostituisce per lo svezzamento le quote/acconti precedenti di D-147.
 
 | Famiglia | Totale | Acconto Nexi | Saldo in presenza |
 |---|---:|---:|---:|
@@ -1309,3 +1309,19 @@ Questa registrazione documentale non modifica prenotazioni o pagamenti esistenti
 - Importi confermati: Consulenza mirata 75 EUR, Percorso personalizzato 200 EUR, Percorso con affiancamento 320 EUR. Il riferimento a 70 EUR era un errore di battitura esplicitamente corretto, non una variazione del listino.
 - Scelta definitiva del committente: Consulenza mirata da 75 EUR con **solo Nexi**, a pagamento integrale; percorsi da 200 e 320 EUR con **Nexi oppure PayPal**. Le rate sono disponibili soltanto tramite PayPal per questi due percorsi, secondo idoneità e approvazione del provider. È accettato anche il pagamento intero nella cassa PayPal, come D-153.
 - PayPal Business resta da configurare e collaudare: questa decisione non lo attiva. Scalapay e Alma rimangono un confronto economico, non vengono scelti per il sito. [Tariffe pubbliche e limiti del confronto](OPERATIONS.md#confronto-commissioni-scalapayalma--11-dicembre-2026).
+
+## D-157 — Verifiche amministrative e correzioni della revisione completa
+
+- Data: 12 dicembre 2026; istruzioni esplicite del committente dopo la revisione Superpowers.
+- I nuovi recapiti discrepanti richiedono una decisione amministrativa: sostituire il principale, aggiungere come secondario o scartare la proposta. Nessuna sovrascrittura automatica del recapito già presente.
+- Il superamento della capienza è consentito all’admin, anche per il settimo posto BLS-D, soltanto dopo un avviso con conferma esplicita dei conteggi. La capienza nominale e i limiti pubblici non cambiano. Resta l’eccezione vincolante di D-151: massimo otto bambini nello svezzamento.
+- Nessuno spostamento o fusione tra attività diverse. Le quote manuali singolo/coppia e la validazione dei campi nascosti vengono corrette senza cambiare il listino.
+- Il punto Analytics della revisione richiede soltanto spiegazione: nessuna attivazione o modifica al tracciamento compresa in questo intervento.
+- Flussi operativi nella [mappa](SITE_MAP_AND_FLOWS.md#verifiche-amministrative-dopo-la-revisione--d-157). Sviluppo locale sul ramo completo; migrazione additiva e verifiche descritte in OPERATIONS.md. Nessun accesso a dati reali, pubblicazione o attivazione dei pagamenti inclusi.
+
+## D-158 — Preparazione Analytics già sulla vetrina
+
+- Data: 12 dicembre 2026.
+- Decisione: iniziare la configurazione GA4 senza aspettare il sito completo, mantenendo la proprietà del dominio anche dopo il passaggio. Il committente ha scelto l’account Google dello Studio; riferimenti operativi nella sezione collegata.
+- Perimetro: preparare configurazione e protezioni dei dati sul ramo completo; misurare pagine pubbliche e intenzioni sulle CTA, escludendo contenuti privati e dati dei moduli. D-157 limitava Analytics alla spiegazione per il precedente intervento: questa richiesta autorizza ora la preparazione tecnica.
+- Stato: protezioni locali implementate e collaudate; account, proprietà e stream creati sul titolare scelto e configurazione verificata nella console Google. Nessuna attivazione operativa o distribuzione autorizzata automaticamente. Restano i gate di D-063 su validazione e collaudo. Specifiche e passaggi in [OPERATIONS.md](OPERATIONS.md#preparazione-ga4-per-la-vetrina--12-dicembre-2026).

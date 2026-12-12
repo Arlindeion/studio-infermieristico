@@ -37,7 +37,7 @@ def quote_for_edition(edition, participation=None, people=None):
     kind = edition_key(edition)
     if kind in CAPACITY:
         if people is None:
-            people = 2 if participation == 'Coppia 60 euro' else 1
+            people = 2 if (participation or '').strip().casefold().startswith('coppia') else 1
         return catalog_quote(kind, people)
     total = edition.payment_price_cents
     percent = edition.payment_due_percent

@@ -31,8 +31,8 @@
 <section class="sleep-hero" id="servizio">
     <div class="sleep-hero-copy">
         <p class="eyebrow">Consulenza del sonno infantile · online in tutta Italia</p>
-        <h1>Capire prima di cambiare.</h1>
-        <p class="sleep-hero-lead">Se risvegli, addormentamenti o sonnellini sono diventati difficili da leggere, partiamo da ciò che accade nella tua famiglia. Le indicazioni tengono conto del bambino e della vita di ogni giorno.</p>
+        <h1>Consulenza del sonno infantile online</h1>
+        <p class="sleep-hero-lead"><strong>Capire prima di cambiare.</strong> Se risvegli, addormentamenti o sonnellini sono diventati difficili da leggere, partiamo da ciò che accade nella tua famiglia. Le indicazioni tengono conto del bambino e della vita di ogni giorno.</p>
         <div class="sleep-hero-actions">
             <a href="{{ url_for('consulenze_online', _anchor='interesse') if showcase_mode else url_for('prenota_call_sonno') }}" class="btn" data-conversion="sleep_hero_call">{{ 'Lascia il tuo interesse' if showcase_mode else 'Scegli l’orario della call' }}</a>
             <a href="https://wa.me/393806317175?text=Buongiorno%20Selene%2C%20non%20so%20se%20la%20consulenza%20del%20sonno%20fa%20per%20noi%20e%20vorrei%20capirlo." class="link-azione" target="_blank" rel="noopener noreferrer" data-conversion="sleep_hero_whatsapp">Non sai se fa per te? Scrivimi</a>
@@ -190,7 +190,7 @@
         {% if not showcase_mode %}
         <details>
             <summary>Posso pagare il percorso a rate?</summary>
-            <p>Sì. Dopo la call riceverai un collegamento privato per il pagamento; l’eventuale rateizzazione tramite il gestore del pagamento resta soggetta alla sua approvazione. Se non viene concessa, il percorso può essere pagato per fasi concordate.</p>
+            <p>Per i percorsi da 200 € e 320 €, quando PayPal è disponibile nel collegamento privato di pagamento, puoi richiedere il pagamento a rate offerto da PayPal, soggetto alla disponibilità del servizio e all’approvazione di PayPal. La Consulenza mirata da 75 € si paga in un’unica soluzione con Nexi.</p>
         </details>
         {% endif %}
         <details>

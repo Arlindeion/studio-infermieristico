@@ -110,6 +110,13 @@
                 </div>
 
                 <div class="form-riga">
+                    <div class="form-gruppo" data-manual-participant-count hidden>
+                        <label for="manual-participant-count">Partecipanti</label>
+                        <select name="participant_count" id="manual-participant-count" disabled required>
+                            <option value="1">Una persona</option><option value="2">Due persone insieme</option>
+                        </select>
+                        <small>La quota viene calcolata in base a questa scelta.</small>
+                    </div>
                     <div class="form-gruppo">
                         <label for="manual-participation">Partecipazione</label>
                         <input type="text" name="partecipazione" list="course-participation-options" id="manual-participation" placeholder="Es. Iscrizione individuale, Coppia, Bambino/a">

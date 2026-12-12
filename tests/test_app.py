@@ -847,7 +847,7 @@ def test_condizioni_sonno_pubblicano_versione_prezzi_e_rimborsi(client):
 
     assert response.status_code == 200
     assert response.text.count('<h1') == 1
-    assert '19 novembre 2026' in response.text
+    assert '12 dicembre 2026' in response.text
     assert 'Consulenza mirata: 75 €' in response.text
     assert 'Percorso sonno personalizzato: 200 €' in response.text
     assert 'Percorso sonno con affiancamento: 320 €' in response.text
@@ -2384,8 +2384,9 @@ def test_conferma_iscrizione_riusa_il_paziente_solo_con_codice_fiscale(client):
         patient = db.session.get(Persona, patient_id)
         assert registration.persona_v2_id == patient_id
         assert patient.nome == 'Anna Neri aggiornata'
-        assert patient.telefono == '3331234567'
-        assert patient.email == 'anna@example.com'
+        assert patient.telefono == '3330000000'
+        assert patient.email == 'vecchia@example.com'
+        assert app_module.PatientContactReview.query.filter_by(patient_id=patient_id, status='pending').count() == 2
         assert registration.extra_dict()['nome_bambino'] == 'Leo'
         assert registration.extra_dict()['eta_bambino'] == '18 mesi'
         link_audit = app_module.RegistroModifica.query.filter_by(
@@ -3213,8 +3214,9 @@ def test_lista_attesa_riusa_paziente_con_codice_fiscale_esatto(client):
         assert PersonaCorso.query.count() == 0
         assert Persona.query.count() == 1
         assert patient.nome == 'Luisa Verdi'
-        assert patient.telefono == '3337654321'
-        assert patient.email == 'luisa@example.com'
+        assert patient.telefono == '3330000000'
+        assert patient.email == 'precedente@example.com'
+        assert app_module.PatientContactReview.query.filter_by(patient_id=existing_patient_id, status='pending').count() == 2
         assert app_module.RegistroModifica.query.filter_by(
             azione='creazione_anagrafica_da_lista_attesa',
         ).count() == 0
@@ -4635,7 +4637,7 @@ def test_admin_offerta_pagamento_e_questionario_sonno(client, app, monkeypatch):
         assert call.formula_scelta == 'affiancamento'
         assert call.prezzo_centesimi == 32000
         assert call.stato_pagamento == 'In attesa'
-        assert call.condizioni_versione == '2026-11-19'
+        assert call.condizioni_versione == '2026-12-12'
         assert call.condizioni_accettate_il is not None
         assert call.avvio_anticipato is True
         assert call.avvio_anticipato_accettato_il is not None
@@ -6542,7 +6544,7 @@ def test_limite_online_accetta_coppia_a_tredici_ma_non_prenota_da_quattordici(ap
         assert app_module._corso_accetta_prenotazione_online(corso, 2) is False
 
 
-def test_admin_supera_limite_online_solo_con_conferma_e_motivo(client):
+def test_admin_supera_limite_online_solo_dopo_popup_con_conferma_e_motivo(client):
     with flask_app.app_context():
         corso = Corso(titolo='Corso pieno', tipo='bls-d', data='2099-09-01', capienza_massima=1)
         db.session.add(corso)
@@ -6564,7 +6566,8 @@ def test_admin_supera_limite_online_solo_con_conferma_e_motivo(client):
         'partecipazione': 'Singolo', 'tipo_richiesta': 'iscrizione_effettiva', 'stato': 'Confermato',
     }
 
-    client.post('/admin/iscrizione-corso/aggiungi', data=dati)
+    response = client.post('/admin/iscrizione-corso/aggiungi', data=dati)
+    assert response.status_code == 200 and 'data-capacity-dialog' in response.text
     with flask_app.app_context():
         assert IscrizioneCorso.query.filter_by(nome='Persona extra').count() == 0
 
@@ -6572,6 +6575,8 @@ def test_admin_supera_limite_online_solo_con_conferma_e_motivo(client):
     dati.update({
         '_csrf_token': csrf,
         'conferma_superamento_capienza': '1',
+        'confirm_capacity': '1',
+        'capacity_snapshot': re.search(r'name="capacity_snapshot" value="([^"]+)"', response.text).group(1),
         'superamento_capienza_motivo': 'Partecipante aggiunto direttamente dallo studio',
     })
     client.post('/admin/iscrizione-corso/aggiungi', data=dati)
@@ -7182,7 +7187,7 @@ def test_homepage_ha_gerarchia_commerciale_e_seo(client):
 
     assert resp.status_code == 200
     assert resp.text.count('<h1') == 1
-    assert 'Non servono risposte perfette. Serve capire cosa osservare e cosa fare.' in resp.text
+    assert '<h1 id="home-title">Corsi per genitori a Montesilvano e consulenza del sonno infantile</h1>' in resp.text
     assert 'Sapere cosa fare nei momenti che contano.' in resp.text
     assert 'In studio a Montesilvano oppure online.' in resp.text
     assert 'In studio oppure online, in tutta Italia.' not in resp.text

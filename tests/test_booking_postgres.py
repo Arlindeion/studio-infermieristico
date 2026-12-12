@@ -25,7 +25,7 @@ def run_probe():
     import uuid
     from unittest.mock import patch
 
-    from sqlalchemy import create_engine, text
+    from sqlalchemy import create_engine, event, text
     from sqlalchemy.engine import make_url
 
     # The dedicated URL is never inferred from DATABASE_URL or a dotenv file.
@@ -121,7 +121,73 @@ def run_probe():
                 with pytest.MonkeyPatch.context() as monkeypatch:
                     test_open_day_confirmation_persists_after_public_request(
                         site.app.test_client(), monkeypatch, smtp_failure)
-        print('3 overlapping route races passed; 2 open day PostgreSQL cases passed')
+        # A merge and a state change must acquire course/registration locks in
+        # the same order. Pause the status request after its first actual lock,
+        # let the merge wait, then release it; registration-first order deadlocks.
+        from werkzeug.security import generate_password_hash
+        with site.app.app_context():
+            site.db.drop_all()
+            site.db.create_all()
+            admin = site.Admin(username='synthetic', password=generate_password_hash('synthetic-only'))
+            source = site.Corso(tipo='baby-first-aid', titolo='Origine sintetica', data='2028-05-10',
+                                ora='10:00', stato='Aperto', capienza_massima=20)
+            target = site.Corso(tipo='baby-first-aid', titolo='Destinazione sintetica', data='2028-05-11',
+                                ora='10:00', stato='Aperto', capienza_massima=20)
+            site.db.session.add_all([admin, source, target])
+            site.db.session.flush()
+            item = site.IscrizioneCorso(corso=source, corso_tipo=source.tipo, corso_titolo=source.titolo,
+                nome='Persona sintetica', telefono='3330000000', email='test@example.invalid',
+                codice_fiscale='', stato='Lista attesa', posti=0, posti_richiesti=1)
+            site.db.session.add(item)
+            site.db.session.commit()
+            admin_id, source_id, target_id, item_id = admin.id, source.id, target.id, item.id
+            application_engine = site.db.engine
+        first_lock = threading.Event()
+        release_status = threading.Event()
+        request_role = threading.local()
+
+        def pause_first_lock(connection, cursor, statement, parameters, context, many):
+            if getattr(request_role, 'status', False) and 'FOR UPDATE' in statement and not first_lock.is_set():
+                first_lock.set()
+                assert release_status.wait(10)
+
+        def admin_request(status):
+            request_role.status = status
+            client = site.app.test_client()
+            with client.session_transaction() as session:
+                session.update(_user_id=str(admin_id), _fresh=True, _csrf_token='synthetic-token')
+            path = f'/admin/iscrizione-corso/{item_id}/Confermato' if status else f'/admin/corso/{source_id}/unisci'
+            return client.post(path, data={'_csrf_token': 'synthetic-token', 'corso_destinazione_id': target_id})
+
+        event.listen(application_engine, 'after_cursor_execute', pause_first_lock)
+        try:
+            with patch.object(site, 'invia_email_conferma_iscrizione_corso', return_value=True), \
+                    patch.object(site, 'elimina_evento_calendario_corso', return_value=True):
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    status_future = pool.submit(admin_request, True)
+                    assert first_lock.wait(10)
+                    merge_future = pool.submit(admin_request, False)
+                    try:
+                        deadline = time.monotonic() + 5
+                        waiting = False
+                        while time.monotonic() < deadline:
+                            with engine.connect() as connection:
+                                waiting = connection.execute(text('SELECT count(*) FROM pg_locks WHERE NOT granted')).scalar_one() > 0
+                            if waiting:
+                                break
+                            time.sleep(.02)
+                        assert waiting, 'Merge did not wait for the other administrative transaction'
+                    finally:
+                        release_status.set()
+                    assert status_future.result(timeout=15).status_code == 302
+                    assert merge_future.result(timeout=15).status_code == 302
+        finally:
+            release_status.set()
+            event.remove(application_engine, 'after_cursor_execute', pause_first_lock)
+        with site.app.app_context():
+            assert site.db.session.get(site.IscrizioneCorso, item_id).corso_id == target_id
+            assert site._posti_attivi_corso(target_id) == 1
+        print('3 overlapping route races passed; 2 open day PostgreSQL cases passed; admin merge/status race passed')
     finally:
         with site.app.app_context():
             site.db.session.remove()

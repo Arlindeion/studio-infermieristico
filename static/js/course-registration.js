@@ -61,6 +61,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (participationSelect && secondParticipantFields) {
         const secondParticipantName = secondParticipantFields.querySelector('[name="nome_secondo_partecipante"]');
         const secondParticipantTaxCode = secondParticipantFields.querySelector('[name="codice_fiscale_secondo_partecipante"]');
+        const secondParticipantEmail = secondParticipantFields.querySelector('[name="second_email"]');
 
         function updateSecondParticipantFields() {
             const isCouple = participationSelect.value.toLowerCase().startsWith('coppia');
@@ -68,9 +69,11 @@ document.addEventListener('DOMContentLoaded', function() {
             secondParticipantName.disabled = !isCouple;
             secondParticipantName.required = isCouple;
             secondParticipantTaxCode.disabled = !isCouple;
+            if (secondParticipantEmail) secondParticipantEmail.disabled = !isCouple;
             if (!isCouple) {
                 clearFieldError(secondParticipantName);
                 clearFieldError(secondParticipantTaxCode);
+                clearFieldError(secondParticipantEmail);
             }
         }
 

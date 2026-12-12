@@ -18,7 +18,7 @@
             <p>{% if paziente.telefono %}<a href="tel:{{ paziente.telefono }}">{{ paziente.telefono }}</a>{% else %}Telefono mancante{% endif %}{% if paziente.email %} · <a href="mailto:{{ paziente.email }}">{{ paziente.email }}</a>{% else %} · Email mancante{% endif %}</p>
         </div>
         <div class="admin-patient-header-status">
-            {% if paziente.stato == 'archiviata' %}<span class="admin-patient-badge is-archived">Archiviata</span>{% elif paziente.anagrafica_da_verificare %}<span class="admin-patient-badge is-review">Da verificare</span>{% else %}<span class="admin-patient-badge is-active">Attiva</span>{% endif %}
+            {% if paziente.stato == 'archiviata' %}<span class="admin-patient-badge is-archived">Archiviata</span>{% elif paziente.anagrafica_da_verificare or contact_reviews %}<span class="admin-patient-badge is-review">Da verificare</span>{% else %}<span class="admin-patient-badge is-active">Attiva</span>{% endif %}
             <span class="admin-patient-record-id">Persona #{{ paziente.id }}</span>
         </div>
     </header>
@@ -29,6 +29,29 @@
         <h2 id="duplicate-patient-title">Possibili anagrafiche duplicate</h2>
         <p>Telefono o email coincidono. I record non vengono uniti automaticamente.</p>
         <div class="admin-history-links">{% for duplicato in duplicati %}<a href="{{ url_for('dettaglio_paziente_admin', id=duplicato.id) }}"><span>Paziente #{{ duplicato.id }}</span><strong>{{ duplicato.nome_completo }}</strong><small>{{ duplicato.telefono or 'Telefono non indicato' }}{% if duplicato.email %} · {{ duplicato.email }}{% endif %}</small></a>{% endfor %}</div>
+    </section>
+    {% endif %}
+
+    {% if contact_reviews %}
+    <section class="admin-surface admin-duplicate-warning" aria-labelledby="contact-review-title">
+        <p class="admin-eyebrow">Verifica amministrativa</p>
+        <h2 id="contact-review-title">Nuovi recapiti da verificare</h2>
+        <p>I dati ricevuti sono diversi da quelli in anagrafica. I recapiti principali restano invariati finché non decidi.</p>
+        {% for review in contact_reviews %}
+        <article class="admin-consent-item">
+            <div><h3>{{ 'Telefono' if review.contact_type == 'telefono' else 'Email' }}</h3>
+                <p>Principale attuale: <strong>{{ paziente.telefono if review.contact_type == 'telefono' else paziente.email }}</strong></p>
+                <p>Nuovo dato: <strong>{{ review.proposed_value }}</strong> · {{ review.created_at|local_timestamp }}</p></div>
+            {% if paziente.stato == 'attiva' %}
+            <form method="post" action="{{ url_for('resolve_patient_contact_review', id=paziente.id, review_id=review.id) }}" class="admin-form-stack">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <button class="btn" name="action" value="replace" type="submit">Sostituisci il principale</button>
+                <button class="btn btn-linea" name="action" value="add" type="submit">Aggiungi come altro recapito</button>
+                <button class="btn btn-linea" name="action" value="dismiss" type="submit">Scarta il nuovo dato</button>
+            </form>
+            {% endif %}
+        </article>
+        {% endfor %}
     </section>
     {% endif %}
 
@@ -47,9 +70,10 @@
                 <section class="admin-surface">
                     <p class="admin-eyebrow">Contatti principali</p><h2>Recapiti</h2>
                     <dl class="admin-facts admin-patient-contact-facts"><div><dt>Telefono</dt><dd>{% if paziente.telefono %}<a href="tel:{{ paziente.telefono }}">{{ paziente.telefono }}</a>{% else %}Da aggiungere{% endif %}</dd></div><div><dt>Email</dt><dd>{% if paziente.email %}<a href="mailto:{{ paziente.email }}">{{ paziente.email }}</a>{% else %}Da aggiungere{% endif %}</dd></div></dl>
+                    {% for contact in paziente.recapiti if not contact.principale and not contact.archiviato_il %}<p>Altro {{ 'telefono' if contact.tipo == 'telefono' else 'indirizzo email' }}: <a href="{{ 'tel:' if contact.tipo == 'telefono' else 'mailto:' }}{{ contact.valore }}">{{ contact.valore }}</a></p>{% endfor %}
                 </section>
                 <aside class="admin-surface admin-patient-quality">
-                    <p class="admin-eyebrow">Qualità dei dati</p><h2>{% if paziente.anagrafica_da_verificare %}Verifica richiesta{% elif not paziente.telefono or not paziente.email %}Recapiti incompleti{% else %}Scheda aggiornata{% endif %}</h2>
+                    <p class="admin-eyebrow">Qualità dei dati</p><h2>{% if paziente.anagrafica_da_verificare or contact_reviews %}Verifica richiesta{% elif not paziente.telefono or not paziente.email %}Recapiti incompleti{% else %}Scheda aggiornata{% endif %}</h2>
                     <ul><li class="{% if paziente.nome and paziente.cognome %}is-complete{% else %}is-missing{% endif %}">Nome e cognome</li><li class="{% if paziente.telefono %}is-complete{% else %}is-missing{% endif %}">Telefono</li><li class="{% if paziente.email %}is-complete{% else %}is-missing{% endif %}">Email</li><li class="{% if paziente.codice_fiscale %}is-complete{% else %}is-missing{% endif %}">Codice fiscale</li></ul>
                     {% if paziente.stato == 'attiva' %}<button class="btn-azione blu" type="button" data-open-patient-tab="profile">Controlla l’anagrafica</button>{% endif %}
                 </aside>

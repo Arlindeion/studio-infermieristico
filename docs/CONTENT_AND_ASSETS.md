@@ -1,5 +1,7 @@
 # Contenuti e materiali
 
+- 12 dicembre 2026, H1 approvati e applicati localmente nel ramo completo: homepage «Corsi per genitori a Montesilvano e consulenza del sonno infantile»; pagina sonno «Consulenza del sonno infantile online». «Capire prima di cambiare.» resta come sottotitolo introduttivo della pagina sonno.
+
 - 10 dicembre 2026, ramo completo: l'email di promemoria delle prestazioni usa «Promemoria appuntamento» e «Ti ricordiamo il tuo appuntamento», con data e ora esplicite. Rimosso «domani» per mantenere corretto il testo anche nei recuperi SMTP e nelle finestre vicine alla mezzanotte.
 
 - 29 novembre 2026. La FAQ della vetrina riprende dal sito completo indirizzo, recapito e modalità della consulenza sul sonno. I titoli di homepage e pagina sonno distinguono la sede di Montesilvano dal servizio online nazionale. Le descrizioni dei corsi distinguono open day, Baby First Aid e incontro sonno di gruppo.
@@ -378,8 +380,8 @@ sarà pronta: non è sufficiente cambiare una frase della landing.
 
 **Riscontri sul testo attuale:**
 
-- La FAQ della landing promette rate tramite il gestore e, se rifiutate, pagamento per fasi concordate. Il pagamento per fasi non è confermato da D-153 e va sostituito con le modalità effettivamente offerte.
-- Le condizioni sonno attuali, sezione 3, prevedono pagamento intero Nexi ed escludono PayPal/rate: serve una nuova versione coerente con D-153, preservando quella accettata dagli ordini storici.
+- Correzione approvata il 12 dicembre e applicata localmente: FAQ senza pagamento per fasi; rate offerte e approvate da PayPal soltanto per i percorsi da 200/320 EUR, quando il metodo è disponibile. La mirata da 75 EUR resta solo Nexi.
+- Condizioni sonno aggiornate localmente alla versione del 12 dicembre 2026 per la stessa distinzione dei metodi, mantenendo versione registrata e testo precedente nei PDF delle accettazioni del 19 novembre 2026. Configurazione e collaudo PayPal restano da completare.
 - Conferma manuale della call, durata indicativa di 20 minuti e prezzi 75/200/320 EUR sono coerenti fra offerta e condizioni esistenti. La modalità Meet e il link nei soli reminder sono invece requisiti da implementare, non funzioni già certificate.
 - Il confine educativo, l’assenza di diagnosi e di risultati garantiti e il rinvio al pediatra sono già dichiarati. La FAQ sul sonno sicuro parla correttamente di riduzione del rischio SIDS e rimanda al Ministero della Salute.
 
@@ -433,3 +435,11 @@ Fonti di riscontro: `templates/consulenze_online.html`,
 `templates/prenota_call_sonno.html`, `sleep_terms.py`,
 [PayPal per gli esercenti](https://www.paypal.com/it/business/accept-payments/installment-payments),
 [Ministero della Salute, SIDS](https://www.salute.gov.it/new/it/tema/salute-del-bambino-e-delladolescente/sids/).
+
+## Interfaccia amministrativa della revisione — 12 dicembre 2026
+
+Introdotte le azioni «Sostituisci il principale», «Aggiungi come altro recapito», «Scarta il nuovo dato» e il popup «Capienza raggiunta», secondo [D-157](DECISIONS.md#d-157--verifiche-amministrative-e-correzioni-della-revisione-completa). Le quote e i testi commerciali restano quelli delle decisioni vigenti; nessuna nuova immagine o testimonianza introdotta.
+
+### Precisazioni successive alla revisione SEO — 12 dicembre 2026
+
+Nel laboratorio di svezzamento con un bambino, il testo distingue acconto/saldo di 12/13 EUR con un adulto e 17/18 EUR con due adulti, secondo D-151. La FAQ sulle prestazioni precisa che domicilio, zona e fattibilità richiedono contatto e valutazione manuale. I testi di approfondimento Baby First Aid e incontro sonno saranno forniti in seguito dal committente.

@@ -1975,3 +1975,69 @@ commissione dell’esercente.
 L’ammissibilità della consulenza sonno, l’esclusività del percorso rateale,
 le commissioni effettive e il funzionamento del conto non sono certificati da
 questa ricerca. Il successivo chiarimento [D-156](DECISIONS.md#d-156--importi-sonno-e-formule-ammesse-alla-rateizzazione) conferma Nexi e PayPal per il sito; questo confronto non avvia integrazioni Scalapay o Alma.
+
+## Migrazione delle verifiche recapiti — 12 dicembre 2026
+
+Il ramo completo introduce `a157c012d901`, successiva a `f4a2d9c61305`: aggiunge `patient_contact_review` con indice univoco delle proposte pendenti. Nessun recapito o ordine storico viene modificato dalla migrazione. Il preflight riconosce entrambe le revisioni e richiede la nuova tabella quando la revisione è già applicata.
+
+Migrazione e `flask db check` vanno eseguiti su un database sintetico o una copia autorizzata. Questa sessione non applica la migrazione al database locale operativo né al servizio pubblico. Prima del futuro rilascio del ramo completo occorrerà applicare la migrazione con la normale procedura di backup e deploy, su ordine esplicito. La vetrina resta invariata.
+
+Comportamento amministrativo approvato: [D-157](DECISIONS.md#d-157--verifiche-amministrative-e-correzioni-della-revisione-completa).
+
+### Preparazione GA4 per la vetrina — 12 dicembre 2026
+
+Il committente ha richiesto di iniziare la configurazione Analytics già con la
+vetrina. Questa preparazione non autorizza il deploy del sito completo o una
+modifica a `main`. Usare lo stesso stream web del dominio definitivo anche dopo
+il passaggio al sito completo, mantenendo distinti i clic dalle richieste concluse.
+
+Configurazione salvata e verificata nell’interfaccia Google il 12 dicembre 2026:
+
+- Account Google titolare scelto dal committente: `sc.studioinfermieristico@gmail.com`.
+- Account Analytics: `SC Studio` (`420261338`); proprietà:
+  `S.C. Studio Infermieristico` (`569469098`).
+- Stream web: `SC Studio`, `https://scstudioinfermieristico.it/`;
+  ID stream `16537396955`, ID misurazione **`G-28DCWD5XPG`**.
+  Questi identificativi non sono credenziali.
+- Fuso `Europe/Rome`, valuta EUR; nessun collegamento Ads, Google Signals,
+  dati forniti dagli utenti o personalizzazione pubblicitaria. Condivisioni
+  facoltative dei dati disattivate.
+- Misurazione avanzata disattivata: niente raccolta automatica di interazioni
+  con moduli, ricerche, download o URL dei link esterni. Le visualizzazioni sono
+  inviate dalla configurazione del tag, con URL e titolo controllati dal sito.
+- Conservazione eventi e dati utente: due mesi, senza rinnovo su nuova attività.
+- Dati granulari di posizione/dispositivo disattivati; personalizzazione annunci
+  non consentita in tutte le 307 regioni. Google Signals non attivato; i dati
+  forniti dagli utenti risultano non disponibili per la categoria `Salute`.
+- Dimensione personalizzata salvata: `Nome CTA`, ambito Evento, parametro
+  `conversion_name`, per leggere il nome della CTA. `conversion_click` misura soltanto intenzione: non marcarlo
+  come iscrizione, acquisto o richiesta completata. Gli eventi di completamento
+  saranno progettati e collaudati con i relativi flussi del sito completo.
+- Non aggiungere filtri distruttivi immediati: verificare prima il traffico di
+  prova e quello interno con filtri in stato di test.
+
+Protezioni predisposte localmente nel ramo completo: elenco chiuso di pagine
+pubbliche in `ANALYTICS_PUBLIC_PAGES`; ID assente sulle altre pagine e sui POST.
+Admin, prenotazioni, questionari, offerte private, richieste di interesse e
+aziende, esiti e pagine non trovate sono esclusi. Le CTA inviano soltanto nome
+statico e percorso pubblico; non inviano URL di destinazione, testo dei moduli,
+identificativi personali o token. `page_location` è costruito dall'origine
+pubblica e dal percorso ammesso, senza query/frammenti; il referrer è limitato
+alla sola origine. I nuovi cookie GA sono limitati all'host; la revoca imposta
+anche il flag di disabilitazione della proprietà caricata.
+
+Stato aggiornato: account, proprietà e stream creati; il committente ha completato
+il passaggio dei termini nell’interfaccia durante la configurazione. La home GA4
+segnala che non sono stati ricevuti dati e lo stream segnala raccolta non attiva.
+ID non impostato sul servizio operativo e nessun deploy eseguito. Prima della
+raccolta reale restano validazione dell’informativa/configurazione, pubblicazione
+della sola integrazione autorizzata e collaudo nel dominio definitivo. Lo snippet
+generico proposto da Google non va incollato direttamente nei template: usare
+l’integrazione esistente subordinata al consenso e alle pagine ammesse. Applicare una
+patch circoscritta alla vetrina soltanto con autorizzazione pertinente, preservando
+il vincolo su `main` e senza distribuire per questo il ramo completo. Non serve
+rendere pubblico il sito completo per iniziare la preparazione GA4.
+
+Riferimenti tecnici: [configurazione dei parametri GA4](https://developers.google.com/analytics/devguides/collection/ga4/reference/config),
+[eventi della misurazione avanzata](https://support.google.com/analytics/answer/9216061),
+[consenso base](https://developers.google.com/tag-platform/security/guides/consent?consentmode=basic).

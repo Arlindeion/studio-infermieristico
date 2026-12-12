@@ -43,9 +43,10 @@ EXPECTED_TABLES = {
     'sandbox_payment_attempt',
     'sandbox_course_payment_attempt',
     'nexi_payment_attempt',
+    'patient_contact_review',
 }
 
-LATEST_REVISION = 'f4a2d9c61305'
+LATEST_REVISION = 'a157c012d901'
 PATIENT_CUTOVER_REVISION = 'd4a7c2e9f610'
 
 

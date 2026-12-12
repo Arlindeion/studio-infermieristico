@@ -3,6 +3,8 @@
 {% set admin_endpoint = request.endpoint or '' %}
 {% if admin_endpoint == 'dettaglio_paziente_admin' %}
     {% set admin_active_section = 'pazienti' %}
+{% elif admin_endpoint in ['aggiorna_stato_iscrizione_corso', 'aggiungi_iscrizione_corso_manuale', 'unisci_corso_admin', 'sposta_iscrizione_corso_admin'] %}
+    {% set admin_active_section = 'corsi' %}
 {% elif admin_endpoint in ['modifica_call_sonno_admin', 'visualizza_questionario_sonno_admin'] %}
     {% set admin_active_section = 'call-sonno' %}
 {% elif admin_endpoint == 'modifica_appuntamento' %}

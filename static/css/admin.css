@@ -3511,6 +3511,7 @@ button.admin-inline-link {
     box-shadow: 0 20px 56px var(--verde-scuro-a20);
     color: var(--testo);
     max-width: min(640px, calc(100% - 2rem));
+    margin: auto;
     padding: 0;
     width: 100%;
 }

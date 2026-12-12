@@ -66,3 +66,28 @@ test('il pulsante usa i posti richiesti e la disponibilità della data scelta', 
     assert.equal(button.disabled, false);
     assert.equal(button.textContent, 'Richiedi un posto in lista d’attesa');
 });
+
+test('una seconda email errata non blocca il passaggio da coppia a singolo', () => {
+    const group = {classList: {remove() {}}, querySelector() {return null;}};
+    function field() {return {disabled: false, value: '', closest() {return group;}, removeAttribute() {}};}
+    const fields = {nome_secondo_partecipante: field(), codice_fiscale_secondo_partecipante: field(), second_email: field()};
+    const panel = {hidden: false, querySelector(selector) {return fields[selector.match(/name="([^"]+)"/)[1]];}};
+    let update;
+    const participation = {value: 'Singolo 34 euro', addEventListener(event, callback) {update = callback;}};
+    const document = {
+        addEventListener(event, callback) {callback();},
+        querySelector(selector) {return selector === '[data-second-participant-fields]' ? panel : null;},
+        getElementById(id) {return id === 'partecipazione' ? participation : null;},
+    };
+    require('node:vm').runInNewContext(script, {document});
+    assert.equal(fields.second_email.disabled, true);
+    participation.value = 'Coppia 60 euro'; update();
+    fields.second_email.value = 'abc';
+    assert.equal(fields.second_email.disabled, false);
+    participation.value = 'Singolo 34 euro'; update();
+    assert.equal(panel.hidden, true);
+    assert.equal(fields.second_email.disabled, true);
+    participation.value = 'Coppia 60 euro'; update();
+    assert.equal(fields.second_email.disabled, false);
+    assert.equal(fields.second_email.value, 'abc');
+});

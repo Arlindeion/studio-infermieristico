@@ -1,6 +1,8 @@
 """Full-site course offers effective 28 November 2026. Monetary values are cents."""
 VERSION = '2026-11-28'
 UPDATED_LABEL = '28 novembre 2026'
+WEANING_VERSION = '2026-12-12'
+WEANING_UPDATED_LABEL = '12 dicembre 2026'
 NAMES = {
     'disostruzione-pediatrica': 'Disostruzione pediatrica e tagli sicuri',
     'bls-d': 'BLS-D',
@@ -14,7 +16,7 @@ RECOVERY = 'Con il preavviso richiesto, l’acconto vale per l’edizione immedi
 PRICES = {
     'disostruzione-pediatrica': 'Una persona paga 34 €, con 17 € di acconto. Due persone insieme pagano 60 €, con 30 € di acconto.',
     'bls-d': 'Ogni partecipante paga 65 €, con 30 € di acconto e 35 € di saldo. Una prenotazione di gruppo richiede i dati di tutti e un unico pagamento degli acconti.',
-    'svezzamento': 'Un bambino con un adulto paga 25 €. Con un secondo adulto la quota totale è 35 €. L’acconto è di 12 € in entrambi i casi.',
+    'svezzamento': 'Un bambino con un adulto paga 25 €. Con un secondo adulto la quota totale è 35 €. L’acconto è di 12 € con un adulto e di 17 € con due adulti.',
     'baby-first-aid': 'Ogni adulto paga 20 €, con 10 € di acconto e 10 € di saldo. Per più adulti gli acconti si versano insieme.',
     'incontro-sonno': 'Una persona paga 20 €, con 10 € di acconto. Una coppia paga 35 €, con 15 € di acconto. Ogni prenotazione corrisponde a un questionario.',
 }
@@ -33,7 +35,7 @@ def edition_key(edition):
 
 def uses_catalog_fees(details):
     version = details.get('condizioni_corso_versione')
-    return version == VERSION or (version is None and bool(details.get('offer_quote')))
+    return version in (VERSION, WEANING_VERSION) or (version is None and bool(details.get('offer_quote')))
 
 
 def catalog_quote(kind, people=1):
@@ -46,7 +48,7 @@ def catalog_quote(kind, people=1):
     elif kind == 'baby-first-aid':
         total, due = 2000 * people, 1000 * people
     elif kind == 'svezzamento':
-        total, due = 2500 if people == 1 else 3500, 1200
+        total, due = (2500, 1200) if people == 1 else (3500, 1700)
     elif kind == 'incontro-sonno':
         total, due = (2000, 1000) if people == 1 else (3500, 1500)
     else:
@@ -58,7 +60,8 @@ def catalog_quote(kind, people=1):
 def terms_document(kind):
     slug = {'disostruzione-pediatrica': 'disostruzione', 'bls-d': 'blsd'}.get(kind, kind)
     return dict(key=kind, slug=slug, title='Condizioni di iscrizione · ' + NAMES[kind],
-                version=VERSION, updated_label=UPDATED_LABEL, sections=(
+                version=WEANING_VERSION if kind == 'svezzamento' else VERSION,
+                updated_label=WEANING_UPDATED_LABEL if kind == 'svezzamento' else UPDATED_LABEL, sections=(
                     ('Quota e conferma', (PRICES[kind], 'Il posto è confermato dopo la verifica del pagamento Nexi. Il saldo si versa il giorno del corso.')),
                     ('Rinuncia e recupero', POLICIES[kind]),
                     ('Contatti e annullamento dello Studio', ('Comunica la rinuncia a info@scstudioinfermieristico.it o al 380 631 7175. Se lo Studio annulla l’edizione, o propone una nuova sede o data che non accetti, hai diritto al rimborso integrale dell’acconto. Restano salvi i diritti inderogabili del consumatore.',)),

@@ -125,6 +125,14 @@
                 if (individualEntry) seats.value = '1';
                 toggle(form.querySelector('[data-individual-entry-note]'), individualEntry);
                 toggle(form.elements.partecipazione.closest('.form-gruppo'), !individualEntry);
+                const countedParticipation = paid && ['disostruzione-pediatrica', 'incontro-sonno'].includes(option.dataset.corsoTipo);
+                toggle(form.querySelector('[data-manual-participant-count]'), countedParticipation);
+                if (countedParticipation) {
+                    toggle(form.elements.partecipazione.closest('.form-gruppo'), false);
+                    const count = Number(form.elements.participant_count.value);
+                    seats.readOnly = true;
+                    seats.value = option.dataset.corsoTipo === 'incontro-sonno' ? '1' : String(count);
+                }
                 toggle(form.querySelector('[data-academy-participant]'), paid && academy);
                 toggle(form.querySelector('[data-manual-payment]'), paid);
                 toggle(form.querySelector('[data-invoice-fields]'), paid);

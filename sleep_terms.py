@@ -1,7 +1,7 @@
 """Versioned public terms for the infant sleep consultation workflow."""
 
-SLEEP_TERMS_VERSION = '2026-11-19'
-SLEEP_TERMS_UPDATED_LABEL = '19 novembre 2026'
+SLEEP_TERMS_VERSION = '2026-12-12'
+SLEEP_TERMS_UPDATED_LABEL = '12 dicembre 2026'
 
 
 SLEEP_TERMS_SECTIONS = [
@@ -34,8 +34,8 @@ SLEEP_TERMS_SECTIONS = [
             '<strong>Percorso sonno con affiancamento: 320 €</strong>, di cui 200 € per il percorso e 120 € per il supporto WhatsApp.',
         ],
         'paragraphs_after': [
-            'Il pagamento è integrale e avviene sulla pagina protetta Nexi raggiungibile dalla proposta privata. La conferma del servizio e l’invio del questionario seguono la verifica del pagamento.',
-            'PayPal, bonifico e pagamenti rateizzati non sono proposti per i nuovi acquisti sul sito. Se il pagamento non viene completato o risulta soltanto autorizzato, il servizio resta in attesa di conferma.',
+            'Per la Consulenza mirata da 75 € è previsto solo Nexi. Per il Percorso sonno personalizzato da 200 € e il Percorso sonno con affiancamento da 320 € sono previsti Nexi oppure PayPal, quando disponibile nel collegamento privato di pagamento. La conferma del servizio e l’invio del questionario seguono la verifica del pagamento.',
+            'Per i percorsi da 200 € e 320 €, l’eventuale pagamento a rate è offerto da PayPal ed è soggetto alla disponibilità del servizio e all’approvazione di PayPal. Lo Studio non offre pagamenti per fasi concordate. Se il pagamento non viene completato o risulta soltanto autorizzato, il servizio resta in attesa di conferma.',
         ],
     },
     {
@@ -160,3 +160,13 @@ SLEEP_TERMS_SECTIONS = [
         ],
     },
 ]
+
+
+def sections_for_version(version):
+    """Keep the prior accepted payment terms when regenerating its PDF."""
+    if version != '2026-11-19':
+        return SLEEP_TERMS_SECTIONS
+    from copy import deepcopy
+    sections = deepcopy(SLEEP_TERMS_SECTIONS)
+    sections[2]['paragraphs_after'] = ['Il pagamento è integrale e avviene sulla pagina protetta Nexi raggiungibile dalla proposta privata. La conferma del servizio e l’invio del questionario seguono la verifica del pagamento.', 'PayPal, bonifico e pagamenti rateizzati non sono proposti per i nuovi acquisti sul sito. Se il pagamento non viene completato o risulta soltanto autorizzato, il servizio resta in attesa di conferma.']
+    return sections

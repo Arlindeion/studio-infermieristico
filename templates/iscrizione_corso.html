@@ -454,7 +454,7 @@
                 <input type="text" id="nome_secondo_partecipante" name="nome_secondo_partecipante" value="{{ form_data.get('nome_secondo_partecipante', '') }}" maxlength="100"{% if partecipazione_coppia %} required{% else %} disabled{% endif %}>
             </div>
             <div class="form-gruppo">
-                <label>Email del secondo partecipante per i promemoria (facoltativa) <input type="email" name="second_email" maxlength="100" value="{{ form_data.get('second_email','') }}"></label>
+                <label>Email del secondo partecipante per i promemoria (facoltativa) <input type="email" name="second_email" maxlength="100" value="{{ form_data.get('second_email','') }}"{% if not partecipazione_coppia %} disabled{% endif %}></label>
                 <label for="codice_fiscale_secondo_partecipante">Codice fiscale secondo partecipante</label>
                 <input type="text" id="codice_fiscale_secondo_partecipante" name="codice_fiscale_secondo_partecipante" value="{{ form_data.get('codice_fiscale_secondo_partecipante', '') }}" maxlength="32"{% if not partecipazione_coppia %} disabled{% endif %}>
             </div>
@@ -632,5 +632,5 @@
     </form>
     {% endif %}
 </section>
-{% if not showcase_mode %}<script src="{{ url_for('static', filename='js/course-editions.js') }}" defer></script>{% endif %}
+{% if not showcase_mode %}<script src="{{ url_for('static', filename='js/course-editions.js') }}?v=1.1" defer></script>{% endif %}
 {% endblock %}

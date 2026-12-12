@@ -1,0 +1,63 @@
+"""Approved copy and checkout consistency after the local SEO audit."""
+import course_catalog as catalog
+import app as site
+from tests.billing_samples import BILLING_FORM
+from tests.test_nexi_checkout import client, gateway, csrf, attempt
+
+
+def test_sleep_copy_matches_paypal_scope_without_internal_installments(client):
+    page = client.get('/consulenze-online').text
+    assert 'per fasi concordate' not in page
+    assert 'PayPal' in page and 'approvazione di PayPal' in page
+    terms = client.get('/condizioni-consulenza-sonno').text
+    assert '12 dicembre 2026' in terms and 'PayPal' in terms
+    assert 'PayPal, bonifico e pagamenti rateizzati non sono proposti' not in terms
+    assert 'Consulenza mirata' in terms and 'solo Nexi' in terms
+
+
+def test_weaning_two_adults_quote_and_versioned_terms():
+    assert catalog.catalog_quote('svezzamento', 1)['due_cents'] == 1200
+    quote = catalog.catalog_quote('svezzamento', 2)
+    assert (quote['total_cents'], quote['due_cents'], quote['balance_cents']) == (3500, 1700, 1800)
+    terms = catalog.terms_document('svezzamento')
+    assert terms['version'] == '2026-12-12'
+    assert '17 €' in str(terms['sections'])
+    assert catalog.uses_catalog_fees({'condizioni_corso_versione': '2026-11-28'})
+    assert catalog.uses_catalog_fees({'condizioni_corso_versione': terms['version']})
+
+
+def test_weaning_public_checkout_charges_updated_deposit(client, gateway):
+    course = site.Corso(tipo='laboratorio-infanzia', weaning=True, titolo='Laboratorio sintetico',
+        data='2028-05-12', ora='10:00', stato='Aperto', capienza_massima=8)
+    site.db.session.add(course)
+    site.db.session.commit()
+    path = '/iscrizione-corsi/svezzamento'
+    form = dict(BILLING_FORM, _csrf_token=csrf(client,path), nome='Persona Sintetica',
+        telefono='3330000000', email='test@example.invalid', codice_fiscale='SYNTHETIC0000',
+        data_corso=str(course.id), partecipazione='Iscrizione individuale', weaning_adults='2',
+        age_months='9', weaning_started='No', known_allergies='No', allergy_consent='on',
+        weaning_declaration='on', condizioni_corso='on', consenso_privacy='on')
+    assert client.post(path,data=form).status_code == 303
+    assert attempt().amount_cents == 1700
+    registration = site.db.session.get(site.IscrizioneCorso, attempt().registration_id)
+    assert registration.extra_dict()['offer_quote']['balance_cents'] == 1800
+
+
+def test_domiciliary_care_faq_points_to_manual_contact(client):
+    page = client.get('/faq').text
+    assert 'Per gli interventi a domicilio contatta lo studio' in page
+    assert 'zona e fattibilità' in page
+
+
+def test_previous_sleep_terms_remain_in_regenerated_pdf(monkeypatch):
+    from types import SimpleNamespace
+    capture = {}
+    def capture_pdf(title, lines):
+        capture['text'] = '\n'.join(lines)
+        return b'pdf'
+    monkeypatch.setattr(site, '_crea_pdf_testuale', capture_pdf)
+    call = SimpleNamespace(condizioni_versione='2026-11-19', formula_scelta='mirata',
+        prezzo_centesimi=7500, metodo_pagamento='nexi', avvio_anticipato=False)
+    site.crea_pdf_condizioni_sonno(call)
+    assert 'Versione: 2026-11-19' in capture['text']
+    assert 'PayPal, bonifico e pagamenti rateizzati non sono proposti' in capture['text']

@@ -83,6 +83,7 @@ from patient_data import (
 )
 from sleep_terms import (
     SLEEP_TERMS_SECTIONS,
+    sections_for_version,
     SLEEP_TERMS_UPDATED_LABEL,
     SLEEP_TERMS_VERSION,
 )
@@ -257,10 +258,31 @@ talisman = Talisman(
 )
 
 
+# Only fixed public pages can initialize GA4; new routes are excluded by default.
+ANALYTICS_PUBLIC_PAGES = {
+    '/': 'S.C. Studio Infermieristico',
+    '/chi-sono': 'Selene Campetta',
+    '/faq': 'Domande frequenti',
+    '/consulenze-online': 'Consulenza del sonno infantile',
+    '/prestazioni-infermieristiche': 'Prestazioni infermieristiche',
+    '/iscrizione-corsi': 'Corsi in presenza',
+    '/corso-accompagnamento-nascita': 'Open day percorso nascita',
+    '/iscrizione-corsi/blsd': 'Corso BLS-D',
+    '/iscrizione-corsi/disostruzione-pediatrica': 'Disostruzione pediatrica',
+    '/iscrizione-corsi/accompagnamento-nascita': 'Open day percorso nascita',
+    '/iscrizione-corsi/laboratorio-infanzia': 'Laboratori infanzia',
+    '/iscrizione-corsi/svezzamento': 'Laboratorio di svezzamento',
+    '/iscrizione-corsi/baby-first-aid': 'Baby First Aid',
+    '/iscrizione-corsi/incontro-sonno': 'Incontro sul sonno infantile',
+}
+
+
 @app.context_processor
 def inject_tracking_config():
+    analytics_title = ANALYTICS_PUBLIC_PAGES.get(request.path) if request.method == 'GET' else None
     return {
-        'google_analytics_id': app.config.get('GOOGLE_ANALYTICS_ID'),
+        'google_analytics_id': app.config.get('GOOGLE_ANALYTICS_ID') if analytics_title else None,
+        'analytics_page_title': analytics_title,
         'public_url': public_url,
         'prestazioni_categorie': PRESTAZIONI_CATEGORIE,
         'servizi_prenotabili': SERVIZI_PRENOTABILI,
@@ -639,7 +661,7 @@ FAQ_ITEMS = [
     {
         'id': 'prestazioni-disponibili',
         'question': 'Quali prestazioni infermieristiche posso prenotare?',
-        'answer': 'Puoi richiedere iniezioni intramuscolari e sottocutanee, flebo e terapie infusionali, medicazioni semplici o complesse, controllo dei parametri vitali, assistenza domiciliare e supporto nella gestione della terapia farmacologica.',
+        'answer': 'Puoi richiedere iniezioni intramuscolari e sottocutanee, flebo e terapie infusionali, medicazioni semplici o complesse, controllo dei parametri vitali, assistenza domiciliare e supporto nella gestione della terapia farmacologica. Per gli interventi a domicilio contatta lo studio: zona e fattibilità vengono valutate prima di fissare l’appuntamento.',
         'link_href': '/prestazioni-infermieristiche',
         'link_text': 'Vedi le prestazioni',
     },
@@ -2362,6 +2384,25 @@ class RecapitoPersona(db.Model):
     )
 
 
+class PatientContactReview(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    patient_id = db.Column(db.Integer, db.ForeignKey('persona.id', ondelete='RESTRICT'), nullable=False, index=True)
+    contact_type = db.Column(db.String(20), nullable=False)
+    proposed_value = db.Column(db.String(254), nullable=False)
+    normalized_value = db.Column(db.String(254), nullable=False)
+    status = db.Column(db.String(20), nullable=False, default='pending', server_default='pending')
+    created_at = db.Column(db.DateTime, nullable=False, default=utc_now)
+    resolved_at = db.Column(db.DateTime)
+    resolved_by_admin_id = db.Column(db.Integer, db.ForeignKey('admin.id', ondelete='SET NULL'))
+    __table_args__ = (
+        db.CheckConstraint("contact_type IN ('telefono','email')", name='ck_contact_review_type'),
+        db.CheckConstraint("status IN ('pending','accepted','added','dismissed')", name='ck_contact_review_status'),
+        db.Index('uq_pending_patient_contact_review', 'patient_id', 'contact_type', 'normalized_value',
+                 unique=True, sqlite_where=sql_text("status = 'pending'"),
+                 postgresql_where=sql_text("status = 'pending'")),
+    )
+
+
 class RelazionePersona(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     persona_assistita_id = db.Column(db.Integer, db.ForeignKey('persona.id', name='fk_relazione_persona_assistita', ondelete='RESTRICT'), nullable=False)
@@ -3230,6 +3271,7 @@ def applica_conservazione_privacy(adesso=None):
     ):
         if _persona_v2_ha_pratiche_identificabili(persona):
             continue
+        PatientContactReview.query.filter_by(patient_id=persona.id).delete(synchronize_session=False)
         RecapitoPersona.query.filter_by(persona_id=persona.id).delete(
             synchronize_session=False
         )
@@ -5126,7 +5168,7 @@ def _testo_legale_semplice(value):
 
 def crea_pdf_condizioni_sonno(call):
     righe = [
-        f'Versione: {SLEEP_TERMS_VERSION}',
+        f'Versione: {call.condizioni_versione or SLEEP_TERMS_VERSION}',
         f'Formula: {FORMULE_SONNO.get(call.formula_scelta, call.formula_scelta)}',
         f'Prezzo: {format_euro(call.prezzo_centesimi).replace("€", "EUR")}',
         f'Metodo di pagamento: {call.metodo_pagamento or "Non indicato"}',
@@ -5139,7 +5181,7 @@ def crea_pdf_condizioni_sonno(call):
         'Le presenti condizioni disciplinano la prenotazione, il pagamento e lo svolgimento dei servizi di consulenza sul sonno proposti da S.C. Studio Infermieristico.',
         '',
     ]
-    for section in SLEEP_TERMS_SECTIONS:
+    for section in sections_for_version(call.condizioni_versione):
         righe.append(section['title'])
         righe.extend(_testo_legale_semplice(item) for item in section.get('paragraphs', []))
         righe.extend(f'- {_testo_legale_semplice(item)}' for item in section.get('items', []))
@@ -5182,7 +5224,7 @@ def invia_email_questionario_sonno(call):
             ),
         )
         msg.attach(
-            f'condizioni-consulenza-sonno-{SLEEP_TERMS_VERSION}.pdf',
+            f'condizioni-consulenza-sonno-{call.condizioni_versione or SLEEP_TERMS_VERSION}.pdf',
             'application/pdf',
             crea_pdf_condizioni_sonno(call),
             disposition='attachment',
@@ -6243,6 +6285,60 @@ def _posti_liberi_corso(corso):
     return max(corso.capienza_massima - _posti_attivi_corso(corso.id), 0)
 
 
+def same_course_activity(source, target):
+    if not source or not target or catalog.edition_key(source) != catalog.edition_key(target):
+        return False
+    return source.tipo != 'bls-d' or source.academy_type == target.academy_type
+
+
+app.jinja_env.globals['same_course_activity'] = same_course_activity
+
+
+def lock_course_registration(registration_id, destination_id=None):
+    """Lock editions before registrations, matching merge and public booking order."""
+    source_id = db.session.scalar(db.select(IscrizioneCorso.corso_id).where(IscrizioneCorso.id == registration_id))
+    course_ids = {value for value in (source_id, destination_id) if value is not None}
+    courses = {course.id: course for course in Corso.query.filter(Corso.id.in_(course_ids))
+               .order_by(Corso.id).populate_existing().with_for_update().all()} if course_ids else {}
+    registration = IscrizioneCorso.query.filter_by(id=registration_id).populate_existing().with_for_update().first_or_404()
+    if registration.corso_id != source_id:
+        # A concurrent merge moved it while this request waited for the edition lock.
+        db.session.rollback()
+        abort(409, description='L’iscrizione è stata spostata. Ricarica la pratica prima di riprovare.')
+    return registration, courses
+
+
+def confirm_admin_course_capacity(course, additional_seats, return_url):
+    """Require a fresh acknowledgement before an administrative overbooking."""
+    kind = catalog.edition_key(course)
+    capacity = course.capienza_massima
+    if capacity is None:
+        capacity = catalog.CAPACITY.get(kind)
+    if kind == 'svezzamento':
+        capacity = min(capacity or 8, 8)
+    if capacity is None or additional_seats <= 0:
+        return None
+    occupied = _posti_attivi_corso(course.id)
+    total = occupied + additional_seats
+    if total <= capacity:
+        return None
+    if kind == 'svezzamento':
+        db.session.rollback()
+        flash('Lo svezzamento non può superare la capienza massima di otto bambini.', 'error')
+        return redirect(return_url)
+    snapshot = f'{course.id}:{occupied}:{additional_seats}:{capacity}'
+    if request.form.get('confirm_capacity') == '1' and request.form.get('capacity_snapshot') == snapshot:
+        return None
+    title = course.titolo
+    fields = [(key, value) for key, value in request.form.items(multi=True)
+              if key not in {'confirm_capacity', 'capacity_snapshot'}]
+    # Do not keep provisional patient changes or locks across the confirmation screen.
+    db.session.rollback()
+    return render_template('admin_capacity_confirmation.html', course_title=title,
+        occupied=occupied, capacity=capacity, total=total, capacity_snapshot=snapshot,
+        form_fields=fields, post_url=request.path, return_url=return_url)
+
+
 def online_seat_limit(course):
     """Return the largest booking accepted now, or None for unlimited capacity."""
     kind = catalog.edition_key(course)
@@ -6308,7 +6404,7 @@ def _imposta_recapito_principale(persona, tipo, valore):
 
     recapiti_archiviati = False
     for recapito in attivi:
-        if recapito.valore_normalizzato != normalizzato:
+        if recapito.principale and recapito.valore_normalizzato != normalizzato:
             recapito.principale = False
             recapito.archiviato_il = utc_now()
             recapiti_archiviati = True
@@ -6361,6 +6457,8 @@ def _crea_persona_v2_da_snapshot(nome, telefono='', email='', codice_fiscale='')
 
 
 def _aggiorna_persona_v2_da_snapshot(persona, nome='', telefono='', email='', codice_fiscale=''):
+    # Serialize incoming changes for the same patient, including pending-review deduplication.
+    db.session.query(Persona).filter_by(id=persona.id).with_for_update().first()
     if persona.anagrafica_da_verificare and nome:
         persona.nome = normalize_patient_name(nome)
         persona.cognome = None
@@ -6370,10 +6468,28 @@ def _aggiorna_persona_v2_da_snapshot(persona, nome='', telefono='', email='', co
         if not valore:
             continue
         try:
-            _imposta_recapito_principale(persona, tipo, valore)
+            queue_patient_contact_review(persona, tipo, valore)
         except PatientDataValidationError:
             continue
     return persona
+
+
+def queue_patient_contact_review(patient, contact_type, value):
+    normalizer = normalize_phone_number if contact_type == 'telefono' else normalize_email_address
+    normalized = normalizer(value)
+    if normalized is None:
+        return
+    active = [r for r in patient.recapiti if r.tipo == contact_type and r.archiviato_il is None]
+    if any(r.valore_normalizzato == normalized for r in active):
+        return
+    if not active:
+        _imposta_recapito_principale(patient, contact_type, value)
+        return
+    pending = PatientContactReview.query.filter_by(
+        patient_id=patient.id, contact_type=contact_type, normalized_value=normalized, status='pending').first()
+    if pending is None:
+        db.session.add(PatientContactReview(patient_id=patient.id, contact_type=contact_type,
+                                          proposed_value=value.strip(), normalized_value=normalized))
 
 
 def _possibili_duplicati_persona(persona):
@@ -8385,6 +8501,8 @@ def admin():
         Persona.dati_anonimizzati_il.is_(None),
     )
     pazienti_metriche_lista = pazienti_base_query.all()
+    pending_contact_patient_ids = set(db.session.scalars(
+        db.select(PatientContactReview.patient_id).where(PatientContactReview.status == 'pending')).all())
     pazienti_attivi = [
         paziente for paziente in pazienti_metriche_lista
         if paziente.stato == 'attiva'
@@ -8406,7 +8524,7 @@ def admin():
         'totali': len(pazienti_attivi),
         'da_verificare': sum(
             1 for paziente in pazienti_attivi
-            if paziente.anagrafica_da_verificare
+            if paziente.anagrafica_da_verificare or paziente.id in pending_contact_patient_ids
         ),
         'recapiti_incompleti': sum(
             1 for paziente in pazienti_attivi
@@ -8418,7 +8536,7 @@ def admin():
     if filtro_pazienti == 'verifica':
         pazienti_query = pazienti_query.filter(
             Persona.stato == 'attiva',
-            Persona.anagrafica_da_verificare.is_(True),
+            db.or_(Persona.anagrafica_da_verificare.is_(True), Persona.id.in_(pending_contact_patient_ids)),
         )
     elif filtro_pazienti != 'tutte':
         pazienti_query = pazienti_query.filter(
@@ -8627,6 +8745,7 @@ def admin():
                            filtro_pazienti=filtro_pazienti,
                            ordine_pazienti=ordine_pazienti,
                            metriche_pazienti=metriche_pazienti,
+                           pending_contact_patient_ids=pending_contact_patient_ids,
                            pazienti_in_collisione=pazienti_in_collisione,
                            risultati_ricerca=risultati_ricerca,
                            calendar_search_state=calendar_search_state,
@@ -9090,6 +9209,8 @@ def dettaglio_paziente_admin(id):
     return render_template(
         'admin_paziente.html',
         paziente=paziente,
+        contact_reviews=PatientContactReview.query.filter_by(patient_id=paziente.id, status='pending')
+            .order_by(PatientContactReview.created_at, PatientContactReview.id).all(),
         duplicati=_possibili_duplicati_persona(paziente),
         storico_persona=_storico_persona_admin(paziente),
         consensi_privacy=consensi_privacy,
@@ -9099,6 +9220,39 @@ def dettaglio_paziente_admin(id):
         calendar_requested=calendar_requested,
         calendar_history_state=calendar_history_state,
     )
+
+
+@app.post('/admin/paziente/<int:id>/recapiti/<int:review_id>/decisione')
+@login_required
+def resolve_patient_contact_review(id, review_id):
+    if not _csrf_admin_valido():
+        abort(400)
+    patient = Persona.query.filter_by(id=id, stato='attiva', dati_anonimizzati_il=None).with_for_update().first_or_404()
+    review = PatientContactReview.query.filter_by(id=review_id, patient_id=id).with_for_update().first_or_404()
+    action = request.form.get('action')
+    if action not in {'replace', 'add', 'dismiss'}:
+        abort(400)
+    if review.status != 'pending':
+        abort(409)
+    if action == 'replace':
+        _imposta_recapito_principale(patient, review.contact_type, review.proposed_value)
+    elif action == 'add':
+        existing = RecapitoPersona.query.filter_by(persona_id=id, tipo=review.contact_type,
+                                                   valore_normalizzato=review.normalized_value).first()
+        if existing:
+            existing.archiviato_il = None
+        else:
+            db.session.add(RecapitoPersona(persona=patient, tipo=review.contact_type,
+                valore=review.proposed_value, valore_normalizzato=review.normalized_value, principale=False))
+    review.status = {'replace': 'accepted', 'add': 'added', 'dismiss': 'dismissed'}[action]
+    review.resolved_at = utc_now()
+    review.resolved_by_admin_id = current_user.id
+    patient.aggiornato_il = utc_now()
+    db.session.commit()
+    registra_modifica('patient_contact_review_resolved', 'Persona', id,
+                     {'review_id': review.id, 'contact_type': review.contact_type, 'action': action})
+    flash('Verifica del recapito registrata.', 'success')
+    return redirect(url_for('dettaglio_paziente_admin', id=id))
 
 
 @app.route('/admin/paziente/<int:id>/calendar-decision', methods=['POST'])
@@ -12116,8 +12270,7 @@ def esporta_percorso_accompagnamento_pdf(id):
 @app.route('/admin/iscrizione-corso/aggiungi', methods=['POST'])
 @login_required
 def aggiungi_iscrizione_corso_manuale():
-    token = session.pop('_csrf_token', None)
-    if not token or token != request.form.get('_csrf_token'):
+    if not _csrf_admin_valido():
         flash('Richiesta non valida. Riprova.', 'error')
         return redirect(url_for('admin') + '#admin-corsi')
 
@@ -12255,16 +12408,30 @@ def aggiungi_iscrizione_corso_manuale():
     partecipazione = request.form.get('partecipazione', '').strip() or 'Inserimento manuale'
     if individual_entry:
         partecipazione = 'Iscrizione individuale'
+    participant_count = 1
+    kind = catalog.edition_key(corso)
+    if kind in {'disostruzione-pediatrica', 'incontro-sonno'} and tipo_richiesta != 'ricontatto':
+        raw_count = request.form.get('participant_count', str(_posti_iscrizione_da_partecipazione(partecipazione)))
+        if raw_count not in {'1', '2'}:
+            db.session.rollback()
+            flash('Scegli uno o due partecipanti.', 'error')
+            return redirect(url_for('dettaglio_admin', tipo='Corso', entita_id=corso.id))
+        participant_count = int(raw_count)
+        partecipazione = (('Coppia 60 euro' if participant_count == 2 else 'Singolo 34 euro')
+                         if kind == 'disostruzione-pediatrica' else
+                         ('Coppia 35 euro' if participant_count == 2 else 'Singolo 20 euro'))
     posti = request.form.get('posti', type=int)
     if posti is None or posti < 0:
         posti = _posti_iscrizione_da_partecipazione(partecipazione)
+    if kind in {'disostruzione-pediatrica', 'incontro-sonno'} and tipo_richiesta != 'ricontatto':
+        posti = participant_count if kind == 'disostruzione-pediatrica' else 1
     if tipo_richiesta == 'ricontatto':
         posti = 0
     if extras.get('manual_payment'):
         if not posti:
             flash('Indica almeno un posto per l’iscrizione confermata.', 'error')
             return redirect(url_for('dettaglio_admin', tipo='Corso', entita_id=corso.id))
-        adults = request.form.get('weaning_adults', default=1, type=int) if corso.weaning else None
+        adults = request.form.get('weaning_adults', default=1, type=int) if kind == 'svezzamento' else participant_count
         quote = quote_for_edition(corso, partecipazione, adults)
         if quote:
             extras['offer_quote'] = quote
@@ -12275,19 +12442,14 @@ def aggiungi_iscrizione_corso_manuale():
             elif quote['balance_cents']:
                 extras['balance_cents'] = quote['balance_cents']
 
-    if (posti and not showcase_enabled() and catalog.edition_key(corso) in catalog.CAPACITY
-            and corso.capienza_massima in (None, catalog.CAPACITY[catalog.edition_key(corso)])
-            and not _corso_accetta_prenotazione_online(corso, posti)):
-        flash('La prenotazione supera i posti disponibili per questo corso.', 'error')
-        return redirect(url_for('dettaglio_admin', tipo='Corso', entita_id=corso.id))
-    oltre_limite_online = bool(
-        corso.capienza_massima is not None
-        and _posti_attivi_corso(corso.id) + posti > corso.capienza_massima + 1
-    )
+    if stato not in {'Annullato', 'Lista attesa', 'Invitato'}:
+        capacity_response = confirm_admin_course_capacity(corso, posti,
+            url_for('dettaglio_admin', tipo='Corso', entita_id=corso.id))
+        if capacity_response is not None:
+            return capacity_response
     motivo_superamento = request.form.get('superamento_capienza_motivo', '').strip()
-    if oltre_limite_online and (request.form.get('conferma_superamento_capienza') != '1' or not motivo_superamento):
-        flash('L’admin può superare il limite online, ma deve confermare l’eccezione e indicarne il motivo.', 'error')
-        return redirect(url_for('admin', corso_id=corso.id) + '#admin-corsi')
+    if request.form.get('confirm_capacity') == '1':
+        motivo_superamento = motivo_superamento or 'Superamento della capienza confermato dall’amministratore.'
 
     try:
         billing = None if tipo_richiesta in {'ricontatto', 'open_day'} else read_billing_details(request.form)
@@ -12529,11 +12691,22 @@ def duplica_corso_admin(id):
 def unisci_corso_admin(id):
     if not _csrf_admin_valido():
         abort(400)
-    origine = db.get_or_404(Corso, id)
-    destinazione = db.session.get(Corso, request.form.get('corso_destinazione_id', type=int))
+    destination_id = request.form.get('corso_destinazione_id', type=int)
+    courses = Corso.query.filter(Corso.id.in_([id, destination_id])).order_by(Corso.id).with_for_update().all()
+    origine = next((course for course in courses if course.id == id), None)
+    destinazione = next((course for course in courses if course.id == destination_id), None)
+    if origine is None:
+        abort(404)
     if not destinazione or destinazione.id == origine.id:
         flash('Seleziona un’edizione di destinazione diversa.', 'error')
         return redirect(url_for('admin') + '#admin-corsi')
+    if (not same_course_activity(origine, destinazione) or origine.archiviato_il or destinazione.archiviato_il
+            or destinazione.stato not in {'Aperto', 'Completo'}):
+        abort(409)
+    capacity_response = confirm_admin_course_capacity(destinazione, _posti_attivi_corso(origine.id),
+        url_for('dettaglio_admin', tipo='Corso', entita_id=origine.id))
+    if capacity_response is not None:
+        return capacity_response
     iscrizioni = IscrizioneCorso.query.filter_by(corso_id=origine.id).all()
     for iscrizione in iscrizioni:
         iscrizione.corso = destinazione
@@ -12631,10 +12804,14 @@ def manage_course_fee(id):
 def sposta_iscrizione_corso_admin(id):
     if not _csrf_admin_valido():
         abort(400)
-    iscrizione = IscrizioneCorso.query.filter_by(id=id).with_for_update().first_or_404()
-    destinazione = Corso.query.filter_by(id=request.form.get('corso_destinazione_id', type=int)).with_for_update().first()
+    destination_id = request.form.get('corso_destinazione_id', type=int)
+    iscrizione, courses = lock_course_registration(id, destination_id)
+    destinazione = courses.get(destination_id)
     if not destinazione:
         abort(400)
+    if (not same_course_activity(iscrizione.corso, destinazione) or destinazione.archiviato_il
+            or destinazione.stato not in {'Aperto', 'Completo'}):
+        abort(409)
     details = iscrizione.extra_dict()
     if details.get('offer_quote') or details.get('recovery_pending'):
         if (not iscrizione.corso or catalog.edition_key(destinazione) != catalog.edition_key(iscrizione.corso)
@@ -12642,10 +12819,6 @@ def sposta_iscrizione_corso_admin(id):
                 or destinazione.stato not in ('Aperto', 'Completo') or destinazione.data < local_today().isoformat()
                 or (iscrizione.stato == 'Annullato' and not details.get('recovery_pending'))):
             abort(409)
-        capacity = catalog.CAPACITY.get(catalog.edition_key(destinazione))
-        if capacity and _posti_attivi_corso(destinazione.id) + iscrizione.posti_richiesti > capacity:
-            flash('La destinazione supera la capienza del corso.', 'error')
-            return redirect(_url_dettaglio_admin('IscrizioneCorso', iscrizione.id))
         if details.get('recovery_pending'):
             origin = iscrizione.corso
             next_edition = Corso.query.filter(Corso.tipo == origin.tipo, Corso.weaning == origin.weaning,
@@ -12662,6 +12835,11 @@ def sposta_iscrizione_corso_admin(id):
             iscrizione.stato = 'Confermato'
             iscrizione.posti = iscrizione.posti_richiesti
             iscrizione.dati_extra = json.dumps(details, ensure_ascii=False)
+    if destinazione.id != iscrizione.corso_id and (iscrizione.stato not in {'Annullato', 'Lista attesa', 'Invitato'}):
+        capacity_response = confirm_admin_course_capacity(destinazione, iscrizione.posti or iscrizione.posti_richiesti or 1,
+            _url_dettaglio_admin('IscrizioneCorso', iscrizione.id))
+        if capacity_response is not None:
+            return capacity_response
     origine_id = iscrizione.corso_id
     edizione_precedente = iscrizione.data_corso
     iscrizione.corso = destinazione
@@ -12747,7 +12925,7 @@ def aggiorna_stato_iscrizione_corso(id, stato):
     if not token or token != session.get('_csrf_token'):
         flash('Richiesta non valida. Riprova.', 'error')
         return redirect(url_for('admin'))
-    iscrizione = IscrizioneCorso.query.filter_by(id=id).with_for_update().first_or_404()
+    iscrizione, courses = lock_course_registration(id)
     extra = iscrizione.extra_dict()
     if ((extra.get('offer_quote') and iscrizione.stato == 'Confermato' and stato == 'Annullato')
             or (iscrizione.stato == 'Annullato' and 'notice_respected' in extra)):
@@ -12787,6 +12965,18 @@ def aggiorna_stato_iscrizione_corso(id, stato):
     ):
         flash('Collega prima la richiesta di interesse a un’edizione: il posto non può ancora essere confermato.', 'error')
         return redirect(url_for('admin'))
+    if iscrizione.corso_id:
+        course = courses[iscrizione.corso_id]
+        was_blocking = (stato_precedente not in {'Annullato', 'Lista attesa', 'Invitato'}
+                        and not iscrizione.archiviata_il)
+        additional = (iscrizione.posti or iscrizione.posti_richiesti or 1) if not was_blocking or iscrizione.posti == 0 else 0
+        if stato not in {'Annullato', 'Lista attesa', 'Invitato'}:
+            capacity_response = confirm_admin_course_capacity(course, additional,
+                _url_dettaglio_admin('IscrizioneCorso', iscrizione.id))
+            if capacity_response is not None:
+                return capacity_response
+            if additional and request.form.get('confirm_capacity') == '1':
+                iscrizione.superamento_capienza_motivo = 'Superamento della capienza confermato dall’amministratore.'
     iscrizione.stato = stato
     if stato == 'Annullato':
         iscrizione.archiviata_il = iscrizione.archiviata_il or utc_now()

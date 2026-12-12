@@ -337,3 +337,15 @@ Nelle prenotazioni individuali a pagamento di corsi, laboratori e prestazioni, l
 Da Corsi → Laboratori per l’infanzia → Laboratorio di svezzamento si raggiunge `/iscrizione-corsi/svezzamento`. La pagina propone le edizioni di svezzamento con posti disponibili. Quando mancano posti propone la richiesta di ricontatto con il laboratorio già selezionato.
 
 Nel dettaglio amministrativo Selene può precisare il laboratorio per una richiesta generica, registrare un tentativo senza risposta e consultare lo storico. Gli esiti «Non più interessata» e «Iscritto» chiudono la richiesta. «Conferma interesse per altra data» la mantiene nell’elenco dedicato. Per una nuova iscrizione si verificano i dati precompilati prima di confermare.
+
+## Verifiche amministrative dopo la revisione — D-157
+
+I recapiti delle nuove pratiche restano la fotografia di quanto ricevuto. Se la persona è già in anagrafica, un telefono o un’email diversa da tutti i recapiti attivi genera una proposta da verificare; i recapiti principali restano invariati. Valori equivalenti dopo normalizzazione e proposte pendenti duplicate non generano nuove verifiche. Un recapito di tipo ancora assente può completare l’anagrafica.
+
+La scheda paziente mostra principale attuale, nuovo dato e data di ricezione. L’admin sceglie «Sostituisci il principale» (archivia il precedente principale), «Aggiungi come altro recapito» (mantiene entrambi) oppure «Scarta il nuovo dato» (non modifica i recapiti). La decisione conserva autore, istante ed esito; il dato originale della pratica non viene riscritto. Le proposte pendenti rientrano nel filtro «Da verificare». Le schede archiviate sono consultabili ma non modificabili. L’anonimizzazione della persona elimina anche le proposte di recapito.
+
+Per disostruzione e incontro sonno, l’inserimento manuale usa la scelta strutturata di una o due persone per la quota: la coppia sonno continua a occupare un posto/questionario; la coppia disostruzione due posti. Il testo libero non governa il calcolo del nuovo modulo.
+
+Quando una conferma, aggiunta, fusione o spostamento amministrativo supera la capienza, il sito mostra un popup con occupati, limite e totale previsto. Nessun posto viene assegnato prima della conferma esplicita; un cambiamento dei conteggi richiede una nuova conferma. L’eccezione viene registrata per le iscrizioni confermate o aggiunte; la fusione e lo spostamento restano tracciati nelle rispettive azioni admin. Il limite pubblico resta invariato; per lo svezzamento vale il massimo non derogabile di D-151.
+
+Lo spostamento singolo e la fusione ammettono soltanto la stessa attività, distinguendo anche il laboratorio di svezzamento e le varianti Academy BLS-D. Le opzioni sono filtrate nell’interfaccia e nuovamente validate sul server.

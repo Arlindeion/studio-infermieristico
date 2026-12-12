@@ -59,6 +59,10 @@ class FakeDocument extends FakeEventTarget {
         super();
         this.meta = new FakeElement(this, 'meta');
         this.meta.content = options.measurementId || 'G-TEST123';
+        this.pagePath = options.privatePage ? null : { content: '/consulenze-online' };
+        this.pageUrl = { content: 'https://scstudioinfermieristico.it/consulenze-online' };
+        this.pageTitle = { content: 'Consulenza del sonno infantile' };
+        this.referrer = options.referrer || '';
         this.preferences = new FakeElement(this, 'button');
         this.banner = null;
         this.scripts = [];
@@ -82,6 +86,9 @@ class FakeDocument extends FakeEventTarget {
         if (selector === 'meta[name="google-analytics-id"]') {
             return this.meta;
         }
+        if (selector === 'meta[name="analytics-page-path"]') return this.pagePath;
+        if (selector === 'meta[name="analytics-page-url"]') return this.pageUrl;
+        if (selector === 'meta[name="analytics-page-title"]') return this.pageTitle;
         if (selector === '.cookie-banner') {
             return this.banner;
         }
@@ -119,9 +126,10 @@ function createConsentEnvironment(options = {}) {
             values.set(key, String(value));
         }
     };
-    const window = {};
+    const window = { location: { pathname: options.pathname || '/consulenze-online' } };
     const context = {
         Date,
+        URL,
         document,
         encodeURIComponent,
         localStorage,
@@ -217,11 +225,11 @@ test('revocare aggiorna il consenso e rimuove i cookie Analytics', () => {
     assert.ok(!environment.document.cookieWrites.some((value) => value.startsWith('session=')));
 });
 
-function runConversionTracking(savedChoice) {
-    const document = new FakeEventTarget();
+function runConversionTracking(savedChoice, options = {}) {
+    const document = new FakeDocument(options);
     const calls = [];
     const window = {
-        location: { pathname: '/consulenze-online' },
+        location: { pathname: options.pathname || '/consulenze-online' },
         gtag(...args) {
             calls.push(args);
         }
@@ -244,7 +252,7 @@ function runConversionTracking(savedChoice) {
                 }
                 return {
                     dataset: { conversion: 'sleep_booking' },
-                    href: 'https://example.test/prenota-call-sonno'
+                    href: options.href || 'https://example.test/prenota-call-sonno'
                 };
             }
         }
@@ -261,4 +269,41 @@ test('il tracciamento conversioni parte soltanto con consenso accettato', () => 
     assert.equal(acceptedCalls[0][0], 'event');
     assert.equal(acceptedCalls[0][1], 'conversion_click');
     assert.equal(acceptedCalls[0][2].conversion_name, 'sleep_booking');
+});
+
+
+test('una pagina privata non carica GA anche con consenso salvato', () => {
+    const env = createConsentEnvironment({savedChoice:'accepted', privatePage:true});
+    assert.equal(env.document.scripts.length, 0);
+    assert.equal(env.window.gtag, undefined);
+});
+
+test('GA riceve URL pubblico pulito e referrer limitato alla sola origine', () => {
+    const env = createConsentEnvironment({savedChoice:'accepted', referrer:'https://example.test/offerta/token-sintetico?email=test@example.invalid'});
+    const config = gtagCalls(env.window).find(c => c[0] === 'config')[2];
+    assert.equal(config.page_location, 'https://scstudioinfermieristico.it/consulenze-online');
+    assert.equal(config.page_referrer, 'https://example.test/');
+    assert.equal(config.page_title, 'Consulenza del sonno infantile');
+    assert.equal(config.allow_google_signals, false);
+    assert.equal(config.allow_ad_personalization_signals, false);
+    assert.equal(config.cookie_domain, 'none');
+});
+
+test('revoca disabilita la raccolta per la proprietà già caricata', () => {
+    const env = createConsentEnvironment({savedChoice:'accepted'});
+    env.document.preferences.dispatch('click');
+    clickCookieChoice(env, 'rejected');
+    assert.equal(env.window['ga-disable-G-TEST123'], true);
+});
+
+test('clic con token privati non trasmettono il collegamento', () => {
+    const calls = runConversionTracking('accepted', {href:'https://example.test/offerta-sonno/token-sintetico?email=test@example.invalid'});
+    assert.equal(calls.length, 1);
+    assert.ok(!JSON.stringify(calls).includes('token-sintetico'));
+    assert.ok(!JSON.stringify(calls).includes('example.invalid'));
+    assert.equal(calls[0][2].page_path, '/consulenze-online');
+});
+
+test('clic da pagine private sono esclusi anche se gtag è presente', () => {
+    assert.equal(runConversionTracking('accepted', {privatePage:true, pathname:'/offerta-sonno/token-sintetico'}).length, 0);
 });

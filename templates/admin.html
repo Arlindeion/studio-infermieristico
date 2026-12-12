@@ -477,7 +477,7 @@
                 <tr>
                     <td><strong class="admin-primary">{{ paziente.nome_completo }}</strong><span class="admin-secondary">Persona #{{ paziente.id }}{% if paziente.codice_fiscale %} · CF presente{% endif %}</span></td>
                     <td>{% if paziente.telefono %}<a href="tel:{{ paziente.telefono }}">{{ paziente.telefono }}</a>{% else %}<span class="admin-missing-contact">Telefono mancante</span>{% endif %}{% if paziente.email %}<a class="admin-secondary" href="mailto:{{ paziente.email }}">{{ paziente.email }}</a>{% else %}<span class="admin-missing-contact admin-secondary">Email mancante</span>{% endif %}</td>
-                    <td>{% if paziente.stato == 'archiviata' %}<span class="admin-patient-badge is-archived">Archiviata</span>{% elif paziente.anagrafica_da_verificare %}<span class="admin-patient-badge is-review">Da verificare</span>{% else %}<span class="admin-patient-badge is-active">Attiva</span>{% endif %}{% if paziente.id in pazienti_in_collisione %}<span class="admin-patient-badge is-collision">Recapito condiviso</span>{% endif %}</td>
+                    <td>{% if paziente.stato == 'archiviata' %}<span class="admin-patient-badge is-archived">Archiviata</span>{% elif paziente.anagrafica_da_verificare or paziente.id in pending_contact_patient_ids %}<span class="admin-patient-badge is-review">Da verificare</span>{% else %}<span class="admin-patient-badge is-active">Attiva</span>{% endif %}{% if paziente.id in pazienti_in_collisione %}<span class="admin-patient-badge is-collision">Recapito condiviso</span>{% endif %}</td>
                     <td>{{ paziente.numero_pratiche }}</td>
                     <td>{{ paziente.aggiornato_il|local_timestamp }}</td>
                     <td>{% if paziente.stato == 'attiva' %}<a class="btn-azione blu" href="{{ url_for('dettaglio_paziente_admin', id=paziente.id) }}">Apri scheda</a>{% elif paziente.stato == 'archiviata' %}<a class="btn-azione blu" href="{{ url_for('dettaglio_paziente_admin', id=paziente.id) }}">Apri in sola lettura</a>{% else %}<span class="admin-secondary">Stato non consultabile</span>{% endif %}</td>
@@ -489,7 +489,7 @@
     <div class="card-admin-lista admin-patient-cards">
         {% for paziente in pazienti %}
         <article class="card-admin">
-            <div class="card-admin-header"><strong>{{ paziente.nome_completo }}</strong><span>{% if paziente.stato == 'archiviata' %}<span class="admin-patient-badge is-archived">Archiviata</span>{% elif paziente.anagrafica_da_verificare %}<span class="admin-patient-badge is-review">Da verificare</span>{% else %}<span class="admin-patient-badge is-active">Attiva</span>{% endif %}{% if paziente.id in pazienti_in_collisione %}<span class="admin-patient-badge is-collision">Recapito condiviso</span>{% endif %}</span></div>
+            <div class="card-admin-header"><strong>{{ paziente.nome_completo }}</strong><span>{% if paziente.stato == 'archiviata' %}<span class="admin-patient-badge is-archived">Archiviata</span>{% elif paziente.anagrafica_da_verificare or paziente.id in pending_contact_patient_ids %}<span class="admin-patient-badge is-review">Da verificare</span>{% else %}<span class="admin-patient-badge is-active">Attiva</span>{% endif %}{% if paziente.id in pazienti_in_collisione %}<span class="admin-patient-badge is-collision">Recapito condiviso</span>{% endif %}</span></div>
             <div class="card-admin-body">
                 <p><span>Telefono</span> {{ paziente.telefono or 'Da aggiungere' }}</p>
                 <p><span>Email</span> {{ paziente.email or 'Da aggiungere' }}</p>
@@ -1520,5 +1520,5 @@
 </section>
 
 <script src="{{ url_for('static', filename='js/admin-azioni.js') }}?v=2.2"></script>
-{% if not showcase_mode %}<script src="{{ url_for('static', filename='js/course-editions.js') }}" defer></script>{% endif %}
+{% if not showcase_mode %}<script src="{{ url_for('static', filename='js/course-editions.js') }}?v=1.1" defer></script>{% endif %}
 {% endblock %}
