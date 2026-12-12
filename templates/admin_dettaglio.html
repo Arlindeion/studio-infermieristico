@@ -492,6 +492,6 @@ S.C. Studio Infermieristico</textarea></label>
 
     <details class="admin-surface admin-audit"><summary>Registro modifiche ({{ modifiche_admin|length }})</summary><ol class="admin-timeline">{% for modifica in modifiche_admin %}<li><time>{{ modifica.creato_il|local_timestamp }}</time><p>{{ modifica.azione }}</p></li>{% else %}<li>Nessuna modifica registrata.</li>{% endfor %}</ol></details>
 </div>
-<script src="{{ url_for('static', filename='js/admin-azioni.js') }}?v=1.4"></script>
-{% if not showcase_mode %}<script src="{{ url_for('static', filename='js/course-editions.js') }}?v=1.1" defer></script>{% endif %}
+<script src="{{ url_for('static', filename='js/admin-azioni.js') }}?v=2.3"></script>
+{% if not showcase_mode %}<script src="{{ url_for('static', filename='js/course-editions.js') }}?v=1.2" defer></script>{% endif %}
 {% endblock %}

@@ -1,5 +1,22 @@
 # Roadmap di sviluppo e pubblicazione
 
+## Pulizia del codice del sito completo — 13 dicembre 2026
+
+Su richiesta del committente, modifiche locali precedenti salvate e inviate in
+`908e2b4` su `codex/sito-completo`, poi revisione estesa al sito completo con
+code-review, frontend-design e Superpowers. Rimossi codice scollegato e
+duplicazioni; preservati flussi, importi, ordine dei lock, alias admin e testi
+storici. [Perimetro ed esito delle due revisioni](superpowers/reviews/2026-12-13-code-cleanup.md).
+
+Verifica finale: **857 test Python superati, 13 saltati; 69 JavaScript superati**,
+`git diff --check` superato. Due controlli JavaScript sulla forma del sorgente
+sono sostituiti da un controllo eseguibile di tutti gli hash admin e alias.
+Controllo locale a 1440/390 px su homepage, pagina sonno, BLS-D e admin corsi;
+conteggio della coppia verificato, nessun overflow orizzontale osservato.
+Database sintetico in memoria, email e Calendar disabilitati. Vetrina esclusa,
+nessun deploy o cambiamento alle integrazioni operative. I gate funzionali
+già aperti restano tali.
+
 ## Preparazione Analytics — 12 dicembre 2026
 
 Richiesta la configurazione già sulla vetrina ([D-158](DECISIONS.md#d-158--preparazione-analytics-già-sulla-vetrina)). Implementate e collaudate localmente le protezioni contro invio di URL privati e inizializzazione sulle pagine operative; account, proprietà e stream GA4 creati con il titolare scelto dal committente; impostazioni verificate nella console Google. [Identificativi, configurazione salvata e gate prima dell'attivazione](OPERATIONS.md#preparazione-ga4-per-la-vetrina--12-dicembre-2026). Nessuna raccolta reale o distribuzione eseguita. Verifica: **856 Python superati, 13 saltati; 70 JavaScript superati**, `git diff --check` superato. Browser a 1440/390 px: rifiuto, accettazione, revoca e pagina privata verificati con Google simulato, senza raccolta esterna.

@@ -61,3 +61,19 @@ def test_previous_sleep_terms_remain_in_regenerated_pdf(monkeypatch):
     site.crea_pdf_condizioni_sonno(call)
     assert 'Versione: 2026-11-19' in capture['text']
     assert 'PayPal, bonifico e pagamenti rateizzati non sono proposti' in capture['text']
+
+
+def test_historical_payment_terms_survive_section_reordering_without_changing_current_terms(monkeypatch):
+    import sleep_terms
+    sections = list(reversed(sleep_terms.SLEEP_TERMS_SECTIONS))
+    monkeypatch.setattr(sleep_terms, 'SLEEP_TERMS_SECTIONS', sections)
+
+    historical = sleep_terms.sections_for_version('2026-11-19')
+    payment = next(section for section in historical if section.get('key') == 'payment')
+    assert 'PayPal, bonifico e pagamenti rateizzati non sono proposti' in payment['paragraphs_after'][1]
+    assert [section['title'] for section in historical] == [section['title'] for section in sections]
+    for current, previous in zip(sections, historical):
+        if current.get('key') == 'payment':
+            assert 'approvazione di PayPal' in current['paragraphs_after'][1]
+        else:
+            assert previous == current

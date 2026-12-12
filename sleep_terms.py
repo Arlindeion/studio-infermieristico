@@ -1,4 +1,5 @@
 """Versioned public terms for the infant sleep consultation workflow."""
+from copy import deepcopy
 
 SLEEP_TERMS_VERSION = '2026-12-12'
 SLEEP_TERMS_UPDATED_LABEL = '12 dicembre 2026'
@@ -24,6 +25,7 @@ SLEEP_TERMS_SECTIONS = [
         ],
     },
     {
+        'key': 'payment',
         'title': '3. Formule, prezzi e modalità di pagamento',
         'paragraphs': [
             'I prezzi complessivi applicati sono quelli mostrati nella proposta privata al momento dell’acquisto:',
@@ -166,7 +168,10 @@ def sections_for_version(version):
     """Keep the prior accepted payment terms when regenerating its PDF."""
     if version != '2026-11-19':
         return SLEEP_TERMS_SECTIONS
-    from copy import deepcopy
     sections = deepcopy(SLEEP_TERMS_SECTIONS)
-    sections[2]['paragraphs_after'] = ['Il pagamento è integrale e avviene sulla pagina protetta Nexi raggiungibile dalla proposta privata. La conferma del servizio e l’invio del questionario seguono la verifica del pagamento.', 'PayPal, bonifico e pagamenti rateizzati non sono proposti per i nuovi acquisti sul sito. Se il pagamento non viene completato o risulta soltanto autorizzato, il servizio resta in attesa di conferma.']
+    payment_section = next(section for section in sections if section.get('key') == 'payment')
+    payment_section['paragraphs_after'] = [
+        'Il pagamento è integrale e avviene sulla pagina protetta Nexi raggiungibile dalla proposta privata. La conferma del servizio e l’invio del questionario seguono la verifica del pagamento.',
+        'PayPal, bonifico e pagamenti rateizzati non sono proposti per i nuovi acquisti sul sito. Se il pagamento non viene completato o risulta soltanto autorizzato, il servizio resta in attesa di conferma.',
+    ]
     return sections

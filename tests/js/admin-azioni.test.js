@@ -78,14 +78,45 @@ test('registra una sola volta i collegamenti rapidi tra sezioni admin', () => {
     assert.doesNotMatch(funzioneCambioPannello[0], /data-admin-jump|addEventListener/);
 });
 
-test('apre il pannello separato per creare un nuovo corso', () => {
-    assert.match(script, /'#admin-nuovo-corso': 'nuovo-corso'/);
-    assert.match(script, /'nuovo-corso': '#admin-nuovo-corso'/);
-});
-
-test('apre il pannello separato per l’archivio corsi', () => {
-    assert.match(script, /'#admin-archivio-corsi': 'archivio-corsi'/);
-    assert.match(script, /'archivio-corsi': '#admin-archivio-corsi'/);
+test('mantiene tutti i collegamenti admin e gli alias storici', () => {
+    const names = ['agenda', 'richieste', 'corsi', 'nuovo-corso', 'aziende', 'pazienti',
+        'attivita', 'errori', 'impostazioni', 'eventi', 'prenotazioni', 'archivio-corsi', 'call-sonno'];
+    const cases = names.map(name => [`#admin-${name}`, name]);
+    cases.push(['#admin-persone', 'pazienti'], ['#admin-percorsi-accompagnamento', 'corsi']);
+    for (const [hash, expectedPanel] of cases) {
+        const panels = names.map(name => ({
+            dataset: {adminPanel: name},
+            classList: {toggle(className, hidden) {this.hidden = hidden;}},
+        }));
+        const buttons = names.map(name => ({
+            dataset: {adminTarget: name},
+            classList: {toggle() {}},
+            setAttribute() {}, removeAttribute() {},
+            addEventListener(event, callback) {this.click = callback;},
+        }));
+        let currentHash = hash;
+        const document = {
+            addEventListener(event, callback) {if (event === 'DOMContentLoaded') callback();},
+            querySelector() {return null;},
+            getElementById() {return null;},
+            querySelectorAll(selector) {
+                if (selector === '[data-admin-target]') return buttons;
+                if (selector === '[data-admin-panel]') return panels;
+                return [];
+            },
+        };
+        const window = {
+            location: {hash, search: ''},
+            history: {replaceState(state, title, nextHash) {currentHash = nextHash;}},
+        };
+        vm.runInNewContext(script, {document, window, URLSearchParams});
+        assert.deepEqual(panels.filter(panel => !panel.classList.hidden).map(panel => panel.dataset.adminPanel), [expectedPanel]);
+        for (const button of buttons) {
+            button.click();
+            assert.equal(currentHash, `#admin-${button.dataset.adminTarget}`);
+            assert.deepEqual(panels.filter(panel => !panel.classList.hidden).map(panel => panel.dataset.adminPanel), [button.dataset.adminTarget]);
+        }
+    }
 });
 
 test('limita il flusso open day al corso di accompagnamento alla nascita', () => {

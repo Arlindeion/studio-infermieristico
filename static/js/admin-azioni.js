@@ -24,23 +24,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     if (adminViewButtons.length && adminPanels.length) {
-        const pannelliPerHash = {
-            '#admin-agenda': 'agenda',
-            '#admin-richieste': 'richieste',
-            '#admin-corsi': 'corsi',
-            '#admin-percorsi-accompagnamento': 'corsi',
-            '#admin-nuovo-corso': 'nuovo-corso',
-            '#admin-aziende': 'aziende',
-            '#admin-pazienti': 'pazienti',
-            '#admin-persone': 'pazienti',
-            '#admin-attivita': 'attivita',
-            '#admin-errori': 'errori',
-            '#admin-impostazioni': 'impostazioni',
-            '#admin-eventi': 'eventi',
-            '#admin-prenotazioni': 'prenotazioni',
-            '#admin-archivio-corsi': 'archivio-corsi',
-            '#admin-call-sonno': 'call-sonno',
-        };
         const hashPerPannello = {
             agenda: '#admin-agenda',
             richieste: '#admin-richieste',
@@ -55,6 +38,11 @@ document.addEventListener('DOMContentLoaded', function() {
             prenotazioni: '#admin-prenotazioni',
             'archivio-corsi': '#admin-archivio-corsi',
             'call-sonno': '#admin-call-sonno',
+        };
+        const pannelliPerHash = {
+            ...Object.fromEntries(Object.entries(hashPerPannello).map(([panel, hash]) => [hash, panel])),
+            '#admin-percorsi-accompagnamento': 'corsi',
+            '#admin-persone': 'pazienti',
         };
         const haRicerca = new URLSearchParams(window.location.search).has('q');
         const pannelloIniziale = pannelliPerHash[window.location.hash] || (haRicerca ? 'pazienti' : 'agenda');

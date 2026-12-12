@@ -589,6 +589,6 @@ def test_a4_operational_flows_use_only_patients_v2_writes():
     ]
 
     assert constructor_calls == []
-    assert 'appointment.persona_v2 = patient' in source
+    assert 'practice.persona_v2 = patient' in source
     assert 'registration.persona_v2 = patient' in source
     assert 'persona_v2=persona' in source

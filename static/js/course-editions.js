@@ -120,17 +120,15 @@
             const paid = manual && !!select.value && !openDay && flow.value !== 'ricontatto';
             if (manual) {
                 const individualEntry = paid && (academy || option.dataset.corsoTipo === 'baby-first-aid');
+                const countedParticipation = paid && ['disostruzione-pediatrica', 'incontro-sonno'].includes(option.dataset.corsoTipo);
                 const seats = form.elements.posti;
-                seats.readOnly = individualEntry;
+                seats.readOnly = individualEntry || countedParticipation;
                 if (individualEntry) seats.value = '1';
                 toggle(form.querySelector('[data-individual-entry-note]'), individualEntry);
-                toggle(form.elements.partecipazione.closest('.form-gruppo'), !individualEntry);
-                const countedParticipation = paid && ['disostruzione-pediatrica', 'incontro-sonno'].includes(option.dataset.corsoTipo);
+                toggle(form.elements.partecipazione.closest('.form-gruppo'), !individualEntry && !countedParticipation);
                 toggle(form.querySelector('[data-manual-participant-count]'), countedParticipation);
                 if (countedParticipation) {
-                    toggle(form.elements.partecipazione.closest('.form-gruppo'), false);
                     const count = Number(form.elements.participant_count.value);
-                    seats.readOnly = true;
                     seats.value = option.dataset.corsoTipo === 'incontro-sonno' ? '1' : String(count);
                 }
                 toggle(form.querySelector('[data-academy-participant]'), paid && academy);

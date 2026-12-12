@@ -451,6 +451,7 @@ ORARI_CALL_SONNO = [
 ]
 STATI_ISCRIZIONE_VALIDI = ['Nuova', 'Contattato', 'Confermato', 'Lista attesa', 'Invitato', 'Annullato']
 STATI_LISTA_ATTESA = {'Lista attesa', 'Invitato'}
+NON_OCCUPYING_REGISTRATION_STATUSES = frozenset(STATI_LISTA_ATTESA | {'Annullato'})
 STATI_ISCRIZIONE_DA_GESTIRE = {'Nuova', 'Contattato', 'Lista attesa', 'Invitato'}
 STATI_CORSO_VALIDI = ['Aperto', 'Completo', 'Chiuso', 'Annullato', 'Concluso']
 STATI_PERCORSO_ACCOMPAGNAMENTO_VALIDI = ['Bozza', 'Aperto', 'Chiuso', 'Concluso']
@@ -6251,10 +6252,6 @@ def _telefono_valido(telefono):
         return False
 
 
-def _normalizza_telefono(telefono):
-    return re.sub(r'\D+', '', telefono or '')
-
-
 def _checkbox_checked(field_name):
     return request.form.get(field_name) in ['on', 'si', 'ACCONSENTO', 'true', '1']
 
@@ -6268,7 +6265,7 @@ def _posti_iscrizione_da_partecipazione(partecipazione):
 def _posti_attivi_corso(corso_id):
     iscrizioni = IscrizioneCorso.query.filter(
         IscrizioneCorso.corso_id == corso_id,
-        IscrizioneCorso.stato.notin_(['Annullato', 'Lista attesa', 'Invitato']),
+        IscrizioneCorso.stato.notin_(NON_OCCUPYING_REGISTRATION_STATUSES),
         IscrizioneCorso.archiviata_il.is_(None),
     ).all()
     return sum(
@@ -6296,11 +6293,21 @@ app.jinja_env.globals['same_course_activity'] = same_course_activity
 
 def lock_course_registration(registration_id, destination_id=None):
     """Lock editions before registrations, matching merge and public booking order."""
-    source_id = db.session.scalar(db.select(IscrizioneCorso.corso_id).where(IscrizioneCorso.id == registration_id))
+    source_id = db.session.scalar(
+        db.select(IscrizioneCorso.corso_id).where(IscrizioneCorso.id == registration_id)
+    )
     course_ids = {value for value in (source_id, destination_id) if value is not None}
-    courses = {course.id: course for course in Corso.query.filter(Corso.id.in_(course_ids))
-               .order_by(Corso.id).populate_existing().with_for_update().all()} if course_ids else {}
-    registration = IscrizioneCorso.query.filter_by(id=registration_id).populate_existing().with_for_update().first_or_404()
+    courses = {}
+    if course_ids:
+        locked_courses = (
+            Corso.query.filter(Corso.id.in_(course_ids))
+            .order_by(Corso.id).populate_existing().with_for_update().all()
+        )
+        courses = {course.id: course for course in locked_courses}
+    registration = (
+        IscrizioneCorso.query.filter_by(id=registration_id)
+        .populate_existing().with_for_update().first_or_404()
+    )
     if registration.corso_id != source_id:
         # A concurrent merge moved it while this request waited for the edition lock.
         db.session.rollback()
@@ -6330,13 +6337,17 @@ def confirm_admin_course_capacity(course, additional_seats, return_url):
     if request.form.get('confirm_capacity') == '1' and request.form.get('capacity_snapshot') == snapshot:
         return None
     title = course.titolo
-    fields = [(key, value) for key, value in request.form.items(multi=True)
-              if key not in {'confirm_capacity', 'capacity_snapshot'}]
+    fields = [
+        (key, value) for key, value in request.form.items(multi=True)
+        if key not in {'confirm_capacity', 'capacity_snapshot'}
+    ]
     # Do not keep provisional patient changes or locks across the confirmation screen.
     db.session.rollback()
-    return render_template('admin_capacity_confirmation.html', course_title=title,
+    return render_template(
+        'admin_capacity_confirmation.html', course_title=title,
         occupied=occupied, capacity=capacity, total=total, capacity_snapshot=snapshot,
-        form_fields=fields, post_url=request.path, return_url=return_url)
+        form_fields=fields, post_url=request.path, return_url=return_url,
+    )
 
 
 def online_seat_limit(course):
@@ -6361,10 +6372,6 @@ def _corso_accetta_prenotazione_online(corso, posti_richiesti=1):
 
 def _corso_ha_posti(corso):
     return _corso_accetta_prenotazione_online(corso, 1)
-
-
-def _label_tipo_richiesta(tipo_richiesta):
-    return TIPI_RICHIESTA_CORSO.get(tipo_richiesta, tipo_richiesta or 'Richiesta')
 
 
 def _persona_v2_da_codice_fiscale(codice_fiscale=''):
@@ -6635,35 +6642,25 @@ def _patient_privacy_history(persona):
     return history
 
 
+def _ensure_patient_for_confirmed_practice(practice, entity_type):
+    """Link the patient and consent evidence shared by appointments and sleep calls."""
+    patient = practice.persona_v2
+    created = patient is None
+    if created:
+        patient = _crea_persona_v2_da_snapshot(practice.nome, practice.telefono, practice.email)
+        practice.persona_v2 = patient
+    _sync_patient_privacy_consent(patient, entity_type, practice)
+    return patient, created
+
+
 def _ensure_patient_for_appointment(appointment):
     """Create and link a patient only when an appointment is confirmed."""
-    if appointment.persona_v2:
-        _sync_patient_privacy_consent(
-            appointment.persona_v2,
-            'Appuntamento',
-            appointment,
-        )
-        return appointment.persona_v2, False
-
-    patient = _crea_persona_v2_da_snapshot(
-        appointment.nome,
-        appointment.telefono,
-        appointment.email,
-    )
-    appointment.persona_v2 = patient
-    _sync_patient_privacy_consent(patient, 'Appuntamento', appointment)
-    return patient, True
+    return _ensure_patient_for_confirmed_practice(appointment, 'Appuntamento')
 
 
 def _ensure_patient_for_sleep_call(call):
     """Create and link a Patients 2.0 record when the sleep call is confirmed."""
-    if call.persona_v2:
-        _sync_patient_privacy_consent(call.persona_v2, 'CallSonno', call)
-        return call.persona_v2, False
-    patient = _crea_persona_v2_da_snapshot(call.nome, call.telefono, call.email)
-    call.persona_v2 = patient
-    _sync_patient_privacy_consent(patient, 'CallSonno', call)
-    return patient, True
+    return _ensure_patient_for_confirmed_practice(call, 'CallSonno')
 
 
 def _ensure_patient_for_course_registration(registration):
@@ -7865,7 +7862,7 @@ def _panoramica_corsi(corsi):
     panoramica = []
     for corso in corsi:
         iscrizioni_corso = iscrizioni_per_corso.get(corso.id, [])
-        attive = [i for i in iscrizioni_corso if i.stato not in {'Annullato', 'Lista attesa', 'Invitato'} and i.archiviata_il is None]
+        attive = [i for i in iscrizioni_corso if i.stato not in NON_OCCUPYING_REGISTRATION_STATUSES and i.archiviata_il is None]
         lista_attesa = [i for i in iscrizioni_corso if i.stato in {'Lista attesa', 'Invitato'}]
         confermate = [i for i in attive if i.stato == 'Confermato']
         open_day = [i for i in attive if i.tipo_richiesta == 'open_day']
@@ -8839,7 +8836,7 @@ def dettaglio_admin(tipo, entita_id):
         iscrizione
         for iscrizione in iscrizioni_corso
         if iscrizione.email
-        and iscrizione.stato not in STATI_LISTA_ATTESA | {'Annullato'}
+        and iscrizione.stato not in NON_OCCUPYING_REGISTRATION_STATUSES
         and iscrizione.archiviata_il is None
     ]
     avvio_lavoro_sonno = (
@@ -12410,20 +12407,21 @@ def aggiungi_iscrizione_corso_manuale():
         partecipazione = 'Iscrizione individuale'
     participant_count = 1
     kind = catalog.edition_key(corso)
-    if kind in {'disostruzione-pediatrica', 'incontro-sonno'} and tipo_richiesta != 'ricontatto':
+    counted_participation = kind in {'disostruzione-pediatrica', 'incontro-sonno'} and tipo_richiesta != 'ricontatto'
+    if counted_participation:
         raw_count = request.form.get('participant_count', str(_posti_iscrizione_da_partecipazione(partecipazione)))
         if raw_count not in {'1', '2'}:
             db.session.rollback()
             flash('Scegli uno o due partecipanti.', 'error')
             return redirect(url_for('dettaglio_admin', tipo='Corso', entita_id=corso.id))
         participant_count = int(raw_count)
-        partecipazione = (('Coppia 60 euro' if participant_count == 2 else 'Singolo 34 euro')
-                         if kind == 'disostruzione-pediatrica' else
-                         ('Coppia 35 euro' if participant_count == 2 else 'Singolo 20 euro'))
+        quote = catalog.catalog_quote(kind, participant_count)
+        participation_label = 'Coppia' if participant_count == 2 else 'Singolo'
+        partecipazione = f'{participation_label} {quote["total_cents"] // 100} euro'
     posti = request.form.get('posti', type=int)
     if posti is None or posti < 0:
         posti = _posti_iscrizione_da_partecipazione(partecipazione)
-    if kind in {'disostruzione-pediatrica', 'incontro-sonno'} and tipo_richiesta != 'ricontatto':
+    if counted_participation:
         posti = participant_count if kind == 'disostruzione-pediatrica' else 1
     if tipo_richiesta == 'ricontatto':
         posti = 0
@@ -12442,7 +12440,7 @@ def aggiungi_iscrizione_corso_manuale():
             elif quote['balance_cents']:
                 extras['balance_cents'] = quote['balance_cents']
 
-    if stato not in {'Annullato', 'Lista attesa', 'Invitato'}:
+    if stato not in NON_OCCUPYING_REGISTRATION_STATUSES:
         capacity_response = confirm_admin_course_capacity(corso, posti,
             url_for('dettaglio_admin', tipo='Corso', entita_id=corso.id))
         if capacity_response is not None:
@@ -12604,7 +12602,7 @@ def modifica_corso_admin(id):
     modifiche_organizzative = any(precedente[campo] != dopo[campo] for campo in ['titolo', 'data', 'ora', 'luogo'])
     destinatari = IscrizioneCorso.query.filter(
         IscrizioneCorso.corso_id == corso.id,
-        IscrizioneCorso.stato.notin_(['Annullato', 'Lista attesa', 'Invitato']),
+        IscrizioneCorso.stato.notin_(NON_OCCUPYING_REGISTRATION_STATUSES),
         IscrizioneCorso.email != '',
         IscrizioneCorso.archiviata_il.is_(None),
     ).all()
@@ -12835,7 +12833,7 @@ def sposta_iscrizione_corso_admin(id):
             iscrizione.stato = 'Confermato'
             iscrizione.posti = iscrizione.posti_richiesti
             iscrizione.dati_extra = json.dumps(details, ensure_ascii=False)
-    if destinazione.id != iscrizione.corso_id and (iscrizione.stato not in {'Annullato', 'Lista attesa', 'Invitato'}):
+    if destinazione.id != iscrizione.corso_id and (iscrizione.stato not in NON_OCCUPYING_REGISTRATION_STATUSES):
         capacity_response = confirm_admin_course_capacity(destinazione, iscrizione.posti or iscrizione.posti_richiesti or 1,
             _url_dettaglio_admin('IscrizioneCorso', iscrizione.id))
         if capacity_response is not None:
@@ -12967,10 +12965,12 @@ def aggiorna_stato_iscrizione_corso(id, stato):
         return redirect(url_for('admin'))
     if iscrizione.corso_id:
         course = courses[iscrizione.corso_id]
-        was_blocking = (stato_precedente not in {'Annullato', 'Lista attesa', 'Invitato'}
+        was_blocking = (stato_precedente not in NON_OCCUPYING_REGISTRATION_STATUSES
                         and not iscrizione.archiviata_il)
-        additional = (iscrizione.posti or iscrizione.posti_richiesti or 1) if not was_blocking or iscrizione.posti == 0 else 0
-        if stato not in {'Annullato', 'Lista attesa', 'Invitato'}:
+        additional = 0
+        if not was_blocking or iscrizione.posti == 0:
+            additional = iscrizione.posti or iscrizione.posti_richiesti or 1
+        if stato not in NON_OCCUPYING_REGISTRATION_STATUSES:
             capacity_response = confirm_admin_course_capacity(course, additional,
                 _url_dettaglio_admin('IscrizioneCorso', iscrizione.id))
             if capacity_response is not None:
