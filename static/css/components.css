@@ -1202,8 +1202,8 @@ footer p {
 }
 
 .btn-cookie-primary {
-    background: var(--verde-chiaro);
-    color: var(--verde-scuro);
+    background: var(--verde-header);
+    color: var(--bianco);
 }
 
 .btn-cookie-secondary {

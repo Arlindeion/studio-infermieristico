@@ -138,12 +138,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
         banner.innerHTML = [
             '<div class="cookie-banner-text">',
-            '<strong>Cookie e statistiche</strong>',
-            '<p>Usiamo Google Analytics solo con il tuo consenso per capire quali pagine vengono consultate e migliorare il sito. Puoi rifiutare e continuare a navigare. I cookie tecnici restano sempre attivi. <a href="/privacy#cookie">Informativa privacy e cookie</a>.</p>',
+            '<strong>Le tue preferenze sui cookie</strong>',
+            '<p>Utilizziamo cookie tecnici necessari al funzionamento del sito e, con il tuo consenso, cookie statistici per capire come viene utilizzato e migliorarlo. Puoi accettare o rifiutare i cookie facoltativi e modificare la scelta in qualsiasi momento. <a href="/privacy#cookie">Informativa privacy e cookie</a>.</p>',
             '</div>',
             '<div class="cookie-banner-actions">',
             '<button type="button" class="btn-cookie btn-cookie-secondary" data-cookie-choice="rejected">Rifiuta</button>',
-            '<button type="button" class="btn-cookie btn-cookie-primary" data-cookie-choice="accepted">Accetta statistiche</button>',
+            '<button type="button" class="btn-cookie btn-cookie-primary" data-cookie-choice="accepted">Accetta</button>',
             '</div>'
         ].join('');
 

@@ -246,3 +246,5 @@ Non aggiungere immagini soltanto per riempire uno spazio.
 ## Analytics e cookie — 12 dicembre 2026
 
 Informativa aggiornata nella sola candidata della vetrina: sezione 16 descrive GA4, consenso/revoca, cookie di 180 giorni senza rinnovo, conservazione utenti/eventi di due mesi, trasferimenti e fonti Google. Banner con «Accetta statistiche», «Rifiuta» e collegamento «Informativa privacy e cookie», preferenze riapribili dal footer anche nell’informativa. Mappe e Instagram restano accessibili tramite link esterni; non vengono caricati automaticamente. Nessun testo commerciale aggiornato da questo intervento.
+
+Revisione del banner richiesta dal committente: titolo «Le tue preferenze sui cookie», testo generale su cookie tecnici necessari e cookie statistici facoltativi, pulsanti «Accetta» (verde azione) e «Rifiuta» (salvia chiaro con testo verde scuro), entrambi pieni e di identiche dimensioni. Il committente ha precisato di preferire due tonalità di verde della palette. Il dettaglio su Google Analytics resta nell’informativa collegata. Nessuna modifica alle categorie o alla logica di consenso.
