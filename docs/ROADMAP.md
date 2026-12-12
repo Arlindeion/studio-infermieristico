@@ -84,3 +84,7 @@ Ordine proposto: integrità → gestione operativa → ottimizzazione della conv
 I vecchi step 1–20 e la riconciliazione PR #16 restano riferimenti storici nei documenti datati e nella storia Git, non una seconda coda di priorità. D-123 resta la priorità di lancio; D-124 vieta scritture Calendar reali; D-125 accetta temporaneamente la concorrenza; D-128–D-129 descrivono backup e monitor; D-130 fissa ricontatto ed età sonno; D-131 distingue dominio privato e pubblico; D-132 disciplina questa roadmap.
 
 Una voce cambia stato soltanto con evidenza datata e perimetro esplicito. Conferma del committente, verifica diretta, test locale e CI non sono equivalenti. Aggiornare la fonte competente e collegarla dagli altri Markdown, senza riscrivere i documenti storici come attestazioni correnti.
+
+## Aggiornamento circoscritto Analytics — 12 dicembre 2026
+
+Candidata della vetrina verificata, con commit, push e deploy esplicitamente autorizzati dal committente dopo la sospensione automatica: Analytics subordinato al consenso, banner e informativa. Nessuna distribuzione del sito completo. Baseline e stato della candidata in OPERATIONS.md.

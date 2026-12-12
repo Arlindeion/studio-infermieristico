@@ -15,15 +15,7 @@
             <h2>{{ item.question }}</h2>
             <p>{{ item.answer }}</p>
             {% if item.map_embed_src %}
-            <div class="faq-map">
-                <iframe
-                    src="{{ item.map_embed_src }}"
-                    title="Mappa di S.C. Studio Infermieristico"
-                    loading="lazy"
-                    referrerpolicy="no-referrer-when-downgrade"
-                    allowfullscreen>
-                </iframe>
-            </div>
+            <p>La mappa si apre su Google Maps tramite il collegamento qui sotto; non carichiamo una mappa esterna durante la navigazione.</p>
             {% endif %}
             {% if item.link_href and item.link_text %}
             <a href="{{ item.link_href }}" class="link-azione"{% if item.link_external %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ item.link_text }}</a>

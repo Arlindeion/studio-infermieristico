@@ -242,3 +242,7 @@ Ogni immagine deve avere:
 - dimensioni ottimizzate senza perdere qualità.
 
 Non aggiungere immagini soltanto per riempire uno spazio.
+
+## Analytics e cookie — 12 dicembre 2026
+
+Informativa aggiornata nella sola candidata della vetrina: sezione 16 descrive GA4, consenso/revoca, cookie di 180 giorni senza rinnovo, conservazione utenti/eventi di due mesi, trasferimenti e fonti Google. Banner con «Accetta statistiche», «Rifiuta» e collegamento «Informativa privacy e cookie», preferenze riapribili dal footer anche nell’informativa. Mappe e Instagram restano accessibili tramite link esterni; non vengono caricati automaticamente. Nessun testo commerciale aggiornato da questo intervento.

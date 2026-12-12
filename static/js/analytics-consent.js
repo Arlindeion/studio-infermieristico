@@ -1,8 +1,14 @@
 document.addEventListener('DOMContentLoaded', function() {
     const analyticsMeta = document.querySelector('meta[name="google-analytics-id"]');
+    const pagePath = document.querySelector('meta[name="analytics-page-path"]');
+    const pageUrl = document.querySelector('meta[name="analytics-page-url"]');
+    const pageTitle = document.querySelector('meta[name="analytics-page-title"]');
     const preferencesButton = document.getElementById('cookie-preferences');
     const measurementId = analyticsMeta ? analyticsMeta.content.trim() : '';
     const storageKey = 'sc_analytics_consent';
+    const recordKey = 'sc_analytics_consent_record';
+    const consentVersion = '2026-12-12';
+    const canTrackPage = pagePath && pageUrl && pageTitle && pagePath.content === window.location.pathname;
     const deniedConsent = {
         analytics_storage: 'denied',
         ad_storage: 'denied',
@@ -16,7 +22,14 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function readChoice() {
         try {
-            return localStorage.getItem(storageKey);
+            const record = JSON.parse(localStorage.getItem(recordKey) || 'null');
+            const expiresAt = new Date(record && record.at);
+            expiresAt.setMonth(expiresAt.getMonth() + 6);
+            if (!record || record.version !== consentVersion || !Number.isFinite(record.at)
+                    || Date.now() - record.at < 0 || Date.now() >= expiresAt.getTime()
+                    || !['accepted', 'rejected'].includes(record.choice)
+                    || localStorage.getItem(storageKey) !== record.choice) return null;
+            return record.choice;
         } catch (error) {
             return null;
         }
@@ -25,6 +38,7 @@ document.addEventListener('DOMContentLoaded', function() {
     function storeChoice(choice) {
         try {
             localStorage.setItem(storageKey, choice);
+            localStorage.setItem(recordKey, JSON.stringify({choice, version: consentVersion, at: Date.now()}));
         } catch (error) {
             // La scelta resta valida per la pagina corrente anche quando il
             // browser impedisce l'accesso allo storage.
@@ -52,6 +66,8 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function loadGoogleAnalytics() {
+        if (!canTrackPage) return;
+        window['ga-disable-' + measurementId] = false;
         if (window.gtag) {
             updateConsent('granted');
             return;
@@ -70,8 +86,24 @@ document.addEventListener('DOMContentLoaded', function() {
 
         updateConsent('granted');
         window.gtag('js', new Date());
+        let referrer = '';
+        try {
+            const source = new URL(document.referrer);
+            if (source.protocol === 'https:' || source.protocol === 'http:') {
+                referrer = source.origin + '/';
+            }
+        } catch (error) {
+            // No referrer, or an unsupported URL: send no referring address.
+        }
         window.gtag('config', measurementId, {
-            anonymize_ip: true
+            page_location: pageUrl.content,
+            page_title: pageTitle.content,
+            page_referrer: referrer,
+            allow_google_signals: false,
+            allow_ad_personalization_signals: false,
+            cookie_domain: 'none',
+            cookie_expires: 15552000,
+            cookie_update: false
         });
     }
 
@@ -89,6 +121,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (choice === 'accepted') {
             loadGoogleAnalytics();
         } else {
+            window['ga-disable-' + measurementId] = true;
             updateConsent('denied');
             removeAnalyticsCookies();
         }
@@ -106,7 +139,7 @@ document.addEventListener('DOMContentLoaded', function() {
         banner.innerHTML = [
             '<div class="cookie-banner-text">',
             '<strong>Cookie e statistiche</strong>',
-            '<p>Usiamo Google Analytics solo con il tuo consenso per capire quali pagine vengono consultate e migliorare il sito. I cookie tecnici restano sempre attivi.</p>',
+            '<p>Usiamo Google Analytics solo con il tuo consenso per capire quali pagine vengono consultate e migliorare il sito. Puoi rifiutare e continuare a navigare. I cookie tecnici restano sempre attivi. <a href="/privacy#cookie">Informativa privacy e cookie</a>.</p>',
             '</div>',
             '<div class="cookie-banner-actions">',
             '<button type="button" class="btn-cookie btn-cookie-secondary" data-cookie-choice="rejected">Rifiuta</button>',
@@ -123,6 +156,9 @@ document.addEventListener('DOMContentLoaded', function() {
             saveChoice(choiceButton.dataset.cookieChoice);
         });
 
+        banner.addEventListener('keydown', function(event) {
+            if (event.key === 'Escape') saveChoice('rejected');
+        });
         document.body.appendChild(banner);
     }
 

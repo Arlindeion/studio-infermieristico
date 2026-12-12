@@ -1181,6 +1181,10 @@ footer p {
     line-height: 1.55;
 }
 
+.cookie-banner-text a {
+    text-decoration: underline;
+}
+
 .cookie-banner-actions {
     display: flex;
     gap: 0.65rem;
@@ -1193,13 +1197,13 @@ footer p {
     border-radius: 999px;
     cursor: pointer;
     font-weight: 800;
-    min-height: 42px;
+    min-height: 44px;
     padding: 0.65rem 1rem;
 }
 
 .btn-cookie-primary {
-    background: var(--verde-header);
-    color: var(--bianco);
+    background: var(--verde-chiaro);
+    color: var(--verde-scuro);
 }
 
 .btn-cookie-secondary {

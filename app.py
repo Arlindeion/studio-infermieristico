@@ -204,10 +204,31 @@ talisman = Talisman(
 )
 
 
+# Only fixed public pages can initialize GA4; new routes are excluded by default.
+ANALYTICS_PUBLIC_PAGES = {
+    '/': 'S.C. Studio Infermieristico',
+    '/chi-sono': 'Selene Campetta',
+    '/faq': 'Domande frequenti',
+    '/consulenze-online': 'Consulenza del sonno infantile',
+    '/prestazioni-infermieristiche': 'Prestazioni infermieristiche',
+    '/iscrizione-corsi': 'Corsi in presenza',
+    '/corso-accompagnamento-nascita': 'Open day percorso nascita',
+    '/iscrizione-corsi/blsd': 'Corso BLS-D',
+    '/iscrizione-corsi/disostruzione-pediatrica': 'Disostruzione pediatrica',
+    '/iscrizione-corsi/accompagnamento-nascita': 'Open day percorso nascita',
+    '/iscrizione-corsi/laboratorio-infanzia': 'Laboratori infanzia',
+    '/iscrizione-corsi/svezzamento': 'Laboratorio di svezzamento',
+    '/iscrizione-corsi/baby-first-aid': 'Baby First Aid',
+    '/iscrizione-corsi/incontro-sonno': 'Incontro sul sonno infantile',
+}
+
+
 @app.context_processor
 def inject_tracking_config():
+    analytics_title = ANALYTICS_PUBLIC_PAGES.get(request.path) if request.method == 'GET' else None
     return {
-        'google_analytics_id': app.config.get('GOOGLE_ANALYTICS_ID'),
+        'google_analytics_id': app.config.get('GOOGLE_ANALYTICS_ID') if analytics_title or request.path == '/privacy' else None,
+        'analytics_page_title': analytics_title,
         'public_url': public_url,
         'prestazioni_categorie': PRESTAZIONI_CATEGORIE,
         'servizi_prenotabili': SERVIZI_PRENOTABILI,
@@ -379,7 +400,7 @@ STATI_LISTA_ATTESA = {'Lista attesa', 'Invitato'}
 STATI_ISCRIZIONE_DA_GESTIRE = {'Nuova', 'Contattato', 'Lista attesa', 'Invitato'}
 STATI_CORSO_VALIDI = ['Aperto', 'Completo', 'Chiuso', 'Annullato', 'Concluso']
 STATI_PERCORSO_ACCOMPAGNAMENTO_VALIDI = ['Bozza', 'Aperto', 'Chiuso', 'Concluso']
-VERSIONE_INFORMATIVA_PRIVACY = '2026-11-14'
+VERSIONE_INFORMATIVA_PRIVACY = '2026-12-12'
 VERSIONE_CONDIZIONI_ISCRIZIONE_CORSI = COURSE_TERMS_VERSION
 GIORNI_CONSERVAZIONE_RICHIESTE = 180
 GIORNI_CONSERVAZIONE_CORSI_E_SONNO = 365

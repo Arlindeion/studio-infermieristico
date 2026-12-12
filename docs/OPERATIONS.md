@@ -1336,3 +1336,11 @@ Non aggiungere a `docs/`:
 - JSON degli account di servizio;
 - elenchi iscritti, pazienti o partecipanti;
 - feedback non anonimizzati o prove di consenso.
+
+## Candidata Analytics della vetrina — 12 dicembre 2026
+
+Base `215f491` del ramo `codex/vetrina-compatibile`, codice pubblico precedente `5fad654`. Candidata isolata su `codex/analytics-vetrina`; ordine esplicito del committente in D-159. Nessuna migrazione o variazione delle integrazioni operative prevista. La sola variabile da aggiungere sul servizio pubblico è `GOOGLE_ANALYTICS_ID=G-28DCWD5XPG`; mantenere `PUBLIC_SITE_MODE=showcase`, scheduler disattivato, gateway e Calendar invariati, Auto-Deploy Off. Non eseguire Blueprint Sync. Rollback: ripristinare il commit precedente e rimuovere soltanto l’ID GA4.
+
+La baseline isolata supera 654 Python con 12 skip. Il primo tentativo limitato dal sandbox aveva bloccato 13 test di migrazione per impossibilità di scrivere `app.log` nella nuova cartella: esecuzione ripetuta con accesso alla cartella, nessun difetto applicativo da correggere. I test usano soltanto database sintetici. Candidata verificata: **662 Python superati, 12 saltati; 62 JavaScript superati**; `git diff --check` superato. Browser sintetico a 1440/390 px: rifiuto, accettazione, revoca, privacy senza misurazione e collegamento all’informativa verificati con Google simulato. Diff limitato a tracciamento, consenso, informativa e rimozione degli embed automatici; migrazioni e hook di deploy invariati. Il comando di commit/push è stato bloccato dalla revisione automatica, che richiede autorizzazione esplicita al deploy in produzione. Nessun commit, push o deploy eseguito; la variabile preparata nel pannello Render è stata annullata senza salvataggio.
+
+Autorizzazione successiva del committente: «Autorizzo commit, push e deploy». Ripresa della pubblicazione della sola patch Analytics; la precedente sospensione non richiede una nuova approvazione. Esito del deploy da verificare.

@@ -1143,3 +1143,12 @@ Una decisione sostituita non va cancellata: indicare quale nuova decisione la ri
 - Stato: implementazione e verifiche locali completate. Il committente autorizza commit/push e deploy manuale fino al punto 2; `a502765` distribuito su Render, Live il 17 novembre alle 21:30 circa (Europe/Rome), modalità showcase verificata sul dominio. Dopo il primo deploy, su nuovo ordine esplicito, aggiunto `PUBLIC_SITE_MODE=showcase` su Render; Save and deploy della build esistente riuscito alle 21:41 circa. Nessun altro parametro modificato. Evidenze e limiti in OPERATIONS.md.
 - Sostituisce: D-131/D-132 quanto allo stato riferito di accesso pubblico e, temporaneamente, i flussi di prenotazione pubblici. Non attiva campagne, analytics o pagamenti.
 - Fonti competenti: [flussi](SITE_MAP_AND_FLOWS.md), [attivazione](OPERATIONS.md#vetrina-pubblica-parallela--17-novembre-2026-d-138).
+
+## D-159 — Analytics e consenso sulla vetrina pubblica
+
+- Data: 12 dicembre 2026.
+- Il committente autorizza l’aggiornamento della vetrina pubblica, dell’informativa e del banner per collegare GA4. È un intervento circoscritto alla vetrina compatibile; non distribuisce il sito completo e non modifica prenotazioni, pagamenti, database o Calendar.
+- Account Google titolare scelto: quello dello Studio. Stream del dominio `scstudioinfermieristico.it`, ID misurazione `G-28DCWD5XPG`. Nella console Google sono state disattivate misurazione avanzata, Signals, personalizzazione annunci e dati granulari di posizione/dispositivo; conservazione utenti/eventi a due mesi senza rinnovo, dimensione evento `Nome CTA` → `conversion_name`.
+- Consenso facoltativo preventivo, rifiuto di pari evidenza e revoca dalle preferenze. Scelta versionata e datata nel browser, durata sei mesi di calendario; cookie GA limitati a 180 giorni senza rinnovo. Le pagine riservate/operative sono escluse e gli eventi non includono URL di destinazione o dati dei moduli. La privacy permette di gestire le preferenze senza essere misurata.
+- Google Maps e feed Behold/Instagram incorporati sono sostituiti da collegamenti esterni per evitare connessioni automatiche non coperte dal consenso statistico. Meta Pixel resta spento.
+- L’ordine aggiorna il precedente stato sospeso di D-063 per questa integrazione richiesta; non costituisce certificazione legale dell’informativa. Verifiche e stato di pubblicazione in OPERATIONS.md.

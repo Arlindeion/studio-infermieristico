@@ -1,4 +1,6 @@
 document.addEventListener('click', function (event) {
+    const pagePath = document.querySelector('meta[name="analytics-page-path"]');
+    if (!pagePath || pagePath.content !== window.location.pathname) return;
     const link = event.target.closest('[data-conversion]');
     let analyticsAccepted = false;
     try {
@@ -10,7 +12,6 @@ document.addEventListener('click', function (event) {
 
     window.gtag('event', 'conversion_click', {
         conversion_name: link.dataset.conversion,
-        link_url: link.href || '',
-        page_path: window.location.pathname
+        page_path: pagePath.content
     });
 });
