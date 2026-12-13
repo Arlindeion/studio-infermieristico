@@ -1,5 +1,28 @@
 # Operatività tecnica
 
+## Svezzamento familiare — 13 dicembre 2026
+
+Sul ramo completo, composizione corrente, storico delle riduzioni e utilizzo
+dei crediti sono salvati nel JSON `IscrizioneCorso.dati_extra`. Questa funzione
+non richiede una nuova migrazione: restano da applicare al futuro rilascio le
+migrazioni già documentate. Gli ordini storici non sono convertiti né ricalcolati;
+le nuove condizioni hanno versione `2026-12-13`.
+
+Gli importi previsti, gli acconti realmente versati e i crediti ricevuti sul
+saldo sono distinti. Un acconto pubblico viene registrato soltanto dal callback
+Nexi verificato; nei manuali dipende dalla modalità indicata dall’admin. Le
+operazioni di riduzione e credito acquisiscono prima i lock sulle edizioni,
+poi sulle iscrizioni, e aggiornano fonte e destinazione nella stessa transazione.
+Non viene invocata alcuna API di rimborso o Calendar per le riduzioni/crediti.
+Gli importi eccedenti di un saldo già pagato richiedono verifica amministrativa,
+senza dedurre una nuova politica di rimborso.
+
+Il gate opzionale `tests/test_weaning_families_postgres.py` usa esclusivamente
+`BOOKING_TEST_DATABASE_URL` dedicata e schemi sintetici temporanei. Copre la gara
+sull’ultimo posto bambino e l’utilizzo concorrente dello stesso credito.
+Prove applicative in `tests/test_weaning_families.py`; regole operative nella
+[mappa dei flussi](SITE_MAP_AND_FLOWS.md#laboratorio-di-svezzamento-e-ricontatti-nel-sito-completo).
+
 Revisione documentale: 22 ottobre 2026. Le evidenze esterne mantengono la propria data e non dimostrano da sole lo stato corrente dei pannelli.
 
 ## Chiusure autonome della candidata — 11 dicembre 2026

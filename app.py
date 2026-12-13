@@ -31,6 +31,7 @@ from googleapiclient.errors import HttpError
 load_dotenv()
 from academy_forms import ACADEMY_CHECKBOXES, ACADEMY_FIELDS, PHOTO_PROMPT, academy_pdf, participant_details, portrait_bytes
 from course_workshops import MANUAL_PAYMENTS, WEANING_DECLARATION, WEANING_METHODS, weaning_details
+from weaning_families import new_family, reduce_family
 from billing import BILLING_FIELDS, BillingError, read_billing_details
 from config import config
 from flask_sqlalchemy import SQLAlchemy
@@ -120,6 +121,10 @@ app.jinja_env.globals.update(academy_choices=tuple(ACADEMY_CHECKBOXES) + ('Altro
                              manual_payments=MANUAL_PAYMENTS, weaning_declaration=WEANING_DECLARATION,
                              weaning_methods=WEANING_METHODS)
 app.jinja_env.globals['course_capacity'] = catalog.CAPACITY
+app.jinja_env.globals['weaning_family_quotes'] = {
+    f'{adults}:{children}': catalog.catalog_quote('svezzamento', adults, children=children)
+    for adults in (1, 2) for children in (1, 2)
+}
 app.jinja_env.globals['uses_catalog_fees'] = catalog.uses_catalog_fees
 app.jinja_env.globals["billing_field_specs"] = BILLING_FIELDS
 
@@ -860,6 +865,11 @@ def as_local_time(value):
 def format_local_timestamp(value, format_string='%d/%m/%Y %H:%M %Z'):
     local_value = as_local_time(value)
     return local_value.strftime(format_string) if local_value else ''
+
+
+@app.template_filter('iso_local_timestamp')
+def format_iso_local_timestamp(value):
+    return format_local_timestamp(datetime.fromisoformat(value)) if value else ''
 
 
 def calcola_pasqua(anno):
@@ -5582,6 +5592,17 @@ def invia_email_conferma_iscrizione_corso(iscrizione):
         payment_details += PHOTO_PROMPT + '\n\n'
         if iscrizione.corso and iscrizione.corso.data in (local_today().isoformat(), (local_today() + timedelta(days=1)).isoformat()):
             payment_details += 'Indossa abiti comodi per le manovre e le esercitazioni pratiche.\n\n'
+    family = extra.get('weaning_family')
+    if family:
+        balance = extra.get('balance_cents', family['quote']['balance_cents'])
+        payment_details += (
+            f'Composizione attuale: {family["adults"]} adulti e {len(family["child_ids"])} bambini.\n'
+            f'Quota attuale: {format_euro(family["quote"]["total_cents"])}. '
+            f'Saldo residuo: {format_euro(balance)}.\n'
+        )
+        if extra.get('weaning_reductions'):
+            payment_details += 'Il riepilogo Nexi sopra riportato riguarda il pagamento originale; le variazioni successive sono registrate dallo Studio.\n'
+        payment_details += '\n'
     return _invia_email_partecipante_corso(
         iscrizione,
         f'{"[PROVA NEXI] " if (quote or deposit) and payment.get("status") == "paid" and is_test else ""}Posto confermato - {iscrizione.corso_titolo}',
@@ -6353,6 +6374,9 @@ def confirm_admin_course_capacity(course, additional_seats, return_url):
 def online_seat_limit(course):
     """Return the largest booking accepted now, or None for unlimited capacity."""
     kind = catalog.edition_key(course)
+    if kind == 'svezzamento' and not showcase_enabled():
+        capacity = min(course.capienza_massima or catalog.CAPACITY[kind], catalog.CAPACITY[kind])
+        return max(capacity - _posti_attivi_corso(course.id), 0)
     if kind in catalog.CAPACITY and course.capienza_massima in (None, catalog.CAPACITY[kind]) and not showcase_enabled():
         occupied = _posti_attivi_corso(course.id)
         if kind == 'disostruzione-pediatrica' and occupied > 18:
@@ -6782,6 +6806,10 @@ def prepare_paid_course_registration(registration, payment):
         'paid_cents': payment.amount_cents, 'confirmed_at': utc_now().isoformat(),
         'email_status': 'pending',
     }
+    if extra.get('weaning_family'):
+        extra['weaning_family']['paid_cents'] = payment.amount_cents
+        extra['weaning_family']['deposit_paid_cents'] = min(payment.amount_cents, extra['weaning_family']['quote']['due_cents'])
+        extra['balance_cents'] = max(extra['weaning_family']['quote']['total_cents'] - payment.amount_cents, 0)
     registration.dati_extra = json.dumps(extra, ensure_ascii=False)
     registration.stato = 'Confermato'
     registration.scadenza_gestione = None
@@ -7459,7 +7487,8 @@ def iscrizione_corso(corso_tipo):
             count_key = 'weaning_adults' if kind == 'svezzamento' else 'adult_count'
             try:
                 people = int(request.form.get(count_key, '1'))
-                if not catalog.catalog_quote(kind, people):
+                children = extra['weaning']['child_count'] if kind == 'svezzamento' else 1
+                if not catalog.catalog_quote(kind, people, children=children):
                     raise ValueError('Verifica il numero dei partecipanti.')
                 guests = read_course_guests(kind, people)
             except ValueError as error:
@@ -7468,6 +7497,8 @@ def iscrizione_corso(corso_tipo):
             if guests:
                 extra['guests'] = guests
             posti_richiesti = people if kind in ('baby-first-aid', 'bls-d') else 1
+            if kind == 'svezzamento':
+                posti_richiesti = children
         if kind == 'disostruzione-pediatrica' and people == 2:
             second_email = request.form.get('second_email', '').strip()
             if second_email and not _email_valida(second_email):
@@ -7476,7 +7507,10 @@ def iscrizione_corso(corso_tipo):
         if kind in catalog.NAMES:
             extra['privacy_notice_version'] = VERSIONE_INFORMATIVA_PRIVACY
             extra['privacy_notice_acknowledged'] = True
-            extra['offer_quote'] = catalog.catalog_quote(kind, people)
+            extra['offer_quote'] = catalog.catalog_quote(kind, people, children=posti_richiesti if kind == 'svezzamento' else 1)
+            if kind == 'svezzamento':
+                extra['weaning_family'] = new_family(extra['weaning'], extra['offer_quote'])
+                extra['balance_cents'] = extra['offer_quote']['total_cents']
         in_lista_attesa = not _corso_accetta_prenotazione_online(
             corso_selezionato,
             posti_richiesti,
@@ -7486,7 +7520,8 @@ def iscrizione_corso(corso_tipo):
             extra['nexi_deposit'] = deposit_quote(partecipazione)
 
         if corso['nexi_only'] and not in_lista_attesa:
-            quote = quote_for_edition(corso_selezionato, partecipazione, people)
+            quote = quote_for_edition(corso_selezionato, partecipazione, people,
+                                      children=posti_richiesti if kind == 'svezzamento' else 1)
             if not checkout_ready() or not quote:
                 db.session.rollback()
                 return _render_iscrizione_con_errore(corso_tipo,
@@ -11799,7 +11834,14 @@ def update_workshop_allergies(id):
     if answer not in ('Sì', 'No') or (answer == 'Sì' and not foods) or len(foods) > 500:
         flash('Indica se ci sono allergie note e specifica gli alimenti in caso affermativo.', 'error')
     else:
-        extra['current_allergies'] = dict(allergies=answer, foods=foods, updated_at=local_now().isoformat())
+        update = dict(allergies=answer, foods=foods, updated_at=local_now().isoformat())
+        if extra.get('weaning_family'):
+            child_id = request.form.get('child_id', default=1, type=int)
+            if child_id not in extra['weaning_family']['child_ids']:
+                abort(409)
+            extra.setdefault('current_child_allergies', {})[str(child_id)] = update
+        else:
+            extra['current_allergies'] = update
         item.dati_extra = json.dumps(extra, ensure_ascii=False)
         db.session.commit()
         flash('Allergie aggiornate.', 'success')
@@ -12425,14 +12467,23 @@ def aggiungi_iscrizione_corso_manuale():
         posti = participant_count if kind == 'disostruzione-pediatrica' else 1
     if tipo_richiesta == 'ricontatto':
         posti = 0
+    elif extras.get('weaning'):
+        posti = extras['weaning']['child_count']
     if extras.get('manual_payment'):
         if not posti:
             flash('Indica almeno un posto per l’iscrizione confermata.', 'error')
             return redirect(url_for('dettaglio_admin', tipo='Corso', entita_id=corso.id))
         adults = request.form.get('weaning_adults', default=1, type=int) if kind == 'svezzamento' else participant_count
-        quote = quote_for_edition(corso, partecipazione, adults)
+        quote = quote_for_edition(corso, partecipazione, adults,
+                                  children=extras['weaning']['child_count'] if kind == 'svezzamento' else 1)
         if quote:
             extras['offer_quote'] = quote
+            if kind == 'svezzamento':
+                extras['weaning_family'] = new_family(extras['weaning'], quote, payment)
+                terms = current_course_document('svezzamento')
+                extras['condizioni_corso_versione'] = terms['version']
+                extras['condizioni_corso_testo'] = '\n\n'.join(
+                    [terms['title'], *(heading + '\n' + '\n'.join(lines) for heading, lines in terms['sections'])])
             if payment == 'Pagamento già effettuato':
                 extras['balance_cents'] = 0
             elif payment == 'Pagamento il giorno del corso':
@@ -12720,20 +12771,94 @@ def unisci_corso_admin(id):
     return redirect(url_for('admin', corso_id=destinazione.id) + '#admin-corsi')
 
 
+def next_weaning_edition(origin):
+    return Corso.query.filter(
+        Corso.weaning.is_(True), Corso.tipo == origin.tipo, Corso.stato != 'Annullato',
+        tuple_(Corso.data, db.func.coalesce(Corso.ora, ''), Corso.id) >
+        (origin.data, origin.ora or '', origin.id),
+    ).order_by(Corso.data, Corso.ora, Corso.id).first()
+
+
+def weaning_credit_options(item):
+    options = []
+    for index, record in enumerate(item.extra_dict().get('weaning_reductions', [])):
+        if record.get('credit_status') != 'pending':
+            continue
+        origin = db.session.get(Corso, record['origin_course_id'])
+        following = next_weaning_edition(origin) if origin else None
+        candidates = []
+        if (following and not following.archiviato_il and following.stato in {'Aperto', 'Completo'}
+                and following.data >= local_today().isoformat() and item.persona_v2_id):
+            candidates = IscrizioneCorso.query.filter_by(
+                corso_id=following.id, persona_v2_id=item.persona_v2_id,
+                stato='Confermato', archiviata_il=None, dati_anonimizzati_il=None,
+            ).all()
+        options.append(dict(index=index, record=record, edition=following, candidates=candidates))
+    return options
+
+
+app.jinja_env.globals['weaning_credit_options'] = weaning_credit_options
+
+
 @app.post('/admin/iscrizione-corso/<int:id>/gestione-quota')
 @login_required
 def manage_course_fee(id):
     if showcase_enabled() or not validate_csrf_token():
         abort(400)
-    item = IscrizioneCorso.query.filter_by(id=id, archiviata_il=None, dati_anonimizzati_il=None).with_for_update().first_or_404()
+    action = request.form.get('action')
+    target_id = request.form.get('target_id', type=int) if action == 'apply_weaning_credit' else None
+    target_course_id = db.session.scalar(db.select(IscrizioneCorso.corso_id).where(IscrizioneCorso.id == target_id)) if target_id else None
+    item, courses = lock_course_registration(id, target_course_id)
+    if item.archiviata_il or item.dati_anonimizzati_il:
+        abort(404)
     if item.tipo_richiesta == 'ricontatto' or not item.corso or catalog.edition_key(item.corso) not in catalog.NAMES:
         abort(400)
     extra = item.extra_dict()
     if not catalog.uses_catalog_fees(extra):
         abort(409)
-    action = request.form.get('action')
     result = item
-    if action == 'refund':
+    if action == 'reduce_weaning':
+        if (catalog.edition_key(item.corso) != 'svezzamento' or item.stato != 'Confermato'
+                or request.form.get('notice') not in ('yes', 'no') or extra.get('recovery_pending')):
+            abort(409)
+        try:
+            extra = reduce_family(extra, int(request.form.get('adults', '')),
+                [int(value) for value in request.form.getlist('children')], request.form['notice'] == 'yes',
+                utc_now().isoformat(), item.corso_id)
+        except (ValueError, TypeError) as error:
+            abort(409, description=str(error))
+        item.posti = item.posti_richiesti = len(extra['weaning_family']['child_ids'])
+    elif action in {'apply_weaning_credit', 'decline_weaning_credit'}:
+        index = request.form.get('credit_index', type=int)
+        records = extra.get('weaning_reductions', [])
+        if index is None or index < 0 or index >= len(records) or records[index].get('credit_status') != 'pending':
+            abort(409)
+        record = records[index]
+        if action == 'decline_weaning_credit':
+            record.update(credit_status='forfeited', resolved_at=utc_now().isoformat())
+        else:
+            target = IscrizioneCorso.query.filter_by(id=target_id).populate_existing().with_for_update().first()
+            origin = db.session.get(Corso, record['origin_course_id'])
+            following = next_weaning_edition(origin) if origin else None
+            if (not target or target.id == item.id or target.corso_id not in courses
+                    or not following or target.corso_id != following.id
+                    or following.archiviato_il or following.stato not in {'Aperto', 'Completo'}
+                    or following.data < local_today().isoformat() or target.stato != 'Confermato'
+                    or target.archiviata_il or target.dati_anonimizzati_il
+                    or not item.persona_v2_id or target.persona_v2_id != item.persona_v2_id):
+                abort(409)
+            target_extra = target.extra_dict()
+            family = target_extra.get('weaning_family')
+            balance = target_extra.get('balance_cents', (family or {}).get('quote', {}).get('balance_cents', 0))
+            if not family or balance < record['credit_cents'] or target_extra.get('recovery_pending'):
+                abort(409)
+            target_extra['balance_cents'] = balance - record['credit_cents']
+            family['paid_cents'] += record['credit_cents']
+            target_extra.setdefault('weaning_credits_received', []).append(dict(
+                source_id=item.id, credit_index=index, amount_cents=record['credit_cents'], at=utc_now().isoformat()))
+            target.dati_extra = json.dumps(target_extra, ensure_ascii=False)
+            record.update(credit_status='used', target_id=target.id, resolved_at=utc_now().isoformat())
+    elif action == 'refund':
         if extra.get('refund_status') != 'Da rimborsare':
             abort(409)
         extra['refund_status'] = 'Rimborsato'
@@ -12791,8 +12916,10 @@ def manage_course_fee(id):
         abort(400)
     item.dati_extra = json.dumps(extra, ensure_ascii=False)
     db.session.commit()
-    if action == 'cancel':
+    if action in {'cancel', 'reduce_weaning'}:
         _segnala_prossimo_lista_attesa(item.corso)
+    if action in {'reduce_weaning', 'apply_weaning_credit', 'decline_weaning_credit'}:
+        registra_modifica(action, 'IscrizioneCorso', item.id, {'target_id': target_id})
     flash('Posizione del partecipante aggiornata.', 'success')
     return redirect(_url_dettaglio_admin('IscrizioneCorso', result.id))
 

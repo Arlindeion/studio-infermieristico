@@ -204,7 +204,9 @@
                 {% if entita.posti_richiesti %}<div><dt>Posti richiesti</dt><dd>{{ entita.posti_richiesti }}</dd></div>{% endif %}
                 {% if tipo == 'IscrizioneCorso' %}{% set extra = entita.extra_dict() %}
                 {% if extra.manual_payment %}<div><dt>Pagamento</dt><dd>{{ extra.manual_payment }}</dd></div>{% endif %}
-                {% if extra.weaning %}<div><dt>Svezzamento</dt><dd>{{ extra.weaning.age_months }} mesi · Iniziato: {{ extra.weaning.started }} {{ extra.weaning.method or '' }} {{ extra.weaning.other or '' }}</dd></div>
+                {% if extra.weaning %}
+                {% if extra.weaning.children %}{% for child in extra.weaning.children %}<div><dt>Bambino {{ child.id }} · dati originali{% if extra.weaning_family and child.id not in extra.weaning_family.child_ids %} · rinuncia registrata{% endif %}</dt><dd>{{ child.age_months }} mesi · Iniziato: {{ child.started }} {{ child.method or '' }} {{ child.other or '' }} · Allergie dichiarate: {{ child.foods or 'Nessuna nota' }}</dd></div>{% endfor %}{% endif %}
+                <div><dt>Svezzamento · dati originali del primo bambino</dt><dd>{{ extra.weaning.age_months }} mesi · Iniziato: {{ extra.weaning.started }} {{ extra.weaning.method or '' }} {{ extra.weaning.other or '' }}</dd></div>
                 <div><dt>Allergie alimentari dichiarate</dt><dd>{{ extra.weaning.foods or 'Nessuna nota' }}</dd></div>
                 <div><dt>Dichiarazione sugli assaggi</dt><dd>{{ extra.weaning.declaration }} · {{ extra.weaning.accepted_at[:10] }}</dd></div>{% endif %}{% endif %}
                 {% if tipo == 'IscrizioneCorso' and entita.extra_dict().get('nexi_deposit') %}<div><dt>Acconto e saldo</dt><dd>{{ deposit_summary(entita.extra_dict()) }}</dd></div>{% endif %}
@@ -493,5 +495,5 @@ S.C. Studio Infermieristico</textarea></label>
     <details class="admin-surface admin-audit"><summary>Registro modifiche ({{ modifiche_admin|length }})</summary><ol class="admin-timeline">{% for modifica in modifiche_admin %}<li><time>{{ modifica.creato_il|local_timestamp }}</time><p>{{ modifica.azione }}</p></li>{% else %}<li>Nessuna modifica registrata.</li>{% endfor %}</ol></details>
 </div>
 <script src="{{ url_for('static', filename='js/admin-azioni.js') }}?v=2.3"></script>
-{% if not showcase_mode %}<script src="{{ url_for('static', filename='js/course-editions.js') }}?v=1.2" defer></script>{% endif %}
+{% if not showcase_mode %}<script src="{{ url_for('static', filename='js/course-editions.js') }}?v=1.3" defer></script>{% endif %}
 {% endblock %}

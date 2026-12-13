@@ -91,3 +91,27 @@ test('una seconda email errata non blocca il passaggio da coppia a singolo', () 
     assert.equal(fields.second_email.disabled, false);
     assert.equal(fields.second_email.value, 'abc');
 });
+
+test('due bambini richiedono due posti anche con un adulto e senza addebiti in lista attesa', () => {
+    const editions = fs.readFileSync(path.resolve(__dirname, '../../static/js/course-editions.js'), 'utf8');
+    const date = {value: '1', selectedOptions: [{dataset: {weaning: '1', seatLimit: '1', payable: '1'}}]};
+    const children = {value: '2'};
+    let update;
+    const form = {
+        elements: {data_corso: date, weaning_children: children},
+        addEventListener(event, callback) {update = callback;},
+    };
+    const button = {form, dataset: {courseSubmit: 'laboratorio-infanzia'}};
+    const document = {
+        querySelector() {return null;},
+        querySelectorAll(selector) {return selector === '[data-course-submit]' ? [button] : [];},
+    };
+    require('node:vm').runInNewContext(editions, {document});
+    assert.equal(button.textContent, 'Richiedi un posto in lista d’attesa');
+    children.value = '1'; update();
+    assert.equal(button.textContent, 'Prosegui al pagamento Nexi');
+    children.value = '2'; date.selectedOptions[0].dataset.seatLimit = '2'; update();
+    assert.equal(button.textContent, 'Prosegui al pagamento Nexi');
+    date.selectedOptions[0].dataset.payable = '0'; update();
+    assert.equal(button.disabled, true);
+});

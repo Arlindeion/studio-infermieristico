@@ -1,0 +1,39 @@
+{% set family = details.weaning_family %}
+<section class="admin-surface">
+    <h2>Famiglia e quota attuali</h2>
+    <p>{{ family.adults }} adult{{ 'o' if family.adults == 1 else 'i' }} · {{ family.child_ids|length }} bambin{{ 'o' if family.child_ids|length == 1 else 'i' }} · {{ entita.posti }} {{ 'posto occupato' if entita.posti == 1 else 'posti occupati' }}</p>
+    <p>Quota {{ '%.2f'|format(family.quote.total_cents/100)|replace('.', ',') }} € · Acconto previsto {{ '%.2f'|format(family.quote.due_cents/100)|replace('.', ',') }} € · Saldo da riscuotere {{ '%.2f'|format(details.get('balance_cents', family.quote.balance_cents)/100)|replace('.', ',') }} €</p>
+    {% if details.settlement_review_cents %}<p role="alert">Saldo già pagato: eccedenza di {{ '%.2f'|format(details.settlement_review_cents/100)|replace('.', ',') }} € da verificare amministrativamente. Nessun rimborso automatico è stato avviato.</p>{% endif %}
+    {% if entita.stato == 'Confermato' and (family.adults > 1 or family.child_ids|length > 1) %}
+    <details><summary>Riduci la composizione familiare</summary>
+        <p>Seleziona gli adulti e i bambini che rimangono. Quota e acconto vengono ricalcolati; la prenotazione originale resta nello storico. Per la rinuncia di tutta la famiglia usa «Registra disdetta».</p>
+        <form class="admin-form-stack" method="post" action="{{ url_for('manage_course_fee', id=entita.id) }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="reduce_weaning">
+            <label>Adulti che rimangono <select name="adults" required>{% for count in range(1, family.adults + 1) %}<option value="{{ count }}" {{ 'selected' if count == family.adults }}>{{ count }}</option>{% endfor %}</select></label>
+            <fieldset><legend>Bambini che rimangono</legend>{% for child_id in family.child_ids %}<label><input type="checkbox" name="children" value="{{ child_id }}" checked> Bambino {{ child_id }}</label>{% endfor %}</fieldset>
+            <label>Preavviso <select name="notice" required><option value="">Seleziona</option><option value="yes">Preavviso rispettato</option><option value="no">Fuori termine o mancata presentazione</option></select></label>
+            <button type="submit" class="btn">Registra riduzione e ricalcola quota</button>
+        </form>
+    </details>
+    {% endif %}
+    {% if details.weaning_reductions %}
+    <h3>Storico delle riduzioni</h3>
+    <ol>{% for record in details.weaning_reductions %}<li>{{ record.at|iso_local_timestamp }} · {{ record.adults }} adult{{ 'o' if record.adults == 1 else 'i' }} e {{ record.child_ids|length }} bambin{{ 'o' if record.child_ids|length == 1 else 'i' }}. {% if record.credit_cents %}Credito {{ '%.2f'|format(record.credit_cents/100)|replace('.', ',') }} €: {{ {'pending':'da utilizzare nell’edizione immediatamente successiva','used':'utilizzato','forfeited':'perso per rinuncia o mancata partecipazione'}.get(record.credit_status, record.credit_status) }}.{% endif %}{% if record.forfeited_cents %} Acconto eccedente perso: {{ '%.2f'|format(record.forfeited_cents/100)|replace('.', ',') }} €.{% endif %}</li>{% endfor %}</ol>
+    {% endif %}
+    {% for credit in weaning_credit_options(entita) %}
+    <div class="admin-form-stack">
+        <h3>Credito di {{ '%.2f'|format(credit.record.credit_cents/100)|replace('.', ',') }} €</h3>
+        <p>Valido per l’edizione immediatamente successiva{% if credit.edition %}: {{ credit.edition.titolo }} · {{ credit.edition.data }}{% else %}, non ancora inserita{% endif %}. Si applica al saldo di una prenotazione confermata della stessa persona; l’acconto Nexi già pagato resta invariato.</p>
+        {% if credit.candidates %}<form method="post" class="admin-form-stack" action="{{ url_for('manage_course_fee', id=entita.id) }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="credit_index" value="{{ credit.index }}">
+            <label>Prenotazione confermata <select name="target_id" required>{% for target in credit.candidates %}<option value="{{ target.id }}">{{ target.nome }} · Pratica #{{ target.id }}</option>{% endfor %}</select></label>
+            <button class="btn" name="action" value="apply_weaning_credit">Applica al saldo dell’edizione successiva</button>
+        </form>{% else %}<p>Non c’è una prenotazione confermata utilizzabile. Non è possibile spostare il credito a edizioni successive.</p>{% endif %}
+        <form method="post" action="{{ url_for('manage_course_fee', id=entita.id) }}" data-confirm="Registrare la perdita del credito per rinuncia o mancata partecipazione alla data di recupero?">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="credit_index" value="{{ credit.index }}">
+            <button class="btn btn-linea" name="action" value="decline_weaning_credit">Segna credito perso</button>
+        </form>
+    </div>
+    {% endfor %}
+</section>

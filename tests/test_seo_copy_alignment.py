@@ -20,9 +20,10 @@ def test_weaning_two_adults_quote_and_versioned_terms():
     quote = catalog.catalog_quote('svezzamento', 2)
     assert (quote['total_cents'], quote['due_cents'], quote['balance_cents']) == (3500, 1700, 1800)
     terms = catalog.terms_document('svezzamento')
-    assert terms['version'] == '2026-12-12'
+    assert terms['version'] == '2026-12-13'
     assert '17 €' in str(terms['sections'])
     assert catalog.uses_catalog_fees({'condizioni_corso_versione': '2026-11-28'})
+    assert catalog.uses_catalog_fees({'condizioni_corso_versione': '2026-12-12'})
     assert catalog.uses_catalog_fees({'condizioni_corso_versione': terms['version']})
 
 

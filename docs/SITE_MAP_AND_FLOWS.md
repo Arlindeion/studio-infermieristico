@@ -338,6 +338,37 @@ Da Corsi → Laboratori per l’infanzia → Laboratorio di svezzamento si raggi
 
 Nel dettaglio amministrativo Selene può precisare il laboratorio per una richiesta generica, registrare un tentativo senza risposta e consultare lo storico. Gli esiti «Non più interessata» e «Iscritto» chiudono la richiesta. «Conferma interesse per altra data» la mantiene nell’elenco dedicato. Per una nuova iscrizione si verificano i dati precompilati prima di confermare.
 
+Dal 13 dicembre 2026, i nuovi moduli pubblici e manuali distinguono uno/due adulti
+e uno/due bambini, secondo [D-151](DECISIONS.md#d-151--svezzamento-famiglie-capienza-e-riduzioni).
+Ogni bambino ha una sezione numerata per età, svezzamento e allergie; il secondo
+non viene validato o inviato quando non partecipa. Consenso e dichiarazione
+coprono i bambini iscritti. Gli adulti non consumano posti; i bambini occupano
+uno o due posti, con massimo otto anche per admin, spostamenti e fusioni.
+
+Nel dettaglio iscrizione, «Riduci la composizione familiare» consente solo di
+togliere adulti o bambini presenti. Si sceglie quale bambino rimane per preservare
+le sue informazioni; la rinuncia totale usa il flusso di disdetta esistente.
+Quota e saldo attuali restano separati da ordine Nexi, condizioni e dichiarazioni
+originali. Lo storico registra composizione precedente, nuova quota, preavviso
+e credito oppure acconto eccedente perso. Gli aggiornamenti delle allergie sono
+separati per bambino e non riscrivono le dichiarazioni originali.
+
+Solo l’acconto effettivamente versato può produrre credito. Una lista d’attesa
+o «Pagamento il giorno del corso» non costituisce un versamento. L’admin può
+applicare il credito una sola volta al saldo di una prenotazione confermata
+della stessa anagrafica nell’edizione immediatamente successiva non annullata;
+non si saltano edizioni piene, concluse o non frequentate. Se la prossima data
+non esiste ancora, il credito resta in attesa. È disponibile l’azione esplicita
+«Segna credito perso» per rinuncia o mancata partecipazione alla data di recupero.
+Un credito ricevuto sul saldo non diventa un nuovo acconto versato da riportare
+a un’edizione ulteriore.
+
+Se la quota era già pagata interamente, l’eventuale eccedenza del saldo è
+segnalata per verifica amministrativa, distinta dall’eccedenza di acconto di
+D-151. Non vengono decisi né eseguiti rimborsi automatici per tale eccedenza.
+Le prenotazioni prive del nuovo contratto familiare restano consultabili e
+gestibili con le condizioni originali, senza riduzione automatica del prezzo.
+
 ## Verifiche amministrative dopo la revisione — D-157
 
 I recapiti delle nuove pratiche restano la fotografia di quanto ricevuto. Se la persona è già in anagrafica, un telefono o un’email diversa da tutti i recapiti attivi genera una proposta da verificare; i recapiti principali restano invariati. Valori equivalenti dopo normalizzazione e proposte pendenti duplicate non generano nuove verifiche. Un recapito di tipo ancora assente può completare l’anagrafica.

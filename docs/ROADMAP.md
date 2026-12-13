@@ -1,5 +1,30 @@
 # Roadmap di sviluppo e pubblicazione
 
+## Svezzamento familiare D-151 — 13 dicembre 2026
+
+Implementate nel ramo completo le quattro composizioni familiari, i posti
+conteggiati sui bambini (massimo otto), i dati separati per bambino e le
+riduzioni con ricalcolo e credito. Il credito è tracciato, utilizzabile una sola
+volta nell’edizione immediatamente successiva; acconto effettivamente versato e
+credito ricevuto sul saldo restano distinti. Ordini e condizioni storiche
+preservati, nessun rimborso automatico. [Flusso amministrativo e casi particolari](SITE_MAP_AND_FLOWS.md#laboratorio-di-svezzamento-e-ricontatti-nel-sito-completo).
+
+Verifiche finali: **893 Python superati, 14 saltati; 70 JavaScript superati;
+2 gate PostgreSQL dedicati superati**, `git diff --check` superato. I gate
+PostgreSQL comprendono la concorrenza sull’ultimo posto bambino e l’utilizzo
+simultaneo dello stesso credito, oltre alle gare prenotazioni preesistenti.
+Browser locale a 1440/390 px: campi due→uno→due bambini, dipendenze
+svezzamento/allergie, quota 50/25/25 €, riduzione a 35/17/18 € e applicazione
+del credito da 8 € al saldo dell’edizione successiva; nessun overflow osservato.
+Revisione indipendente backend e frontend conclusa dopo le correzioni dei due
+casi contabili di regressione. [Resoconto](superpowers/reviews/2026-12-13-weaning-families.md).
+
+Database e integrazioni di prova isolati; server e cluster temporanei arrestati,
+cluster PostgreSQL rimosso. Nessuna lettura di dati operativi, email reale,
+Calendar reale, transazione reale o deploy. Le altre attività di rilascio
+rimangono aperte. Questa implementazione non richiede nuove migrazioni oltre
+a quelle già previste per il ramo completo.
+
 ## Pulizia del codice del sito completo — 13 dicembre 2026
 
 Su richiesta del committente, modifiche locali precedenti salvate e inviate in

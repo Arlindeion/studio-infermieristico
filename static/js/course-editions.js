@@ -88,7 +88,9 @@
 
             const {seatLimit, payable} = date.selectedOptions[0].dataset;
             let seats = 1;
-            if (kind === 'baby-first-aid' || kind === 'bls-d') {
+            if (date.selectedOptions[0].dataset.weaning === '1') {
+                seats = Number(form.elements.weaning_children.value);
+            } else if (kind === 'baby-first-aid' || kind === 'bls-d') {
                 seats = Number(form.elements.adult_count.value);
             } else if (kind === 'disostruzione-pediatrica' && form.elements.partecipazione.value.startsWith('Coppia')) {
                 seats = 2;
@@ -122,10 +124,11 @@
                 const individualEntry = paid && (academy || option.dataset.corsoTipo === 'baby-first-aid');
                 const countedParticipation = paid && ['disostruzione-pediatrica', 'incontro-sonno'].includes(option.dataset.corsoTipo);
                 const seats = form.elements.posti;
-                seats.readOnly = individualEntry || countedParticipation;
+                seats.readOnly = individualEntry || countedParticipation || (paid && weaning);
                 if (individualEntry) seats.value = '1';
+                if (paid && weaning) seats.value = form.elements.weaning_children.value;
                 toggle(form.querySelector('[data-individual-entry-note]'), individualEntry);
-                toggle(form.elements.partecipazione.closest('.form-gruppo'), !individualEntry && !countedParticipation);
+                toggle(form.elements.partecipazione.closest('.form-gruppo'), !individualEntry && !countedParticipation && !(paid && weaning));
                 toggle(form.querySelector('[data-manual-participant-count]'), countedParticipation);
                 if (countedParticipation) {
                     const count = Number(form.elements.participant_count.value);
@@ -147,9 +150,20 @@
             toggle(form.querySelector('[data-general-child-fields]'), !weaning);
             toggle(form.querySelector('[data-generic-registration-confirmation]'), !weaning);
             toggle(form.querySelector('[data-weaning-fields]'), weaning && (!manual || paid));
+            const family = form.querySelector('[data-weaning-fields]');
+            if (family) {
+                const childCount = Number(form.elements.weaning_children.value);
+                const quotes = JSON.parse(family.dataset.weaningQuotes);
+                const quote = quotes[form.elements.weaning_adults.value + ':' + childCount];
+                family.querySelector('[data-weaning-total]').textContent = 'Quota totale ' + quote.total_cents / 100 + ' € · Acconto ' + quote.due_cents / 100 + ' € · Saldo in presenza ' + quote.balance_cents / 100 + ' €';
+                family.querySelectorAll('[data-weaning-child]').forEach(group => {
+                    toggle(group, weaning && (!manual || paid) && Number(group.dataset.weaningChild) <= childCount);
+                    group.querySelectorAll('[data-weaning-required]').forEach(field => {field.required = true;});
+                });
+            }
             form.querySelectorAll('[data-show-for]').forEach(group => {
                 const parent = form.elements[group.dataset.showFor];
-                toggle(group, !parent.disabled && parent.value === group.dataset.value);
+                toggle(group, !parent.matches(':disabled') && parent.value === group.dataset.value);
             });
         }
         form.addEventListener('change', update);

@@ -1236,7 +1236,7 @@ Aggiornamento dell’11 dicembre: quote, capienza e riduzioni nello svezzamento 
 ## D-151 — Svezzamento: famiglie, capienza e riduzioni
 
 - Data: 11 dicembre 2026; prezzi e regole confermati dal committente nel grill-me.
-- Stato: decisione approvata; il 12 dicembre allineati localmente testo e nuovo ordine per un bambino con due adulti (acconto 17 €, saldo 18 €). Restano da completare composizioni con due bambini, conteggio distinto e riduzioni; vetrina invariata. Sostituisce per lo svezzamento le quote/acconti precedenti di D-147.
+- Stato: implementata localmente il 13 dicembre 2026 sul ramo completo per le quattro composizioni, il conteggio dei bambini e le riduzioni. Condizioni dei nuovi ordini versione `2026-12-13`; gli ordini storici non vengono ricalcolati. Flusso e gestione del credito nella [mappa](SITE_MAP_AND_FLOWS.md#laboratorio-di-svezzamento-e-ricontatti-nel-sito-completo), verifiche e rilascio nella [roadmap](ROADMAP.md). Nessun deploy o attivazione dei pagamenti inclusi. Sostituisce per lo svezzamento le quote/acconti precedenti di D-147.
 
 | Famiglia | Totale | Acconto Nexi | Saldo in presenza |
 |---|---:|---:|---:|
@@ -1265,9 +1265,9 @@ nei termini, oppure 8 EUR persi fuori termine. Nessun rimborso automatico
 Nexi è stato richiesto per queste riduzioni. La rinuncia completa continua
 nelle condizioni esistenti; non è una riduzione a una famiglia con zero bambini.
 
-La futura implementazione deve distinguere adulti e bambini, calcolare la
+L’implementazione deve distinguere adulti e bambini, calcolare la
 capienza sui bambini e conservare importi/condizioni degli ordini precedenti.
-Questa registrazione documentale non modifica prenotazioni o pagamenti esistenti.
+Le condizioni nuove non modificano prenotazioni o pagamenti esistenti.
 
 
 ## D-152 — Verifica isolata del backup reale Mac

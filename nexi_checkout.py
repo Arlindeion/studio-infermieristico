@@ -33,12 +33,12 @@ def checkout_ready():
                 and (environment != 'production' or c.get('APP_ENV') == 'production'))
 
 
-def quote_for_edition(edition, participation=None, people=None):
+def quote_for_edition(edition, participation=None, people=None, *, children=1):
     kind = edition_key(edition)
     if kind in CAPACITY:
         if people is None:
             people = 2 if (participation or '').strip().casefold().startswith('coppia') else 1
-        return catalog_quote(kind, people)
+        return catalog_quote(kind, people, children=children)
     total = edition.payment_price_cents
     percent = edition.payment_due_percent
     if type(total) is not int or total <= 0 or type(percent) is not int or not 1 <= percent <= 100:
@@ -83,6 +83,8 @@ def purchase_snapshot(subject, kind):
             values.extend([extra.get('adult_count'), extra.get('guests'), extra.get('second_email')])
         if extra.get('condizioni_corso_documento'):
             values.append(extra['condizioni_corso_documento'])
+        if extra.get('weaning_family'):
+            values.extend([extra['weaning_family'], extra.get('weaning')])
     return token_digest(json.dumps(values, default=str, sort_keys=True))
 
 

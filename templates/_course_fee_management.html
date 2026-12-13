@@ -1,4 +1,5 @@
 {% set details = entita.extra_dict() %}
+{% if details.weaning_family %}{% include '_weaning_family_management.html' %}{% endif %}
 <section class="admin-surface"><h2>Quota e disdetta</h2>
 {% if details.balance_cents is defined %}<p>Saldo in presenza {{ '%.2f'|format(details.balance_cents/100)|replace('.', ',') }} €</p>{% endif %}
 {% if details.refund_status %}<p>{{ details.refund_status }} · 10 €</p>{% endif %}
