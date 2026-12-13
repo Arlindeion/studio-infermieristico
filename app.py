@@ -285,8 +285,9 @@ ANALYTICS_PUBLIC_PAGES = {
 @app.context_processor
 def inject_tracking_config():
     analytics_title = ANALYTICS_PUBLIC_PAGES.get(request.path) if request.method == 'GET' else None
+    consent_controls = bool(analytics_title) or (request.method == 'GET' and request.endpoint == 'privacy')
     return {
-        'google_analytics_id': app.config.get('GOOGLE_ANALYTICS_ID') if analytics_title else None,
+        'google_analytics_id': app.config.get('GOOGLE_ANALYTICS_ID') if consent_controls else None,
         'analytics_page_title': analytics_title,
         'public_url': public_url,
         'prestazioni_categorie': PRESTAZIONI_CATEGORIE,
@@ -460,7 +461,7 @@ NON_OCCUPYING_REGISTRATION_STATUSES = frozenset(STATI_LISTA_ATTESA | {'Annullato
 STATI_ISCRIZIONE_DA_GESTIRE = {'Nuova', 'Contattato', 'Lista attesa', 'Invitato'}
 STATI_CORSO_VALIDI = ['Aperto', 'Completo', 'Chiuso', 'Annullato', 'Concluso']
 STATI_PERCORSO_ACCOMPAGNAMENTO_VALIDI = ['Bozza', 'Aperto', 'Chiuso', 'Concluso']
-VERSIONE_INFORMATIVA_PRIVACY = '2026-11-18'
+VERSIONE_INFORMATIVA_PRIVACY = '2026-12-13'
 VERSIONE_CONDIZIONI_ISCRIZIONE_CORSI = COURSE_TERMS_VERSION
 GIORNI_CONSERVAZIONE_RICHIESTE = 180
 GIORNI_CONSERVAZIONE_CORSI_E_SONNO = 365

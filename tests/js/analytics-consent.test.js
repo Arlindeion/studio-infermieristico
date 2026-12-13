@@ -117,16 +117,24 @@ function createConsentEnvironment(options = {}) {
     const values = new Map();
     if (options.savedChoice) {
         values.set('sc_analytics_consent', options.savedChoice);
+        if (!options.legacyChoice) values.set('sc_analytics_consent_record', JSON.stringify({choice:options.savedChoice,version:options.consentVersion || '2026-12-12',at:Date.now()-(options.ageDays || 0)*86400000}));
     }
     const localStorage = {
         getItem(key) {
+            if (options.storageUnavailable) throw new Error('Storage unavailable');
             return values.has(key) ? values.get(key) : null;
         },
         setItem(key, value) {
+            if (options.storageUnavailable || options.writeFails) throw new Error('Storage write failed');
             values.set(key, String(value));
+        },
+        removeItem(key) {
+            if (options.storageUnavailable) throw new Error('Storage unavailable');
+            values.delete(key);
         }
     };
-    const window = { location: { pathname: options.pathname || '/consulenze-online' } };
+    const window = new FakeEventTarget();
+    window.location = {pathname: options.pathname || '/consulenze-online', reload() {window.reloads = (window.reloads || 0) + 1;}};
     const context = {
         Date,
         URL,
@@ -226,24 +234,10 @@ test('revocare aggiorna il consenso e rimuove i cookie Analytics', () => {
 });
 
 function runConversionTracking(savedChoice, options = {}) {
-    const document = new FakeDocument(options);
+    const {document, window, localStorage} = createConsentEnvironment({savedChoice, ...options});
     const calls = [];
-    const window = {
-        location: { pathname: options.pathname || '/consulenze-online' },
-        gtag(...args) {
-            calls.push(args);
-        }
-    };
-    const localStorage = {
-        getItem() {
-            return savedChoice;
-        }
-    };
-    vm.runInNewContext(conversionScript, {
-        document,
-        localStorage,
-        window
-    });
+    window.gtag = (...args) => {calls.push(args);};
+    vm.runInNewContext(conversionScript, {document, localStorage, window});
     document.dispatch('click', {
         target: {
             closest(selector) {
@@ -306,4 +300,115 @@ test('clic con token privati non trasmettono il collegamento', () => {
 
 test('clic da pagine private sono esclusi anche se gtag è presente', () => {
     assert.equal(runConversionTracking('accepted', {privatePage:true, pathname:'/offerta-sonno/token-sintetico'}).length, 0);
+});
+
+
+test('una scelta scaduta o precedente richiede un nuovo consenso senza caricare GA', () => {
+    for (const options of [{ageDays:190},{legacyChoice:true},{consentVersion:'2026-01-01'}]) {
+        const env = createConsentEnvironment({savedChoice:'accepted',...options});
+        assert.equal(env.document.scripts.length,0);
+        assert.ok(env.document.banner);
+    }
+});
+
+test('preferenze nella privacy non caricano GA senza una pagina pubblica misurabile', () => {
+    const env = createConsentEnvironment({privatePage:true});
+    assert.ok(env.document.banner);
+    clickCookieChoice(env,'accepted');
+    assert.equal(env.document.scripts.length,0);
+    const record=JSON.parse(env.values.get('sc_analytics_consent_record'));
+    assert.equal(record.choice,'accepted');
+    assert.equal(record.version,'2026-12-12');
+});
+
+test('la revoca scarica il tag già inizializzato tramite ricaricamento', () => {
+    const env = createConsentEnvironment({savedChoice: 'accepted'});
+    env.document.preferences.dispatch('click');
+    clickCookieChoice(env, 'rejected');
+    assert.equal(env.window.reloads, 1);
+    const fresh = createConsentEnvironment({savedChoice:'rejected'});
+    assert.equal(fresh.document.scripts.length, 0);
+    assert.equal(fresh.window.gtag, undefined);
+});
+
+test('rifiutare prima del caricamento non ricarica la pagina', () => {
+    const env = createConsentEnvironment();
+    clickCookieChoice(env, 'rejected');
+    assert.equal(env.window.reloads || 0, 0);
+    assert.equal(env.document.scripts.length, 0);
+});
+
+test('conversioni escluse con scelta scaduta, incoerente o priva di prova anche se gtag è presente', () => {
+    for (const options of [{ageDays:190}, {legacyChoice:true}, {consentVersion:'2026-01-01'}, {ageDays:-1}]) {
+        assert.equal(runConversionTracking('accepted', options).length, 0);
+    }
+});
+
+test('i cookie GA hanno durata massima e non si rinnovano ad ogni visita', () => {
+    const env = createConsentEnvironment({savedChoice:'accepted'});
+    const config = gtagCalls(env.window).find(call => call[0] === 'config')[2];
+    assert.equal(config.cookie_expires, 15552000);
+    assert.equal(config.cookie_update, false);
+});
+
+test('il banner usa testo generale, informativa e comandi accetta/rifiuta', () => {
+    const env = createConsentEnvironment();
+    const html = env.document.banner.innerHTML;
+    assert.match(html, /Le tue preferenze sui cookie/);
+    assert.match(html, /cookie tecnici/);
+    assert.match(html, /href="\/privacy#cookie"/);
+    assert.match(html, />Accetta<\/button>/);
+    assert.match(html, />Rifiuta<\/button>/);
+    assert.doesNotMatch(html, /Google Analytics/);
+});
+
+test('una revoca con storage non scrivibile non riattiva il consenso precedente', () => {
+    const env = createConsentEnvironment({savedChoice:'accepted', writeFails:true});
+    env.document.preferences.dispatch('click');
+    clickCookieChoice(env, 'rejected');
+    assert.equal(env.window['ga-disable-G-TEST123'], true);
+    assert.equal(env.window.scAnalyticsConsent.isAccepted(), false);
+    assert.equal(env.window.reloads || 0, 0);
+    assert.equal(env.values.has('sc_analytics_consent'), false);
+});
+
+test('lo storage bloccato non impedisce di scegliere per la pagina corrente', () => {
+    const env = createConsentEnvironment({storageUnavailable:true});
+    assert.equal(env.document.scripts.length, 0);
+    clickCookieChoice(env, 'accepted');
+    assert.equal(env.document.scripts.length, 1);
+    assert.equal(env.window.scAnalyticsConsent.isAccepted(), true);
+    env.document.preferences.dispatch('click');
+    clickCookieChoice(env, 'rejected');
+    assert.equal(env.window.scAnalyticsConsent.isAccepted(), false);
+});
+
+test('la revoca in un’altra scheda interrompe il tag già inizializzato', () => {
+    const env = createConsentEnvironment({savedChoice:'accepted',cookies:'_ga=synthetic'});
+    env.values.set('sc_analytics_consent','rejected');
+    env.values.set('sc_analytics_consent_record',JSON.stringify({choice:'rejected',version:'2026-12-12',at:Date.now()}));
+    env.window.dispatch('storage',{key:'sc_analytics_consent_record'});
+    assert.equal(env.window['ga-disable-G-TEST123'],true);
+    assert.equal(env.window.reloads,1);
+    assert.equal(env.window.scAnalyticsConsent.isAccepted(),false);
+    assert.ok(env.document.cookieWrites.some(value=>value.startsWith('_ga=')));
+});
+
+test('cancellare le preferenze da un’altra scheda ferma Analytics e richiede una nuova scelta', () => {
+    const env = createConsentEnvironment({savedChoice:'accepted'});
+    env.values.clear();
+    env.window.dispatch('storage',{key:null});
+    assert.equal(env.window['ga-disable-G-TEST123'],true);
+    assert.equal(env.window.reloads,1);
+    assert.equal(env.window.scAnalyticsConsent.isAccepted(),false);
+});
+
+test('accettazione da un’altra scheda carica soltanto pagine pubbliche misurabili', () => {
+    for (const privatePage of [false,true]) {
+        const env = createConsentEnvironment({savedChoice:'rejected',privatePage});
+        env.values.set('sc_analytics_consent','accepted');
+        env.values.set('sc_analytics_consent_record',JSON.stringify({choice:'accepted',version:'2026-12-12',at:Date.now()}));
+        env.window.dispatch('storage',{key:'sc_analytics_consent_record'});
+        assert.equal(env.document.scripts.length,privatePage?0:1);
+    }
 });

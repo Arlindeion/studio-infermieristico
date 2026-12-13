@@ -1,5 +1,7 @@
 # Contenuti e materiali
 
+- 13 dicembre 2026, punto 4 chiuso nel ramo completo: banner «Le tue preferenze sui cookie», testo riferito a cookie tecnici e statistici, link «Informativa privacy e cookie» e comandi «Rifiuta»/«Accetta» nelle due tonalità della palette. Informativa aggiornata al 13 dicembre senza rimuovere le sezioni sui flussi del sito completo. Mappe e Instagram restano accessibili tramite link, con testo che chiarisce l’assenza di caricamento automatico. [Consenso e verifiche](OPERATIONS.md#consenso-analytics).
+
 - 13 dicembre 2026, ramo completo: modulo svezzamento con adulti e bambini distinti, quattro quote familiari e sezioni «Bambino 1»/«Bambino 2» per età, svezzamento e allergie. Dichiarazione e consenso aggiornati ai bambini iscritti; condizioni nuove versione `2026-12-13`. In admin introdotti «Riduci la composizione familiare», storico delle riduzioni, applicazione del credito al saldo e «Segna credito perso». Regole e tutela degli ordini storici in [D-151](DECISIONS.md#d-151--svezzamento-famiglie-capienza-e-riduzioni); flusso nella [mappa](SITE_MAP_AND_FLOWS.md#laboratorio-di-svezzamento-e-ricontatti-nel-sito-completo).
 
 - 12 dicembre 2026, H1 approvati e applicati localmente nel ramo completo: homepage «Corsi per genitori a Montesilvano e consulenza del sonno infantile»; pagina sonno «Consulenza del sonno infantile online». «Capire prima di cambiare.» resta come sottotitolo introduttivo della pagina sonno.

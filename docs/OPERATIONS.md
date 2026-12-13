@@ -1099,16 +1099,37 @@ mostrare i valori.
 
 ### Consenso Analytics
 
-Lasciare `GOOGLE_ANALYTICS_ID` non configurato finché l'informativa e la
-configurazione GA4 non sono state validate. Quando l'ID è presente, lo script
-esterno di Google non viene richiesto prima dell'accettazione. L'accettazione
-parte da Consent Mode negato e concede soltanto `analytics_storage`; il rifiuto
-o la revoca ripristinano tutte le categorie Analytics/Ads a `denied`, bloccano
-gli eventi di conversione e fanno scadere i cookie `_ga*`, `_gid` e `_gat*`
-del dominio. Gli altri cookie applicativi non vengono rimossi.
+Nel ramo completo lasciare `GOOGLE_ANALYTICS_ID` non configurato finché
+informativa e configurazione GA4 non sono validate per il rilascio. Quando
+l’ID è presente, il tag esterno non viene richiesto prima dell’accettazione.
+Il consenso concede soltanto `analytics_storage`; le categorie Ads restano
+negate. `sc_analytics_consent_record` conserva scelta, versione e istante per
+sei mesi; una scelta senza prova valida, scaduta, futura o incoerente con
+`sc_analytics_consent` richiede nuovamente il consenso. Il periodo non si rinnova
+a ogni visita. I cookie GA sono limitati all’host, con durata massima 180 giorni
+e rinnovo automatico disattivato.
 
-GA4 e Meta restano disattivati negli ambienti operativi fino alla validazione
-professionale e al collaudo esplicito del comportamento sul dominio definitivo.
+Il rifiuto non carica il tag. La revoca disabilita la proprietà, nega il
+consenso, elimina i cookie `_ga*`, `_gid` e `_gat*` dall’host e ricarica una
+pagina che aveva già inizializzato il tag. Le variazioni e cancellazioni delle
+preferenze sono sincronizzate con le altre schede tramite `storage`. In caso
+di storage non scrivibile la scelta resta valida nella pagina corrente; una
+revoca tenta anche di rimuovere le vecchie preferenze e non ricarica su una
+vecchia accettazione non sovrascritta. Gli altri cookie applicativi restano
+invariati. Le CTA verificano la stessa prova valida tramite
+`window.scAnalyticsConsent.isAccepted()`, senza affidarsi alla sola stringa
+`accepted` né inviare URL di destinazione.
+
+Il comando «Preferenze cookie» è disponibile anche nella privacy, ma quella
+pagina non contiene metadati di misurazione e non inizializza GA, nemmeno dopo
+accettazione. Admin e pagine operative/private restano esclusi. Mappe Google e
+Instagram si aprono soltanto su richiesta tramite collegamento; nessun iframe
+Maps o feed Behold viene caricato automaticamente. La nuova informativa dei
+moduli usa versione `2026-12-13`; le versioni storiche registrate restano intatte.
+
+Questa preparazione non configura un ID sul servizio operativo e non pubblica
+il ramo completo. Attivazione e collaudo sul dominio restano passaggi distinti;
+la presente sezione descrive il sito completo, non certifica lo stato della vetrina.
 
 In produzione non esistono fallback Gmail per server SMTP o destinatario
 amministrativo: ogni valore deve essere configurato esplicitamente. Canonical,
@@ -2040,7 +2061,9 @@ Configurazione salvata e verificata nell’interfaccia Google il 12 dicembre 202
   prova e quello interno con filtri in stato di test.
 
 Protezioni predisposte localmente nel ramo completo: elenco chiuso di pagine
-pubbliche in `ANALYTICS_PUBLIC_PAGES`; ID assente sulle altre pagine e sui POST.
+pubbliche in `ANALYTICS_PUBLIC_PAGES`; ID assente sulle altre pagine e sui POST,
+con la sola eccezione della privacy per i controlli del consenso, senza metadati
+di misurazione. [Allineamento del 13 dicembre](#consenso-analytics).
 Admin, prenotazioni, questionari, offerte private, richieste di interesse e
 aziende, esiti e pagine non trovate sono esclusi. Le CTA inviano soltanto nome
 statico e percorso pubblico; non inviano URL di destinazione, testo dei moduli,

@@ -22,3 +22,24 @@ def test_public_analytics_metadata_drops_query_and_has_fixed_label(client, monke
     assert 'name="analytics-page-path" content="/consulenze-online"' in response.text
     assert 'name="analytics-page-url" content="https://test.example.invalid/consulenze-online"' in response.text
     assert 'name="analytics-page-title" content="Consulenza del sonno infantile"' in response.text
+
+
+def test_privacy_keeps_preferences_without_initializing_measurement(client, monkeypatch):
+    monkeypatch.setitem(site.app.config, 'GOOGLE_ANALYTICS_ID', 'G-SYNTHETIC123')
+    page = client.get('/privacy').text
+    assert 'id="cookie-preferences"' in page
+    assert 'analytics-consent.js' in page
+    assert 'name="analytics-page-path"' not in page
+    assert 'name="analytics-page-url"' not in page
+    assert 'name="analytics-page-title"' not in page
+    assert 'id="cookie"' in page and '180 giorni' in page and 'sei mesi' in page
+    assert 'dati del partecipante e la fototessera' in page
+    assert 'indirizzo completo di residenza' in page
+
+
+@pytest.mark.parametrize('path', ['/', '/faq', '/prestazioni-infermieristiche'])
+def test_optional_external_embeds_are_not_loaded_automatically(client, path):
+    page = client.get(path).text
+    assert '<iframe' not in page
+    assert '<behold-widget' not in page
+    assert 'js/behold-widget.js' not in page

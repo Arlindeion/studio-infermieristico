@@ -6,6 +6,10 @@ document.addEventListener('DOMContentLoaded', function() {
     const preferencesButton = document.getElementById('cookie-preferences');
     const measurementId = analyticsMeta ? analyticsMeta.content.trim() : '';
     const storageKey = 'sc_analytics_consent';
+    const recordKey = 'sc_analytics_consent_record';
+    const consentVersion = '2026-12-12';
+    let temporaryRecord = null;
+    const canTrackPage = pagePath && pageUrl && pageTitle && pagePath.content === window.location.pathname;
     const deniedConsent = {
         analytics_storage: 'denied',
         ad_storage: 'denied',
@@ -13,24 +17,52 @@ document.addEventListener('DOMContentLoaded', function() {
         ad_personalization: 'denied'
     };
 
-    if (!measurementId || !pagePath || !pageUrl || !pageTitle || pagePath.content !== window.location.pathname) {
+    if (!measurementId) {
         return;
     }
 
+    window.scAnalyticsConsent = {
+        isAccepted: function() {
+            return Boolean(canTrackPage && readChoice() === 'accepted');
+        }
+    };
+
     function readChoice() {
         try {
-            return localStorage.getItem(storageKey);
+            const record = temporaryRecord || JSON.parse(localStorage.getItem(recordKey) || 'null');
+            const expiresAt = new Date(record && record.at);
+            expiresAt.setMonth(expiresAt.getMonth() + 6);
+            if (!record || record.version !== consentVersion || !Number.isFinite(record.at)
+                    || !Number.isFinite(expiresAt.getTime())
+                    || Date.now() - record.at < 0 || Date.now() >= expiresAt.getTime()
+                    || !['accepted', 'rejected'].includes(record.choice)
+                    || (!temporaryRecord && localStorage.getItem(storageKey) !== record.choice)) return null;
+            return record.choice;
         } catch (error) {
             return null;
         }
     }
 
     function storeChoice(choice) {
+        const record = {choice, version: consentVersion, at: Date.now()};
         try {
             localStorage.setItem(storageKey, choice);
+            localStorage.setItem(recordKey, JSON.stringify(record));
+            temporaryRecord = null;
+            return true;
         } catch (error) {
             // La scelta resta valida per la pagina corrente anche quando il
             // browser impedisce l'accesso allo storage.
+            temporaryRecord = record;
+            if (choice === 'rejected') {
+                try {
+                    localStorage.removeItem(storageKey);
+                    localStorage.removeItem(recordKey);
+                } catch (storageError) {
+                    // Fail closed on this page even when persistent storage is unavailable.
+                }
+            }
+            return false;
         }
     }
 
@@ -55,6 +87,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function loadGoogleAnalytics() {
+        if (!canTrackPage) return;
         window['ga-disable-' + measurementId] = false;
         if (window.gtag) {
             updateConsent('granted');
@@ -89,7 +122,9 @@ document.addEventListener('DOMContentLoaded', function() {
             page_referrer: referrer,
             allow_google_signals: false,
             allow_ad_personalization_signals: false,
-            cookie_domain: 'none'
+            cookie_domain: 'none',
+            cookie_expires: 15552000,
+            cookie_update: false
         });
     }
 
@@ -100,16 +135,22 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    function stopGoogleAnalytics(reload) {
+        const analyticsLoaded = typeof window.gtag === 'function';
+        window['ga-disable-' + measurementId] = true;
+        updateConsent('denied');
+        removeAnalyticsCookies();
+        if (analyticsLoaded && reload) window.location.reload();
+    }
+
     function saveChoice(choice) {
-        storeChoice(choice);
+        const stored = storeChoice(choice);
         removeBanner();
 
         if (choice === 'accepted') {
             loadGoogleAnalytics();
         } else {
-            window['ga-disable-' + measurementId] = true;
-            updateConsent('denied');
-            removeAnalyticsCookies();
+            stopGoogleAnalytics(stored);
         }
     }
 
@@ -124,12 +165,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
         banner.innerHTML = [
             '<div class="cookie-banner-text">',
-            '<strong>Cookie e statistiche</strong>',
-            '<p>Usiamo Google Analytics solo con il tuo consenso per capire quali pagine vengono consultate e migliorare il sito. I cookie tecnici restano sempre attivi.</p>',
+            '<strong>Le tue preferenze sui cookie</strong>',
+            '<p>Utilizziamo cookie tecnici necessari al funzionamento del sito e, con il tuo consenso, cookie statistici per capire come viene utilizzato e migliorarlo. Puoi accettare o rifiutare i cookie facoltativi e modificare la scelta in qualsiasi momento. <a href="/privacy#cookie">Informativa privacy e cookie</a>.</p>',
             '</div>',
             '<div class="cookie-banner-actions">',
             '<button type="button" class="btn-cookie btn-cookie-secondary" data-cookie-choice="rejected">Rifiuta</button>',
-            '<button type="button" class="btn-cookie btn-cookie-primary" data-cookie-choice="accepted">Accetta statistiche</button>',
+            '<button type="button" class="btn-cookie btn-cookie-primary" data-cookie-choice="accepted">Accetta</button>',
             '</div>'
         ].join('');
 
@@ -142,12 +183,29 @@ document.addEventListener('DOMContentLoaded', function() {
             saveChoice(choiceButton.dataset.cookieChoice);
         });
 
+        banner.addEventListener('keydown', function(event) {
+            if (event.key === 'Escape') saveChoice('rejected');
+        });
         document.body.appendChild(banner);
     }
 
     if (preferencesButton) {
         preferencesButton.addEventListener('click', showBanner);
     }
+
+    window.addEventListener('storage', function(event) {
+        if (event.key !== null && event.key !== storageKey && event.key !== recordKey) return;
+        temporaryRecord = null;
+        const choice = readChoice();
+        if (choice === 'accepted') {
+            removeBanner();
+            loadGoogleAnalytics();
+        } else {
+            stopGoogleAnalytics(true);
+            if (choice === 'rejected') removeBanner();
+            else showBanner();
+        }
+    });
 
     const savedChoice = readChoice();
 

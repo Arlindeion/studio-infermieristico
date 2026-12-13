@@ -1,5 +1,24 @@
 # Roadmap di sviluppo e pubblicazione
 
+## Punto 4 chiuso: privacy e banner del sito completo — 13 dicembre 2026
+
+Allineato il ramo completo agli aggiornamenti approvati: testo generale sui
+cookie, pulsanti «Accetta» verde azione e «Rifiuta» salvia chiaro, informativa
+cookie dettagliata e preferenze modificabili anche dalla pagina privacy senza
+misurare quella pagina. Conservate le informative su fatturazione, Academy e
+percorso nascita. Eliminati i caricamenti automatici di mappe e feed Behold:
+restano i collegamenti esterni volontari. [Comportamento e gate di configurazione](OPERATIONS.md#consenso-analytics).
+
+Verificati rifiuto, accettazione, revoca con ricaricamento e tra schede, scadenza
+e versione della scelta, storage bloccato e assenza di misurazione su pagine
+private. **897 Python superati, 14 saltati; 82 JavaScript superati**;
+`git diff --check` superato. Browser a 1440/390 px con Google simulato: nessun
+tag prima della scelta, caricamento dopo accettazione, revoca dalla privacy
+che scarica il tag anche nell’altra scheda, nessun overflow osservato.
+Revisione indipendente conclusa dopo la regressione sulla revoca tra schede.
+Nessuna raccolta Google reale, modifica di configurazione operativa o deploy
+del sito completo compresi in questa chiusura.
+
 ## Svezzamento familiare D-151 — 13 dicembre 2026
 
 Implementate nel ramo completo le quattro composizioni familiari, i posti

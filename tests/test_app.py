@@ -1276,7 +1276,7 @@ def test_privacy_policy_pubblica_il_testo_aggiornato(client):
 
     assert response.status_code == 200
     assert 'Informativa sul trattamento dei dati personali' in response.text
-    assert 'Ultimo aggiornamento: 18 novembre 2026' in response.text
+    assert 'Ultimo aggiornamento: 13 dicembre 2026' in response.text
     assert response.text.count('class="privacy-blocco') == 21
     assert 'Selene Campetta, titolare di S.C. Studio Infermieristico' in response.text
     assert 'P. IVA 02439230687' in response.text
@@ -7199,8 +7199,8 @@ def test_homepage_ha_gerarchia_commerciale_e_seo(client):
     assert '<meta property="og:title"' in resp.text
     assert '"@type": "MedicalBusiness"' in resp.text
     assert 'class="btn-prenota"' not in resp.text
-    assert '<behold-widget feed-id="kyzqTRnF2F6aeX6HaeUS"></behold-widget>' in resp.text
-    assert 'behold-widget.js' in resp.text
+    assert '<behold-widget' not in resp.text
+    assert 'behold-widget.js' not in resp.text
     assert resp.text.index('class="home-instagram"') < resp.text.index('class="home-final-cta"')
     assert resp.text.index('class="home-final-cta"') < resp.text.index('class="home-clinical-band"')
     assert 'class="home-final-choice home-final-choice--courses"' in resp.text
@@ -7664,8 +7664,9 @@ def test_pagina_prestazioni_usa_h1(client):
     assert "Via C. D'Agnese 43, 65015 Montesilvano (PE)" in resp.text
     assert 'Via Carmine' not in resp.text
     assert 'data-conversion="prestazioni_mappa"' in resp.text
-    assert 'https://www.google.com/maps?q=' in resp.text
-    assert 'loading="lazy"' in resp.text
+    assert 'https://www.google.com/maps/search/?api=1' in resp.text
+    assert '<iframe' not in resp.text
+    assert 'Apri in Google Maps' in resp.text
 
 
 def test_form_prenotazione_include_il_listino_aggiornato(client):
