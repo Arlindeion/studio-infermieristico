@@ -6347,7 +6347,7 @@ def faq():
             *(item for item in FAQ_ITEMS if item['id'] in shared_topics),
         ]
         return render_template('faq.html', faq_items=items)
-    items = [dict(item, answer=item['answer'].replace('serie di 9 incontri', 'serie di 9 incontri più un appuntamento in farmacia'))
+    items = [dict(item, answer=item['answer'].replace('serie di 9 incontri', 'serie di 9+1 incontri') + ' Uno dei nove incontri è con Libreria Origami. Il decimo appuntamento si svolge presso Farmacia Russo.')
              if item['id'] == 'durata-corsi' else item for item in FAQ_ITEMS]
     return render_template('faq.html', faq_items=items)
 

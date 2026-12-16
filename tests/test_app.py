@@ -2043,7 +2043,11 @@ def test_pagina_accompagnamento_presenta_percorso_ed_equipe(client):
     resp = client.get('/corso-accompagnamento-nascita')
 
     assert resp.status_code == 200
-    assert '8 incontri durante la gravidanza e 1 incontro dopo il parto' in resp.text
+    assert '9+1 incontri' in resp.text
+    assert '>8 + 1<' not in resp.text
+    assert '>9 + 1<' in resp.text
+    assert 'tra cui un incontro con Libreria Origami' in resp.text
+    assert 'decimo appuntamento presso Farmacia Russo' in resp.text
     assert 'Con l’ostetrica' in resp.text
     assert 'Con la psicologa' in resp.text
     assert 'Con l’osteopata' in resp.text
@@ -2053,8 +2057,8 @@ def test_pagina_accompagnamento_presenta_percorso_ed_equipe(client):
     assert 'data-conversion="accompagnamento_open_day_hero"' in resp.text
     assert 'Scopri l’open day' in resp.text
     assert 'data-conversion="sticky_prima_della_nascita"' in resp.text
-    assert 'In collaborazione con Farmacia Russo' in resp.text
-    assert 'La Farmacia Russo collabora alla realizzazione del corso' in resp.text
+    assert 'In collaborazione con Libreria Origami e Farmacia Russo' in resp.text
+    assert 'Farmacia Russo ospita il decimo appuntamento in farmacia' in resp.text
     assert 'logo-farmacia-russo.png' in resp.text
     assert 'href="https://farmaciarussodomenico.it/"' in resp.text
     assert 'aria-label="Visita il sito della Farmacia Russo"' in resp.text

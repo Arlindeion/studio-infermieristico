@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block titolo %}Corso di accompagnamento alla nascita | S.C. Studio Infermieristico{% endblock %}
-{% block meta_description %}Corso di accompagnamento alla nascita a Montesilvano: {{ '9 incontri' if showcase_mode else '9 incontri più un appuntamento in farmacia' }} con ostetrica, psicologa, osteopata, nutrizionista e infermiera.{% endblock %}
+{% block meta_description %}Corso di accompagnamento alla nascita a Montesilvano: {{ '9 incontri' if showcase_mode else '9+1 incontri, con Libreria Origami e Farmacia Russo' }} con ostetrica, psicologa, osteopata, nutrizionista e infermiera.{% endblock %}
 
 {% block contenuto %}
 <section class="birth-course">
@@ -40,7 +40,7 @@
         <div class="birth-course__section-heading">
             <p class="eyebrow">Il percorso e l’équipe</p>
             <h2 id="birth-course-team-title">{{ 'Nove incontri' if showcase_mode else '9+1 incontri' }}, prima e dopo la nascita</h2>
-            <p>{% if showcase_mode %}Il corso comprende 8 incontri durante la gravidanza e 1 incontro dopo il parto con tutta l’équipe, per offrire continuità anche dopo l’arrivo del bambino.{% else %}Il corso comprende 8 incontri durante la gravidanza e 1 incontro dopo il parto. Uno dei nove incontri è in collaborazione con la libreria. Il decimo si tiene in farmacia.{% endif %}</p>
+            <p>{% if showcase_mode %}Il corso comprende 8 incontri durante la gravidanza e 1 incontro dopo il parto con tutta l’équipe, per offrire continuità anche dopo l’arrivo del bambino.{% else %}Il percorso comprende nove incontri, tra cui un incontro con Libreria Origami, più un decimo appuntamento presso Farmacia Russo.{% endif %}</p>
         </div>
 
         <div class="birth-course__professionals">
@@ -72,7 +72,7 @@
         </div>
 
         <article class="birth-course__postpartum">
-            <div class="birth-course__postpartum-label" aria-hidden="true">8 + 1</div>
+            <div class="birth-course__postpartum-label" aria-hidden="true">{{ '8 + 1' if showcase_mode else '9 + 1' }}</div>
             <div>
                 <p class="birth-professional__role">Dopo la nascita · con tutta l’équipe</p>
                 <h3>Ritrovarsi, confrontarsi, fare nuove domande</h3>
@@ -96,8 +96,8 @@
     <aside class="birth-course__partner" aria-labelledby="birth-course-partner-title">
         <div class="birth-course__partner-copy">
             <p class="eyebrow">Collaborazione territoriale</p>
-            <h2 id="birth-course-partner-title">In collaborazione con Farmacia Russo</h2>
-            <p>La Farmacia Russo collabora alla realizzazione del corso.</p>
+            <h2 id="birth-course-partner-title">In collaborazione con {{ 'Farmacia Russo' if showcase_mode else 'Libreria Origami e Farmacia Russo' }}</h2>
+            <p>{% if showcase_mode %}La Farmacia Russo collabora alla realizzazione del corso.{% else %}Libreria Origami partecipa a uno dei nove incontri del percorso. Farmacia Russo ospita il decimo appuntamento in farmacia.{% endif %}</p>
         </div>
         <a href="https://farmaciarussodomenico.it/" class="birth-course__partner-link" target="_blank" rel="noopener noreferrer" aria-label="Visita il sito della Farmacia Russo">
             <img src="{{ url_for('static', filename='img/logo-farmacia-russo.png') }}" alt="Farmacia Russo" width="360" height="100" loading="lazy">

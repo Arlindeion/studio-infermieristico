@@ -1,5 +1,7 @@
 # Roadmap di sviluppo e pubblicazione
 
+- 16 dicembre 2026. Allineati localmente i testi del percorso nascita a 9+1 e nominate Libreria Origami e Farmacia Russo. [Logo Origami da aggiungere](CONTENT_AND_ASSETS.md#collaborazioni-del-percorso-nascita--16-dicembre-2026). Verificati testi, modalità vetrina e layout a 1440/390 px.
+
 ## Gestione corsi e inviti di recupero — implementati localmente il 16 dicembre 2026
 
 Nel ramo `codex/sito-completo` sono implementate le cinque sezioni Corsi, gli open day automatici con attesa e annullo personale, l’adesione nascita in attesa di calendario e l’associazione 9+1, incassi/correzioni e gli inviti [D-159](DECISIONS.md#d-159--recupero-dopo-rinuncia-completa-tramite-invito-alla-nuova-edizione).

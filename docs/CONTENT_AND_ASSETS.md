@@ -453,3 +453,7 @@ Nel laboratorio di svezzamento con un bambino, il testo distingue acconto/saldo 
 Ramo completo: cinque sezioni Corsi, popup Saldato con Contanti/POS/Bonifico, storico incassi e correzioni con motivazione, presenza/esito open day, attesa calendario e scelta Associa soltanto/Associa e invia calendario. Modulo e email open day minimizzati con consenso gravidanza e link personale di annullo. Nuove condizioni `2026-12-16-recovery`, email di invito e modulo privato D-159; testi storici preservati secondo la versione accettata. Nessuna nuova fotografia; contenuti non distribuiti.
 
 Il testo sotto il campo email open day distingue conferma automatica e lista d’attesa, senza promettere verifica manuale per ogni iscrizione.
+
+## Collaborazioni del percorso nascita · 16 dicembre 2026
+
+Nel sito completo il percorso è presentato come 9+1 incontri. Libreria Origami partecipa a uno dei nove incontri; il decimo si svolge presso Farmacia Russo. Il logo Farmacia Russo è già disponibile e in uso. Il logo Libreria Origami resta da fornire e aggiungere accanto a quello della farmacia, nella sezione delle collaborazioni.

@@ -1189,7 +1189,7 @@ Una decisione sostituita non va cancellata: indicare quale nuova decisione la ri
 
 Il 27 novembre 2026 il committente ha scelto tre modalità per gli iscritti aggiunti dallo studio. Anche chi paga in presenza ha un posto confermato. I promemoria partono via email due giorni prima. Per il BLS-D lo studio stampa i moduli dell’Academy, riceve la fototessera via WhatsApp e raccoglie le firme in aula.
 
-L’open day ha una propria iscrizione pubblica. L’adesione al percorso 9+1 avviene direttamente con lo studio. In admin si registrano le date e gli indirizzi email per i promemoria. Questa decisione supera il precedente modulo privato e la vendita online del percorso completo. La libreria partecipa a uno dei nove incontri e il decimo si svolge in farmacia.
+L’open day ha una propria iscrizione pubblica. L’adesione al percorso 9+1 avviene direttamente con lo studio. In admin si registrano le date e gli indirizzi email per i promemoria. Questa decisione supera il precedente modulo privato e la vendita online del percorso completo. La libreria partecipa a uno dei nove incontri e il decimo si svolge in farmacia. Il 16 dicembre il committente precisa i nomi Libreria Origami e Farmacia Russo; il logo Origami verrà aggiunto insieme a quello della farmacia, già disponibile.
 
 Per lo svezzamento, lo studio adatta le preparazioni alle allergie dichiarate e rende disponibile un unico elenco degli allergeni per preparazione. La dichiarazione di allergie segue il normale flusso di conferma. La dichiarazione del genitore è riportata nel modulo. La vetrina resta disciplinata da D-138.
 
