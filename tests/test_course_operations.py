@@ -58,7 +58,7 @@ def test_ten_meetings_are_atomic_and_remind_each_recipient(client, monkeypatch):
         assert 'Farmacia' in send.call_args.args[0].body
         assert len(send.call_args.args[0].recipients) == 1
     client.post(f'/admin/percorso-accompagnamento/{series.id}/destinatari', data={
-        '_csrf_token': _csrf_admin(client), 'reminder_emails': 'nuova@example.invalid'})
+        '_csrf_token': _csrf_admin(client), 'recipients_snapshot': site.json.dumps(series.reminder_emails), 'reminder_emails': 'nuova@example.invalid'})
     assert series.reminder_emails == ['nuova@example.invalid']
 
 
@@ -265,26 +265,29 @@ def test_allergy_update_preserves_original_and_confirmation(client):
 @pytest.mark.parametrize('smtp_failure', [False, True])
 def test_open_day_confirmation_persists_after_public_request(client, monkeypatch, smtp_failure):
     monkeypatch.setitem(site.app.config, 'NEXI_ONLY', True)
-    course = edition('accompagnamento-nascita', luogo='Studio prova')
+    course = edition('accompagnamento-nascita', luogo='Studio prova', capienza_massima=2)
     course.data = '2028-04-18'
     site.db.session.commit()
     client.get('/iscrizione-corsi/accompagnamento-nascita')
     with client.session_transaction() as session:
         token = session['_csrf_token']
-    with patch.object(site.mail, 'send'):
+    with patch.object(site.mail, 'send', side_effect=RuntimeError('SMTP test') if smtp_failure else None):
         response = client.post('/iscrizione-corsi/accompagnamento-nascita', data={
             'nome': 'Persona Open Day Prova', 'codice_fiscale': 'VRDLSU90A41G482Y',
             'telefono': '3330000000', 'email': 'test@example.invalid',
             'data_nascita': '1990-01-01', 'luogo_nascita': 'Comune prova',
             'indirizzo': 'Via Prova 1', 'citta': 'Comune prova', 'provincia': 'PE', 'cap': '65015',
             'data_presunta_parto': '2028-08-01', 'settimana_gravidanza': '20',
-            'gravidanza_regolare': 'Si', 'data_corso': str(course.id),
+            'partner_presente': 'Si', 'data_corso': str(course.id),
             'consenso_privacy': 'on', 'condizioni_corso': 'on',
             'consenso_dati_gravidanza': 'on', 'conferma_finale': 'on', '_csrf_token': token,
         })
     assert response.status_code == 302
     item = site.IscrizioneCorso.query.one()
-    assert item.tipo_richiesta == 'open_day' and item.stato == 'Nuova'
+    assert item.tipo_richiesta == 'open_day' and item.stato == 'Confermato'
+    assert item.posti == 1 and item.persona_v2_id is not None
+    assert item.codice_fiscale == ''
+    assert 'indirizzo' not in item.extra_dict()
     record_id = item.id
     token = _login_admin(client)
     with patch.object(site.mail, 'send', side_effect=RuntimeError('SMTP test') if smtp_failure else None) as send:
@@ -295,11 +298,251 @@ def test_open_day_confirmation_persists_after_public_request(client, monkeypatch
         confirmed = site.db.session.get(site.IscrizioneCorso, record_id)
         assert confirmed.stato == 'Confermato'
         assert confirmed.persona_v2_id is not None
-        assert send.call_count == 1
-        assert send.call_args.args[0].recipients == ['test@example.invalid']
-        assert '2028' in send.call_args.args[0].body
-        if smtp_failure:
-            assert 'email non è partita' in response.text
+        assert send.call_count == 0
         client.post(f'/admin/iscrizione-corso/{record_id}/Confermato',
                     data={'_csrf_token': _csrf_admin(client)})
+        assert send.call_count == 0
+
+
+def open_day_form(client, course, **changes):
+    client.get('/iscrizione-corsi/accompagnamento-nascita')
+    with client.session_transaction() as session:
+        token = session['_csrf_token']
+    return dict(nome='Famiglia sintetica', telefono='3330000000', email='famiglia@example.invalid',
+        data_presunta_parto='2099-08-01', partner_presente='Si', nome_partner='Accompagnatore prova',
+        consenso_privacy='on', condizioni_corso='on', consenso_dati_gravidanza='on',
+        data_corso=str(course.id), _csrf_token=token, **changes)
+
+
+def test_open_day_minimal_fields_waitlist_and_manual_capacity(client):
+    first = edition('accompagnamento-nascita', capienza_massima=1)
+    other = edition('accompagnamento-nascita', capienza_massima=1)
+    html = client.get('/iscrizione-corsi/accompagnamento-nascita').text
+    for field in ('codice_fiscale', 'data_nascita', 'indirizzo', 'settimana_gravidanza', 'telefono_partner'):
+        assert f'name="{field}"' not in html
+    with patch.object(site.mail, 'send') as send:
+        for course in (first, first, other):
+            assert client.post('/iscrizione-corsi/accompagnamento-nascita', data=open_day_form(client, course)).status_code == 302
+        assert send.call_count == 5  # three admin alerts and two family confirmations
+    items = site.IscrizioneCorso.query.order_by(site.IscrizioneCorso.id).all()
+    assert [(i.stato, i.posti) for i in items] == [('Confermato', 1), ('Lista attesa', 0), ('Confermato', 1)]
+    assert items[1].corso_id == first.id
+    assert len({i.persona_v2_id for i in items}) == 3  # shared contacts cannot merge identities
+    token = _login_admin(client)
+    with patch.object(site.mail, 'send') as send:
+        assert client.post(f'/admin/iscrizione-corso/{items[1].id}/Confermato', data={
+            '_csrf_token': token, 'confirm_capacity': '1'}).status_code == 409
+        send.assert_not_called()
+        items[0].stato = 'Annullato'
+        site.db.session.commit()
+        client.post(f'/admin/iscrizione-corso/{items[1].id}/Confermato', data={'_csrf_token': _csrf_admin(client)})
+        assert items[1].stato == 'Confermato' and items[1].posti == 1
+        send.assert_called_once()
+        assert '/open-day/cancel/' in send.call_args.args[0].body
+
+
+def test_open_day_cancellation_and_time_based_retryable_reminders(client):
+    from datetime import datetime
+    course = edition('accompagnamento-nascita', capienza_massima=2)
+    with patch.object(site.mail, 'send'):
+        client.post('/iscrizione-corsi/accompagnamento-nascita', data=open_day_form(client, course))
+    item = site.IscrizioneCorso.query.one()
+    url = f'/open-day/cancel/{item.token_lista_attesa}'
+    start = datetime(2099, 5, 3, 10, tzinfo=site.FUSO_ORARIO)
+    with patch.object(site.mail, 'send') as send:
+        site.send_course_reminders(date(2099, 5, 1))
+        site.send_open_day_reminders(start - timedelta(hours=24, seconds=1))
+        send.assert_not_called()
+    with patch.object(site.mail, 'send', side_effect=RuntimeError('synthetic SMTP failure')):
+        site.send_open_day_reminders(start - timedelta(hours=24))
+    assert site.CourseReminder.query.count() == 0
+    with patch.object(site.mail, 'send') as send:
+        site.send_open_day_reminders(start - timedelta(hours=24))
+        site.send_open_day_reminders(start - timedelta(hours=23))
+        send.assert_called_once()
+        assert url in send.call_args.args[0].body
+        assert '380' in send.call_args.args[0].body
+    response = client.get(url)
+    assert response.status_code == 200 and 'noindex' in response.headers['X-Robots-Tag']
+    assert item.stato == 'Confermato'
+    assert client.post(url).status_code == 400
+    with client.session_transaction() as session:
+        csrf = session['_csrf_token']
+    for _ in range(2):
+        assert client.post(url, data={'_csrf_token': csrf}).status_code == 200
+    assert item.stato == 'Annullato' and item.posti == 0
+    with patch.object(site.mail, 'send') as send:
+        site.send_open_day_reminders(start - timedelta(hours=22))
+        send.assert_not_called()
+
+
+@pytest.mark.parametrize('missing', ['consenso_dati_gravidanza', 'consenso_privacy', 'condizioni_corso', 'partner_presente', 'data_presunta_parto'])
+def test_open_day_required_fields_server_side(client, missing):
+    course = edition('accompagnamento-nascita', capienza_massima=2)
+    form = open_day_form(client, course)
+    form.pop(missing)
+    with patch.object(site.mail, 'send') as send:
+        assert client.post('/iscrizione-corsi/accompagnamento-nascita', data=form).status_code == 200
+        send.assert_not_called()
+    assert not site.IscrizioneCorso.query.count()
+
+
+@pytest.mark.parametrize('count', ['0', '2', '-1', 'invalid', '999'])
+@pytest.mark.parametrize('status', ['Confermato', 'Lista attesa', 'Annullato'])
+def test_manual_open_day_normalizes_family_counts(client, count, status):
+    course = edition('accompagnamento-nascita', capienza_massima=1)
+    with patch.object(site.mail, 'send'):
+        response = client.post('/admin/iscrizione-corso/aggiungi', data={
+            '_csrf_token': _login_admin(client), 'corso_id': course.id,
+            'nome': 'Famiglia sintetica', 'telefono': '3330000000', 'email': 'test@example.invalid',
+            'tipo_richiesta': 'open_day', 'stato': status, 'posti': count,
+            'partecipazione': 'Coppia 60 euro'})
+    assert response.status_code == 302
+    item = site.IscrizioneCorso.query.one()
+    assert item.posti_richiesti == 1
+    assert item.posti == (1 if status == 'Confermato' else 0)
+    assert item.partecipazione == 'Un posto famiglia'
+
+
+def test_manual_open_day_last_seat_cannot_be_overridden(client):
+    course = edition('accompagnamento-nascita', capienza_massima=1)
+    token = _login_admin(client)
+    form = {'_csrf_token': token, 'corso_id': course.id,
+        'nome': 'Famiglia sintetica', 'telefono': '3330000000', 'email': 'test@example.invalid',
+        'tipo_richiesta': 'open_day', 'stato': 'Confermato', 'posti': '0', 'confirm_capacity': '1'}
+    with patch.object(site.mail, 'send') as send:
+        assert client.post('/admin/iscrizione-corso/aggiungi', data=form).status_code == 302
+        assert site._posti_attivi_corso(course.id) == 1
+        assert client.post('/admin/iscrizione-corso/aggiungi', data=dict(form, _csrf_token=_csrf_admin(client))).status_code == 409
+        assert site.IscrizioneCorso.query.count() == 1
+        send.assert_called_once()
+
+
+def test_birth_outcome_waiting_retry_and_association(client):
+    course = edition('accompagnamento-nascita')
+    person = registration(course)
+    person.tipo_richiesta = 'open_day'
+    site.db.session.commit()
+    endpoint = f'/admin/open-day/{person.id}/esito'
+    token = _login_admin(client)
+    form = dict(attendance='assente', outcome='iscritta', _csrf_token=token)
+    with patch.object(site.mail, 'send', side_effect=RuntimeError('SMTP sintetico')):
+        assert client.post(endpoint, data=form).status_code == 302
+    state = person.extra_dict()['birth_enrollment']
+    assert state['attendance'] == 'assente' and state['status'] == 'waiting_calendar'
+    assert state['enrollment_email'] == 'pending'
+    with patch.object(site.mail, 'send') as send:
+        for _ in range(2):
+            form['_csrf_token'] = _csrf_admin(client)
+            client.post(endpoint, data=form)
         assert send.call_count == 1
+    series = site.PercorsoAccompagnamento(titolo='Serie sintetica', slug='serie-sintetica', reminder_emails=[])
+    site.db.session.add(series)
+    site.db.session.flush()
+    site.db.session.add(site.IncontroAccompagnamento(percorso=series, numero=1, data='2099-05-04',
+        ora='10:00', professionista='Infermiera', tema='Tema', luogo='Libreria'))
+    site.db.session.commit()
+    form.update(series_id=series.id, delivery='calendar')
+    with patch.object(site.mail, 'send') as send:
+        for _ in range(2):
+            form['_csrf_token'] = _csrf_admin(client)
+            assert client.post(endpoint, data=form).status_code == 302
+        assert send.call_count == 1
+        assert 'Libreria' in send.call_args.args[0].body
+    assert series.reminder_emails == [person.email]
+    assert person.extra_dict()['birth_enrollment']['status'] == 'associated'
+    assert not person.extra_dict().get('offer_quote')
+    series.stato = 'Annullato'
+    site.db.session.commit()
+    form['_csrf_token'] = _csrf_admin(client)
+    assert client.post(endpoint, data=form).status_code == 409
+    series.stato = 'Aperto'
+    series.incontri[0].archiviato_il = site.utc_now()
+    site.db.session.commit()
+    form['_csrf_token'] = _csrf_admin(client)
+    assert client.post(endpoint, data=form).status_code == 409
+
+
+def test_birth_associate_only_preserves_independent_attendance(client):
+    course = edition('accompagnamento-nascita')
+    person = registration(course)
+    person.tipo_richiesta = 'open_day'
+    series = site.PercorsoAccompagnamento(titolo='Serie', slug='serie-only', reminder_emails=[])
+    site.db.session.add(series)
+    site.db.session.flush()
+    for number in range(1, 11):
+        site.db.session.add(site.IncontroAccompagnamento(percorso=series, numero=number,
+            data=f'2099-05-{number:02}', ora='10:00', professionista='Infermiera', tema='Tema'))
+    site.db.session.commit()
+    form = dict(attendance='presente', outcome='iscritta', series_id=series.id, delivery='associate',
+                _csrf_token=_login_admin(client))
+    with patch.object(site.mail, 'send') as send:
+        assert client.post(f'/admin/open-day/{person.id}/esito', data=form).status_code == 302
+        send.assert_not_called()
+        for number in range(1, 11):
+            site.send_course_reminders(date(2099, 5, number) - timedelta(days=2))
+        assert send.call_count == 10
+    state = person.extra_dict()['birth_enrollment']
+    assert state['attendance'] == 'presente' and state['status'] == 'associated'
+    assert site.IscrizioneCorso.query.count() == 1
+    assert client.get('/admin?course_section=birth-series').status_code == 200
+    assert client.get('/admin?course_section=open-days').status_code == 200
+
+
+@pytest.mark.parametrize('invalidate', ['Annullato', 'Concluso', 'meetings_archived'])
+def test_calendar_retry_revalidates_persisted_series_without_posted_id(client, invalidate):
+    course = edition('accompagnamento-nascita')
+    person = registration(course)
+    person.tipo_richiesta = 'open_day'
+    series = site.PercorsoAccompagnamento(titolo='Serie', slug='retry-invalid', reminder_emails=[])
+    site.db.session.add(series)
+    site.db.session.flush()
+    meeting = site.IncontroAccompagnamento(percorso=series, numero=1, data='2099-05-04',
+        ora='10:00', professionista='Infermiera', tema='Tema')
+    site.db.session.add(meeting)
+    site.db.session.commit()
+    endpoint = f'/admin/open-day/{person.id}/esito'
+    form = dict(outcome='iscritta', series_id=series.id, delivery='calendar', _csrf_token=_login_admin(client))
+    with patch.object(site.mail, 'send', side_effect=RuntimeError('SMTP sintetico')):
+        client.post(endpoint, data=form)
+    if invalidate == 'meetings_archived':
+        meeting.archiviato_il = site.utc_now()
+    else:
+        series.stato = invalidate
+    site.db.session.commit()
+    form.update(series_id='', _csrf_token=_csrf_admin(client))
+    with patch.object(site.mail, 'send') as send:
+        assert client.post(endpoint, data=form).status_code == 302
+        send.assert_not_called()
+    state = person.extra_dict()['birth_enrollment']
+    assert state['calendar_email'] == 'pending' and state['status'] == 'associated'
+    assert state['series_id'] == series.id
+
+
+def test_recipient_edit_rejects_stale_snapshot_and_permits_deliberate_removal(client):
+    course = edition('accompagnamento-nascita')
+    person = registration(course)
+    person.tipo_richiesta = 'open_day'
+    series = site.PercorsoAccompagnamento(titolo='Serie', slug='recipients-edit', reminder_emails=[])
+    site.db.session.add(series)
+    site.db.session.flush()
+    site.db.session.add(site.IncontroAccompagnamento(percorso=series, numero=1, data='2099-05-04',
+        ora='10:00', professionista='Infermiera', tema='Tema'))
+    site.db.session.commit()
+    endpoint = f'/admin/open-day/{person.id}/esito'
+    client.post(endpoint, data=dict(outcome='iscritta', series_id=series.id, delivery='associate',
+                                  _csrf_token=_login_admin(client)))
+    edit = f'/admin/percorso-accompagnamento/{series.id}/destinatari'
+    assert client.post(edit, data=dict(recipients_snapshot='[]', reminder_emails='',
+                                      _csrf_token=_csrf_admin(client))).status_code == 409
+    assert series.reminder_emails == [person.email]
+    assert client.post(edit, data=dict(recipients_snapshot=site.json.dumps(series.reminder_emails),
+        reminder_emails='', _csrf_token=_csrf_admin(client))).status_code == 302
+    assert series.reminder_emails == []
+    state = person.extra_dict()['birth_enrollment']
+    assert state['status'] == 'associated'
+    response = client.get('/admin?course_section=open-days')
+    assert 'Destinatario rimosso manualmente'.encode() in response.data
+    with patch.object(site.mail, 'send') as send:
+        site.send_course_reminders(date(2099, 5, 2))
+        send.assert_not_called()

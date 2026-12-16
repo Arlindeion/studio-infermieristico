@@ -59,3 +59,13 @@ test('le aree paziente non implementate non espongono azioni simulate', () => {
     assert.match(patientTemplate, /non sono ancora abilitati/);
     assert.doesNotMatch(patientTemplate, /data-preview-action/);
 });
+
+test('Corsi espone cinque sezioni e conserva creazione e archivio', () => {
+    const template = fs.readFileSync(path.resolve(__dirname, '../../templates/admin.html'), 'utf8');
+    assert.match(template, /course_section/);
+    for (const section of ['editions', 'withdrawals', 'payments', 'open-days', 'birth-series']) {
+        assert.match(fs.readFileSync(path.resolve(__dirname, '../../templates/admin/course_navigation.html'), 'utf8'), new RegExp(section));
+    }
+    assert.match(adminActionsScript, /#admin-nuovo-corso/);
+    assert.match(adminActionsScript, /#admin-archivio-corsi/);
+});

@@ -1,5 +1,12 @@
 # Roadmap di sviluppo e pubblicazione
 
+## Gestione corsi e inviti di recupero — implementati localmente il 16 dicembre 2026
+
+Nel ramo `codex/sito-completo` sono implementate le cinque sezioni Corsi, gli open day automatici con attesa e annullo personale, l’adesione nascita in attesa di calendario e l’associazione 9+1, incassi/correzioni e gli inviti [D-159](DECISIONS.md#d-159--recupero-dopo-rinuncia-completa-tramite-invito-alla-nuova-edizione).
+Le nuove condizioni valgono solo per le future iscrizioni; Baby First Aid, crediti parziali e condizioni storiche restano separati. Corretta con regressioni sintetiche anche la propagazione indebita del credito parziale dopo rinuncia totale e ulteriore recupero.
+
+Migrazioni additive `b416c0a12001` e `c516c0a12001` collaudate localmente. Ultimo pytest completo: **989 passati, 16 saltati**; JavaScript **84 passati**; gate PostgreSQL/migrazioni/preflight **53 passati**. Verifica visiva desktop/mobile e successivi test mirati riportati in [OPERATIONS](OPERATIONS.md#collaudo-locale-gestione-corsi-16-dicembre-2026). Nessun commit, push o deploy; revisione indipendente finale conclusa e unico rilievo corretto e ricontrollato; gate live di rilascio ancora necessari. La vetrina e i flussi distribuiti non sono aggiornati da questo lavoro.
+
 ## Punto 4 chiuso: privacy e banner del sito completo — 13 dicembre 2026
 
 Allineato il ramo completo agli aggiornamenti approvati: testo generale sui

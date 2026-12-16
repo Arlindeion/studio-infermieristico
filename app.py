@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from xml.etree import ElementTree
 from flask import (
     Flask, Response, abort, current_app, flash, jsonify, redirect, render_template,
-    request, session, url_for,
+    request, session, url_for, make_response,
 )
 from dotenv import load_dotenv
 import os
@@ -121,6 +121,7 @@ app.jinja_env.globals.update(academy_choices=tuple(ACADEMY_CHECKBOXES) + ('Altro
                              manual_payments=MANUAL_PAYMENTS, weaning_declaration=WEANING_DECLARATION,
                              weaning_methods=WEANING_METHODS)
 app.jinja_env.globals['course_capacity'] = catalog.CAPACITY
+app.jinja_env.globals['course_prices'] = catalog.PRICES
 app.jinja_env.globals['weaning_family_quotes'] = {
     f'{adults}:{children}': catalog.catalog_quote('svezzamento', adults, children=children)
     for adults in (1, 2) for children in (1, 2)
@@ -2686,6 +2687,33 @@ class IscrizioneCorso(db.Model):
             for autorizzazione in self.autorizzazioni_immagini
             if autorizzazione.revocato_il is None
         ]
+
+
+class CourseRecoveryInvitation(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    source_registration_id = db.Column(db.Integer, db.ForeignKey('iscrizione_corso.id'), nullable=False, unique=True)
+    edition_id = db.Column(db.Integer, db.ForeignKey('corso.id'), nullable=False, index=True)
+    token = db.Column(db.String(96), nullable=False, unique=True)
+    seats = db.Column(db.Integer, nullable=False)
+    sent_at = db.Column(db.DateTime)
+    hold_until = db.Column(db.DateTime, index=True)
+    send_status = db.Column(db.String(30), nullable=False, default='Da contattare')
+    completed_registration_id = db.Column(db.Integer, db.ForeignKey('iscrizione_corso.id'), unique=True)
+
+
+class CourseReceipt(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    registration_id = db.Column(db.Integer, db.ForeignKey('iscrizione_corso.id'), nullable=False, index=True)
+    action = db.Column(db.String(20), nullable=False)
+    member = db.Column(db.String(10), nullable=False)
+    amount_cents = db.Column(db.Integer, nullable=False)
+    method = db.Column(db.String(20))
+    actor = db.Column(db.String(100), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=utc_now)
+    corrects_id = db.Column(db.Integer, db.ForeignKey('course_receipt.id'), unique=True)
+    reason = db.Column(db.Text)
+    before = db.Column(db.JSON, nullable=False)
+    after = db.Column(db.JSON, nullable=False)
 
 
 class RichiestaAzienda(db.Model):
@@ -5552,6 +5580,8 @@ def _firma_email_studio():
 
 def invia_email_conferma_iscrizione_corso(iscrizione):
     """Send confirmation after a verified deposit or a manual confirmation."""
+    if iscrizione.tipo_richiesta == 'open_day':
+        return send_open_day_confirmation(iscrizione)
     if iscrizione.percorso_accompagnamento:
         return invia_email_iscrizione_accompagnamento(
             iscrizione,
@@ -6067,6 +6097,93 @@ def send_questionnaire_reminders():
     db.session.commit()
 
 
+def open_day_cancellation_url(registration):
+    if not registration.token_lista_attesa:
+        registration.token_lista_attesa = secrets.token_urlsafe(48)
+        db.session.flush()
+    origin = (app.config.get('PUBLIC_BASE_URL') or 'https://scstudioinfermieristico.it').rstrip('/')
+    return f'{origin}/open-day/cancel/{registration.token_lista_attesa}'
+
+
+def send_open_day_confirmation(registration):
+    return _invia_email_partecipante_corso(registration,
+        f'Posto famiglia confermato - {registration.corso_titolo}',
+        f'La tua prenotazione all’open day gratuito è confermata.\n'
+        f'{_etichetta_data_corso(registration.corso)}\n'
+        f'Un posto famiglia, con o senza accompagnatore.\n'
+        f'Per annullare, apri il link e conferma: {open_day_cancellation_url(registration)}\n\n'
+        f'{_firma_email_studio()}',
+        'Email di conferma open day non inviata.')
+
+
+@app.route('/open-day/cancel/<token>', methods=['GET', 'POST'])
+@limiter.limit('30 per hour')
+def cancel_open_day(token):
+    if showcase_enabled():
+        abort(404)
+    registration = IscrizioneCorso.query.filter_by(token_lista_attesa=token, tipo_richiesta='open_day').first_or_404()
+    if (registration.dati_anonimizzati_il or not registration.corso
+            or registration.corso.tipo != 'accompagnamento-nascita'
+            or registration.stato not in {'Confermato', 'Annullato'}):
+        abort(404)
+    if request.method == 'POST':
+        if not validate_csrf_token():
+            abort(400)
+        registration, _ = lock_course_registration(registration.id)
+        if registration.stato != 'Annullato':
+            registration.stato = 'Annullato'
+            registration.posti = 0
+            registration.archiviata_il = utc_now()
+            db.session.commit()
+            registra_evento('open_day', 'successo', 'Prenotazione annullata dalla famiglia.', 'IscrizioneCorso', registration.id)
+    response = make_response(render_template('open_day_cancellation.html', registration=registration))
+    response.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    response.headers['Cache-Control'] = 'no-store'
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    return response
+
+
+def send_open_day_reminders(now):
+    """Claim each delivery in the same transaction as SMTP; failed sends remain retryable."""
+    if showcase_enabled():
+        return
+    now = now.replace(tzinfo=FUSO_ORARIO) if now.tzinfo is None else now.astimezone(FUSO_ORARIO)
+    ids = db.session.scalars(db.select(IscrizioneCorso.id).where(
+        IscrizioneCorso.tipo_richiesta == 'open_day', IscrizioneCorso.stato == 'Confermato',
+        IscrizioneCorso.archiviata_il.is_(None))).all()
+    for registration_id in ids:
+        registration, courses = lock_course_registration(registration_id)
+        course = courses.get(registration.corso_id)
+        if (registration.stato != 'Confermato' or registration.archiviata_il
+                or not course or course.archiviato_il or course.stato in {'Annullato', 'Concluso'} or not registration.email):
+            db.session.rollback()
+            continue
+        try:
+            start = datetime.fromisoformat(f'{course.data}T{course.ora}').replace(tzinfo=FUSO_ORARIO)
+        except (ValueError, TypeError):
+            db.session.rollback()
+            continue
+        remaining = (start.astimezone(timezone.utc) - now.astimezone(timezone.utc)).total_seconds()
+        if not 0 < remaining <= 86400:
+            db.session.rollback()
+            continue
+        digest = hashlib.sha256(f'open-day|{registration.id}|{start.isoformat()}|{registration.email.lower()}'.encode()).hexdigest()
+        if db.session.get(CourseReminder, digest):
+            db.session.rollback()
+            continue
+        cancel_url = open_day_cancellation_url(registration)
+        db.session.add(CourseReminder(delivery_key=digest, event_date=start.date()))
+        try:
+            db.session.flush()
+            message = Message(subject='Promemoria open day nascita', recipients=[registration.email],
+                body=f'Ti aspettiamo all’open day.\n{_etichetta_data_corso(course)}\n'
+                     f'Per annullare, apri il link e conferma: {cancel_url}\n\n{_firma_email_studio()}')
+            _invia_email_tracciata(message, 'IscrizioneCorso', registration.id, commit_before_send=False)
+        except Exception:
+            db.session.rollback()
+            registra_evento('email', 'errore', 'Promemoria open day non inviato. Nuovo tentativo previsto.', 'IscrizioneCorso', registration_id)
+
+
 def send_course_reminders(today=None):
     """Deliver once per recipient and scheduled start on the second preceding local day."""
     if showcase_enabled():
@@ -6100,7 +6217,7 @@ def send_course_reminders(today=None):
 
     registrations = IscrizioneCorso.query.join(Corso).filter(
         Corso.data == target.isoformat(), Corso.archiviato_il.is_(None), Corso.stato.notin_(['Annullato', 'Concluso']),
-        IscrizioneCorso.stato == 'Confermato', IscrizioneCorso.tipo_richiesta != 'ricontatto',
+        IscrizioneCorso.stato == 'Confermato', IscrizioneCorso.tipo_richiesta.notin_(['ricontatto', 'open_day']),
         IscrizioneCorso.archiviata_il.is_(None), IscrizioneCorso.email.isnot(None),
     )
     for registration in registrations:
@@ -6124,6 +6241,7 @@ def esegui_promemoria_richieste_con_contesto():
     with app.app_context():
         genera_promemoria_richieste()
         send_course_reminders()
+        send_open_day_reminders(local_now())
 
 
 # Pianifica il controllo dei promemoria per eseguirlo ogni ora.
@@ -6290,7 +6408,7 @@ def _posti_attivi_corso(corso_id):
         IscrizioneCorso.stato.notin_(NON_OCCUPYING_REGISTRATION_STATUSES),
         IscrizioneCorso.archiviata_il.is_(None),
     ).all()
-    return sum(
+    return course_recovery_service['holds'](corso_id) + sum(
         iscrizione.posti
         if iscrizione.posti is not None
         else _posti_iscrizione_da_partecipazione(iscrizione.partecipazione)
@@ -6351,6 +6469,9 @@ def confirm_admin_course_capacity(course, additional_seats, return_url):
     total = occupied + additional_seats
     if total <= capacity:
         return None
+    if course_recovery_service['holds'](course.id):
+        db.session.rollback()
+        abort(409, description='I posti riservati ai recuperi non possono essere superati.')
     if kind == 'svezzamento':
         db.session.rollback()
         flash('Lo svezzamento non può superare la capienza massima di otto bambini.', 'error')
@@ -6375,6 +6496,8 @@ def confirm_admin_course_capacity(course, additional_seats, return_url):
 def online_seat_limit(course):
     """Return the largest booking accepted now, or None for unlimited capacity."""
     kind = catalog.edition_key(course)
+    if course.tipo == 'accompagnamento-nascita':
+        return max((course.capienza_massima or 0) - _posti_attivi_corso(course.id), 0)
     if kind == 'svezzamento' and not showcase_enabled():
         capacity = min(course.capienza_massima or catalog.CAPACITY[kind], catalog.CAPACITY[kind])
         return max(capacity - _posti_attivi_corso(course.id), 0)
@@ -6384,6 +6507,9 @@ def online_seat_limit(course):
             return 0
         return max(catalog.CAPACITY[kind] - occupied, 0)
     remaining = _posti_liberi_corso(course)
+    # Legacy pair flexibility cannot consume places held for recovery invitations.
+    if course_recovery_service['holds'](course.id):
+        return remaining
     # Legacy editions allow a pair to take the last nominal seat together.
     if remaining is None or remaining == 0:
         return remaining
@@ -7342,7 +7468,7 @@ def iscrizione_corso(corso_tipo):
             nome = extra['academy']['first_name'] + ' ' + extra['academy']['last_name']
         if not nome or len(nome) > 100:
             return _render_iscrizione_con_errore(corso_tipo, 'Inserisci nome e cognome.', 'nome')
-        if not codice_fiscale or len(codice_fiscale) > 32:
+        if corso_tipo != 'accompagnamento-nascita' and (not codice_fiscale or len(codice_fiscale) > 32):
             return _render_iscrizione_con_errore(corso_tipo, 'Inserisci il codice fiscale.', 'codice_fiscale')
         if not telefono or not _telefono_valido(telefono):
             return _render_iscrizione_con_errore(corso_tipo, 'Inserisci un numero di telefono valido.', 'telefono')
@@ -7413,42 +7539,29 @@ def iscrizione_corso(corso_tipo):
             }
 
         elif corso_tipo == 'accompagnamento-nascita':
-            required_fields = {
-                'data_nascita': 'Inserisci la data di nascita.',
-                'luogo_nascita': 'Inserisci il luogo di nascita.',
-                'indirizzo': 'Inserisci l\'indirizzo di residenza.',
-                'citta': 'Inserisci la città.',
-                'provincia': 'Inserisci la provincia.',
-                'cap': 'Inserisci il CAP.',
-                'data_presunta_parto': 'Inserisci la data presunta del parto.',
-                'settimana_gravidanza': 'Inserisci la settimana di gravidanza attuale.',
-            }
-            for field_name, error_message in required_fields.items():
-                if not request.form.get(field_name, '').strip():
-                    return _render_iscrizione_con_errore(corso_tipo, error_message, field_name)
+            try:
+                due_date = date.fromisoformat(request.form.get('data_presunta_parto', ''))
+                if due_date < local_today():
+                    raise ValueError()
+            except ValueError:
+                return _render_iscrizione_con_errore(corso_tipo, 'Inserisci una data presunta del parto valida.', 'data_presunta_parto')
             if not consenso_dati_gravidanza:
-                return _render_iscrizione_con_errore(
-                    corso_tipo,
+                return _render_iscrizione_con_errore(corso_tipo,
                     'Per procedere serve il consenso esplicito al trattamento dei dati della gravidanza richiesti.',
-                    'consenso_dati_gravidanza',
-                )
-            if request.form.get('conferma_finale') != 'on':
-                return _render_iscrizione_con_errore(corso_tipo, 'Devi confermare la richiesta di iscrizione al corso.', 'conferma_finale')
-
-            extra = {
-                **extra,
-                'data_nascita': request.form.get('data_nascita', '').strip(),
-                'luogo_nascita': request.form.get('luogo_nascita', '').strip(),
-                'indirizzo': request.form.get('indirizzo', '').strip(),
-                'citta': request.form.get('citta', '').strip(),
-                'provincia': request.form.get('provincia', '').strip(),
-                'cap': request.form.get('cap', '').strip(),
-                'data_presunta_parto': request.form.get('data_presunta_parto', '').strip(),
-                'settimana_gravidanza': request.form.get('settimana_gravidanza', '').strip(),
-                'gravidanza_regolare': request.form.get('gravidanza_regolare', '').strip(),
-                'nome_partner': request.form.get('nome_partner', '').strip(),
-                'telefono_partner': request.form.get('telefono_partner', '').strip(),
-            }
+                    'consenso_dati_gravidanza')
+            if request.form.get('partner_presente') not in ('Si', 'No'):
+                return _render_iscrizione_con_errore(corso_tipo, 'Indica se partecipa un accompagnatore.', 'partner_presente')
+            partner = request.form.get('nome_partner', '').strip()
+            if len(partner) > 100:
+                return _render_iscrizione_con_errore(corso_tipo, 'Il nome dell’accompagnatore è troppo lungo.', 'nome_partner')
+            codice_fiscale = ''
+            partecipazione = 'Un posto famiglia'
+            extra = dict(data_presunta_parto=due_date.isoformat(),
+                partner_presente=request.form['partner_presente'],
+                nome_partner=partner if request.form['partner_presente'] == 'Si' else '',
+                privacy_notice_version=VERSIONE_INFORMATIVA_PRIVACY,
+                privacy_notice_acknowledged=True,
+                pregnancy_consent_text='Acconsento esplicitamente al trattamento della data presunta del parto per organizzare l’open day.')
 
         elif corso_tipo == 'laboratorio-infanzia':
             if partecipazione not in corso['partecipazione_options']:
@@ -7467,7 +7580,7 @@ def iscrizione_corso(corso_tipo):
         extra['condizioni_corso_accettate_il'] = utc_now().isoformat()
         extra['condizioni_corso_testo'] = '\n\n'.join([terms['title'] + ' — versione ' + terms['version'], *(heading + '\n' + '\n'.join(lines) for heading, lines in terms['sections'])])
 
-        posti_richiesti = _posti_iscrizione_da_partecipazione(partecipazione)
+        posti_richiesti = 1 if tipo_richiesta == 'open_day' else _posti_iscrizione_da_partecipazione(partecipazione)
         corso_selezionato = Corso.query.filter_by(id=corso_id).with_for_update().first()
         if (not corso_selezionato or corso_selezionato.stato != 'Aperto' or corso_selezionato.tipo != corso_tipo
                 or corso_selezionato.archiviato_il or corso_selezionato.data < local_today().isoformat()):
@@ -7550,8 +7663,8 @@ def iscrizione_corso(corso_tipo):
             consenso_immagini=False,
             consenso_dati_gravidanza=consenso_dati_gravidanza,
             consenso_dati_gravidanza_il=(utc_now() if consenso_dati_gravidanza else None),
-            stato='Lista attesa' if in_lista_attesa else 'Nuova',
-            token_lista_attesa=secrets.token_urlsafe(48) if in_lista_attesa else None,
+            stato='Lista attesa' if in_lista_attesa else ('Confermato' if tipo_richiesta == 'open_day' else 'Nuova'),
+            token_lista_attesa=secrets.token_urlsafe(48) if in_lista_attesa or tipo_richiesta == 'open_day' else None,
         )
         db.session.add(iscrizione)
         if corso_tipo == 'disostruzione-pediatrica' and request.form.get('course_photo_consent') == 'on':
@@ -7565,7 +7678,7 @@ def iscrizione_corso(corso_tipo):
             ))
         patient = None
         patient_created = False
-        if in_lista_attesa:
+        if in_lista_attesa or tipo_richiesta == 'open_day':
             try:
                 patient, patient_created = _ensure_patient_for_course_registration(iscrizione)
             except AmbiguousPatientMatchError:
@@ -7589,9 +7702,11 @@ def iscrizione_corso(corso_tipo):
         if corso['nexi_only'] and not in_lista_attesa:
             return nexi_checkout['start'](iscrizione, 'course')
         invia_email_alert_nuova_iscrizione(iscrizione)
+        if tipo_richiesta == 'open_day' and not in_lista_attesa:
+            invia_email_conferma_iscrizione_corso(iscrizione)
         if in_lista_attesa:
-            return redirect(url_for('conferma_iscrizione_corso', lista_attesa='1'))
-        return redirect(url_for('conferma_iscrizione_corso', corso='blsd' if corso_tipo == 'bls-d' else None))
+            return redirect(url_for('conferma_iscrizione_corso', lista_attesa='1', open_day='1' if tipo_richiesta == 'open_day' else None))
+        return redirect(url_for('conferma_iscrizione_corso', corso='blsd' if corso_tipo == 'bls-d' else None, open_day='1' if tipo_richiesta == 'open_day' else None))
 
     corso_id_preselezionato = request.args.get('corso_id', type=int)
     opzioni_disponibili = {option['corso_id'] for option in corso['data_options']}
@@ -8684,12 +8799,22 @@ def admin():
         filtro_iscrizioni = ''
     if filtro_iscrizioni == 'open_day' and filtro_tipo_corso != 'accompagnamento-nascita':
         filtro_iscrizioni = ''
+    course_section = request.args.get('course_section', '').strip()
+    if course_section not in {'editions', 'withdrawals', 'payments', 'open-days', 'birth-series'}:
+        course_section = 'open-days' if filtro_iscrizioni == 'open_day' else 'editions'
+    if course_section == 'birth-series':
+        filtro_tipo_corso = ''
+        corso_filtro_id = None
+        filtro_iscrizioni = ''
     filtro_tipo_corso_label = (
         CORSI_ADMIN_TIPI[filtro_tipo_corso]['label']
         if filtro_tipo_corso
         else ''
     )
     corso_filtro_attivo = db.session.get(Corso, corso_filtro_id) if corso_filtro_id else None
+    if corso_filtro_attivo and filtro_tipo_corso and corso_filtro_attivo.tipo != filtro_tipo_corso:
+        corso_filtro_attivo = None
+
     iscrizioni_per_tipo_count = {
         tipo: 0
         for tipo in CORSI_ADMIN_TIPI
@@ -8728,6 +8853,38 @@ def admin():
         elif filtro_iscrizioni == 'open_day':
             iscrizioni_query = iscrizioni_query.filter(IscrizioneCorso.tipo_richiesta == 'open_day')
 
+    course_filter_editions = [c for c in [*corsi, *corsi_archivio]
+                              if not filtro_tipo_corso or c.tipo == filtro_tipo_corso]
+    operational_query = IscrizioneCorso.query.filter(
+        IscrizioneCorso.archiviata_il.is_(None),
+        IscrizioneCorso.dati_anonimizzati_il.is_(None))
+    if filtro_tipo_corso:
+        operational_query = operational_query.filter_by(corso_tipo=filtro_tipo_corso)
+    if corso_filtro_attivo:
+        operational_query = operational_query.filter_by(corso_id=corso_filtro_attivo.id)
+    operational_registrations = operational_query.order_by(IscrizioneCorso.creato_il.desc()).all()
+    course_lists = {'withdrawals': [], 'payments': [], 'open-days': []}
+    for registration in operational_registrations:
+        extra = registration.extra_dict()
+        if registration.tipo_richiesta == 'open_day':
+            course_lists['open-days'].append(registration)
+        elif registration.tipo_richiesta != 'ricontatto' and registration.corso_tipo != 'accompagnamento-nascita':
+            if extra.get('offer_quote') or extra.get('nexi_quote') or extra.get('manual_payment'):
+                course_lists['payments'].append(registration)
+        if registration.stato == 'Annullato' or extra.get('recovery_pending') or extra.get('refund_status') or extra.get('weaning_reductions'):
+            course_lists['withdrawals'].append(registration)
+    course_open_day_editions = [item for item in panoramica_corsi
+                               if item['corso'].tipo == 'accompagnamento-nascita'
+                               and (not filtro_tipo_corso or filtro_tipo_corso == 'accompagnamento-nascita')
+                               and (not corso_filtro_attivo or item['corso'].id == corso_filtro_attivo.id)]
+    if (filtro_tipo_corso and filtro_tipo_corso != 'accompagnamento-nascita') or corso_filtro_attivo:
+        panoramica_percorsi_accompagnamento = []
+    panoramica_corsi = [item for item in panoramica_corsi
+                       if (not filtro_tipo_corso or item['corso'].tipo == filtro_tipo_corso)
+                       and (not corso_filtro_attivo or item['corso'].id == corso_filtro_attivo.id)]
+    course_section_counts = {key: len(rows) for key, rows in course_lists.items()}
+    course_section_counts.update(editions=len(panoramica_corsi), **{'birth-series': len(panoramica_percorsi_accompagnamento)})
+
     iscrizioni_corsi = iscrizioni_query.order_by(IscrizioneCorso.creato_il.desc()).all()
     iscrizioni_totali_count = IscrizioneCorso.query.filter(*filtri_iscrizioni_da_gestire).count()
     iscrizioni_nuove_count = IscrizioneCorso.query.filter(
@@ -8746,6 +8903,12 @@ def admin():
         RegistroEvento.creato_il >= utc_now() - timedelta(days=7)
     ).count()
     return render_template('admin.html',
+                           course_section=course_section,
+                           birth_pending=[r for r in IscrizioneCorso.query.filter_by(tipo_richiesta='open_day', stato='Confermato', archiviata_il=None, dati_anonimizzati_il=None).all() if r.extra_dict().get('birth_enrollment', {}).get('status') == 'waiting_calendar'],
+                           course_section_counts=course_section_counts,
+                           course_filter_editions=course_filter_editions,
+                           course_open_day_editions=course_open_day_editions,
+                           course_section_registrations=course_lists.get(course_section, []),
                            agenda_per_giorno=dict(agenda_per_giorno),
                            giorni_agenda=giorni_agenda,
                            inizio_agenda=inizio_agenda,
@@ -11158,6 +11321,8 @@ def accetta_invito_lista_attesa(token):
     if request.method == 'POST' and not validate_csrf_token():
         abort(400)
     iscrizione = IscrizioneCorso.query.filter_by(token_lista_attesa=token).first_or_404()
+    if iscrizione.tipo_richiesta == 'open_day':
+        abort(404)
     corso = iscrizione.corso
     valida = bool(
         corso
@@ -11821,6 +11986,86 @@ def manage_callback(id):
     return redirect(url_for('dettaglio_admin', tipo='IscrizioneCorso', entita_id=id))
 
 
+@app.post('/admin/open-day/<int:id>/esito')
+@login_required
+def update_open_day_outcome(id):
+    from birth_course_operations import ATTENDANCE, OUTCOMES, evidence, store, eligible_series
+    if not validate_csrf_token() or showcase_enabled():
+        abort(400)
+    item, _ = lock_course_registration(id)
+    if (item.tipo_richiesta != 'open_day' or item.archiviata_il or item.dati_anonimizzati_il
+            or item.stato != 'Confermato'):
+        abort(409)
+    attendance = request.form.get('attendance', '')
+    outcome = request.form.get('outcome', '')
+    if (attendance not in ATTENDANCE or outcome not in OUTCOMES
+            or request.form.get('delivery', 'calendar') not in ('calendar', 'associate')):
+        abort(400)
+    state = evidence(item)
+    series_id = request.form.get('series_id', type=int)
+    series = None
+    if series_id:
+        if outcome != 'iscritta':
+            abort(400)
+        series = PercorsoAccompagnamento.query.filter_by(id=series_id).populate_existing().with_for_update().first_or_404()
+        if not eligible_series(series, _incontri_percorso(series), local_today().isoformat()):
+            abort(409)
+        if state.get('series_id') and state['series_id'] != series_id:
+            abort(409, description='Famiglia già associata a un altro percorso.')
+    if outcome == 'iscritta' and not _email_valida(item.email or ''):
+        abort(400)
+    if state.get('enrolled_at') and outcome != 'iscritta':
+        abort(409, description='Adesione già registrata: conservare lo storico del percorso.')
+    state.update(attendance=attendance, outcome=outcome, updated_at=utc_now().isoformat(),
+                 updated_by=current_user.id)
+    if outcome == 'iscritta':
+        state.setdefault('enrolled_at', utc_now().isoformat())
+        if series:
+            state['series_id'] = series.id
+            state['status'] = 'associated'
+            email = item.email.strip().lower()
+            series.reminder_emails = list(dict.fromkeys([address.lower() for address in series.reminder_emails] + [email]))
+            if request.form.get('delivery', 'calendar') == 'calendar':
+                state.setdefault('calendar_email', 'pending')
+        elif not state.get('series_id'):
+            state['status'] = 'waiting_calendar'
+            state.setdefault('enrollment_email', 'pending')
+    store(item, state)
+    db.session.commit()
+    # Persist the enrollment first, then serialize each delivery with the shared registration lock.
+    failed = False
+    for kind in ('enrollment_email', 'calendar_email'):
+        item, _ = lock_course_registration(id)
+        state = evidence(item)
+        if state.get(kind) != 'pending':
+            db.session.rollback()
+            continue
+        body = 'La tua adesione al percorso nascita è confermata. Le date saranno comunicate appena disponibili.'
+        if kind == 'calendar_email':
+            series = PercorsoAccompagnamento.query.filter_by(id=state['series_id']).populate_existing().with_for_update().first()
+            if (not series or not eligible_series(series, _incontri_percorso(series), local_today().isoformat())
+                    or item.email.strip().lower() not in [address.lower() for address in series.reminder_emails or []]):
+                db.session.rollback()
+                failed = True
+                continue
+            body = 'La tua adesione al percorso nascita è confermata.\n' + '\n'.join(
+                f'{meeting.numero}. {meeting.data} {meeting.ora or ""} · {meeting.tema} · {meeting.luogo or ""}'
+                for meeting in _incontri_percorso(series))
+        state[kind] = 'sent'
+        store(item, state)
+        try:
+            _invia_email_tracciata(Message(subject='Conferma adesione percorso nascita',
+                recipients=[item.email], body=body + '\n\n' + _firma_email_studio()),
+                'IscrizioneCorso', id, commit_before_send=False)
+        except Exception:
+            db.session.rollback()
+            registra_evento('email', 'errore', 'Adesione salvata; comunicazione percorso nascita da reinviare.', 'IscrizioneCorso', id)
+            failed = True
+    flash('Adesione salvata; email da reinviare ripetendo il salvataggio.' if failed else 'Presenza ed esito salvati.',
+          'warning' if failed else 'success')
+    return redirect(url_for('admin', course_section='open-days', _anchor='admin-corsi'))
+
+
 @app.post('/admin/iscrizione/<int:id>/allergie')
 @login_required
 def update_workshop_allergies(id):
@@ -11916,9 +12161,15 @@ def create_birth_series():
 def update_series_emails(id):
     if not validate_csrf_token():
         abort(400)
-    series = db.get_or_404(PercorsoAccompagnamento, id)
+    series = PercorsoAccompagnamento.query.filter_by(id=id).populate_existing().with_for_update().first_or_404()
     if showcase_enabled() or series.reminder_emails is None:
         abort(404)
+    try:
+        snapshot = json.loads(request.form.get('recipients_snapshot', 'null'))
+    except (ValueError, TypeError):
+        abort(400)
+    if snapshot != series.reminder_emails:
+        abort(409, description='I destinatari sono cambiati. Ricarica prima di modificare l’elenco.')
     try:
         series.reminder_emails = read_reminder_emails()
     except ValueError as error:
@@ -12018,6 +12269,10 @@ def aggiungi_corso():
     except ValueError as error:
         flash(str(error), 'error')
         return redirect(url_for('admin') + '#admin-nuovo-corso')
+    capacity = request.form.get('capienza_massima', type=int)
+    if not showcase_enabled() and tipo_corso == 'accompagnamento-nascita' and (not capacity or capacity < 1):
+        flash('Indica la capienza dell’open day in posti famiglia.', 'error')
+        return redirect(url_for('admin') + '#admin-nuovo-corso')
     corso = Corso(
         academy_type=academy_type, weaning=weaning, questionnaire_deadline=deadline,
         payment_price_cents=price, payment_due_percent=percent,
@@ -12035,6 +12290,8 @@ def aggiungi_corso():
     db.session.commit()
     if not crea_o_aggiorna_evento_calendario_corso(corso):
         flash('Corso salvato, ma Google Calendar non è stato aggiornato. Controlla il registro eventi.', 'error')
+    if not showcase_enabled():
+        return redirect(url_for('course_recovery_admin'))
     return redirect(url_for('admin') + '#admin-corsi')
 
 
@@ -12466,6 +12723,9 @@ def aggiungi_iscrizione_corso_manuale():
         posti = _posti_iscrizione_da_partecipazione(partecipazione)
     if counted_participation:
         posti = participant_count if kind == 'disostruzione-pediatrica' else 1
+    if tipo_richiesta == 'open_day':
+        partecipazione = 'Un posto famiglia'
+        posti = 0 if stato in NON_OCCUPYING_REGISTRATION_STATUSES else 1
     if tipo_richiesta == 'ricontatto':
         posti = 0
     elif extras.get('weaning'):
@@ -12492,6 +12752,10 @@ def aggiungi_iscrizione_corso_manuale():
             elif quote['balance_cents']:
                 extras['balance_cents'] = quote['balance_cents']
 
+    if (tipo_richiesta == 'open_day' and stato not in NON_OCCUPYING_REGISTRATION_STATUSES
+            and not _corso_accetta_prenotazione_online(corso, 1)):
+        db.session.rollback()
+        abort(409)
     if stato not in NON_OCCUPYING_REGISTRATION_STATUSES:
         capacity_response = confirm_admin_course_capacity(corso, posti,
             url_for('dettaglio_admin', tipo='Corso', entita_id=corso.id))
@@ -12535,7 +12799,7 @@ def aggiungi_iscrizione_corso_manuale():
         consenso_privacy=_checkbox_checked('consenso_privacy'),
         consenso_immagini=False,
         stato=stato,
-        posti_richiesti=posti,
+        posti_richiesti=1 if tipo_richiesta == 'open_day' else posti,
         scadenza_gestione=prossima_scadenza_lavorativa() if stato in {'Nuova', 'Contattato'} else None,
         superamento_capienza_motivo=motivo_superamento or None,
     )
@@ -12635,6 +12899,10 @@ def modifica_corso_admin(id):
     capienza = request.form.get('capienza_massima', type=int)
     if not showcase_enabled():
         capienza = catalog.CAPACITY.get(catalog.edition_key(corso), capienza)
+    if not showcase_enabled() and corso.tipo == 'accompagnamento-nascita' and (not capienza or capienza < 1):
+        db.session.rollback()
+        flash('Indica la capienza dell’open day in posti famiglia.', 'error')
+        return redirect(url_for('dettaglio_admin', tipo='Corso', entita_id=corso.id))
     corso.capienza_massima = capienza if capienza and capienza > 0 else None
     stato = request.form.get('stato', corso.stato)
     corso.stato = stato if stato in STATI_CORSO_VALIDI else corso.stato
@@ -12753,6 +13021,12 @@ def unisci_corso_admin(id):
     if (not same_course_activity(origine, destinazione) or origine.archiviato_il or destinazione.archiviato_il
             or destinazione.stato not in {'Aperto', 'Completo'}):
         abort(409)
+    # A D159 cancellation is autonomous evidence, including after its invite is consumed.
+    source_registrations = (IscrizioneCorso.query.filter_by(corso_id=origine.id)
+        .order_by(IscrizioneCorso.id).populate_existing().with_for_update().all())
+    if any(item.stato == 'Annullato' and course_recovery.applies(item.extra_dict())
+           and item.extra_dict().get('full_cancel_d159') for item in source_registrations):
+        abort(409, description='Questa edizione contiene rinunce D-159: conserva le pratiche originarie e gestisci separatamente gli spostamenti.')
     capacity_response = confirm_admin_course_capacity(destinazione, _posti_attivi_corso(origine.id),
         url_for('dettaglio_admin', tipo='Corso', entita_id=origine.id))
     if capacity_response is not None:
@@ -12801,6 +13075,68 @@ def weaning_credit_options(item):
 app.jinja_env.globals['weaning_credit_options'] = weaning_credit_options
 
 
+import course_receipts
+
+
+def course_receipt_history(item):
+    return CourseReceipt.query.filter_by(registration_id=item.id).order_by(CourseReceipt.id).all()
+
+
+app.jinja_env.globals.update(course_receipt_positions=course_receipts.positions,
+                            course_receipt_history=course_receipt_history)
+
+
+@app.post('/admin/iscrizione-corso/<int:id>/incasso')
+@login_required
+def course_receipt_action(id):
+    if showcase_enabled() or not validate_csrf_token():
+        abort(400)
+    item, _ = lock_course_registration(id)
+    if item.archiviata_il or item.dati_anonimizzati_il:
+        abort(404)
+    if not item.corso or not catalog.uses_catalog_fees(item.extra_dict()):
+        abort(409)
+    action = request.form.get('action')
+    try:
+        if action == 'correct':
+            reason = request.form.get('reason', '').strip()
+            original = db.session.get(CourseReceipt, request.form.get('operation_id', type=int))
+            if (not reason or not original or original.registration_id != id
+                    or original.action == 'correct'
+                    or CourseReceipt.query.filter_by(corrects_id=original.id).first()):
+                abort(409)
+            before = course_receipts.financial_guard(item, item.extra_dict())
+            if before != original.after:
+                abort(409, description='La posizione economica è cambiata: impossibile correggere automaticamente.')
+            occupied = item.posti if item.stato == 'Confermato' else 0
+            restored = original.before['seats'] if original.before['state'] == 'Confermato' else 0
+            capacity_response = confirm_admin_course_capacity(
+                item.corso, max(0, restored - occupied), _url_dettaglio_admin('IscrizioneCorso', id))
+            if capacity_response is not None:
+                return capacity_response
+            extra = course_receipts.restore(item, original)
+            member, amount, method = original.member, -original.amount_cents, original.method
+        elif action in ('settle', 'no_show'):
+            if any(key in request.form for key in ('amount', 'amount_cents', 'balance_cents')):
+                abort(400)
+            member = request.form.get('member', 'all')
+            method = request.form.get('method') if action == 'settle' else None
+            extra, amount, before = course_receipts.apply(item, action, member, method)
+        else:
+            abort(400)
+    except ValueError as error:
+        abort(409, description=str(error))
+    item.dati_extra = json.dumps(extra, ensure_ascii=False)
+    db.session.add(CourseReceipt(registration_id=id, action=action, member=member,
+        amount_cents=amount, method=method, actor=str(current_user.id), before=before,
+        after=course_receipts.financial_guard(item, extra),
+        corrects_id=original.id if action == 'correct' else None,
+        reason=reason if action == 'correct' else None))
+    db.session.commit()
+    flash('Operazione registrata nello storico.', 'success')
+    return redirect(_url_dettaglio_admin('IscrizioneCorso', id))
+
+
 @app.post('/admin/iscrizione-corso/<int:id>/gestione-quota')
 @login_required
 def manage_course_fee(id):
@@ -12809,7 +13145,10 @@ def manage_course_fee(id):
     action = request.form.get('action')
     target_id = request.form.get('target_id', type=int) if action == 'apply_weaning_credit' else None
     target_course_id = db.session.scalar(db.select(IscrizioneCorso.corso_id).where(IscrizioneCorso.id == target_id)) if target_id else None
-    item, courses = lock_course_registration(id, target_course_id)
+    if action == 'decline_recovery':
+        item, courses = course_recovery_service['lock_for_decline'](id)
+    else:
+        item, courses = lock_course_registration(id, target_course_id)
     if item.archiviata_il or item.dati_anonimizzati_il:
         abort(404)
     if item.tipo_richiesta == 'ricontatto' or not item.corso or catalog.edition_key(item.corso) not in catalog.NAMES:
@@ -12866,6 +13205,7 @@ def manage_course_fee(id):
     elif action == 'decline_recovery':
         if not extra.get('recovery_pending'):
             abort(409)
+        course_recovery_service['release_declined_hold'](item)
         extra.update(recovery_pending=False, recovery_used=True, balance_cents=0)
     elif action == 'questionnaire':
         if item.corso_tipo != 'incontro-sonno' or item.stato != 'Confermato' or extra.get('questionnaire_received'):
@@ -12874,6 +13214,8 @@ def manage_course_fee(id):
         extra['questionnaire_received'] = received.isoformat()
         extra['questionnaire_on_time'] = received <= questionnaire_deadline(item.corso)
     elif action == 'cancel':
+        if extra.get('receipt_positions') and (request.form.get('member', 'all') != 'all' or 'No show' in extra['receipt_positions'].values()):
+            abort(409, description='Correggi prima le operazioni individuali nello storico incassi.')
         if item.stato != 'Confermato' or request.form.get('notice') not in ('yes', 'no'):
             abort(409)
         timely = request.form['notice'] == 'yes'
@@ -12905,6 +13247,8 @@ def manage_course_fee(id):
         item.stato = 'Annullato'
         item.posti = 0
         extra['notice_respected'] = timely
+        if course_recovery.applies(extra) and subject == 'all':
+            extra['full_cancel_d159'] = True
         entitled = timely and not extra.get('recovery_used') and not extra.get('questionnaire_on_time')
         if item.corso_tipo == 'baby-first-aid':
             if entitled and extra.get('manual_payment') != 'Pagamento il giorno del corso':
@@ -12917,10 +13261,17 @@ def manage_course_fee(id):
         abort(400)
     item.dati_extra = json.dumps(extra, ensure_ascii=False)
     db.session.commit()
+    if action == 'cancel' and course_recovery.applies(extra):
+        body = 'La rinuncia è registrata.'
+        if extra.get('recovery_pending'):
+            body += ' Seguirà un invito personale alla prima edizione successiva disponibile, senza nuova iscrizione automatica.'
+        _invia_email_partecipante_corso(item, 'Conferma della disdetta', body + '\n' + _firma_email_studio(), 'Conferma disdetta non inviata.')
     if action in {'cancel', 'reduce_weaning'}:
         _segnala_prossimo_lista_attesa(item.corso)
     if action in {'reduce_weaning', 'apply_weaning_credit', 'decline_weaning_credit'}:
         registra_modifica(action, 'IscrizioneCorso', item.id, {'target_id': target_id})
+    if action == 'cancel' and extra.get('full_cancel_d159') and extra.get('recovery_pending'):
+        return redirect(url_for('course_recovery_admin'))
     flash('Posizione del partecipante aggiornata.', 'success')
     return redirect(_url_dettaglio_admin('IscrizioneCorso', result.id))
 
@@ -12939,6 +13290,8 @@ def sposta_iscrizione_corso_admin(id):
             or destinazione.stato not in {'Aperto', 'Completo'}):
         abort(409)
     details = iscrizione.extra_dict()
+    if course_recovery.applies(details) and details.get('full_cancel_d159') and details.get('recovery_pending'):
+        abort(409, description='Usa l’invito personale: la pratica originaria deve restare invariata.')
     if details.get('offer_quote') or details.get('recovery_pending'):
         if (not iscrizione.corso or catalog.edition_key(destinazione) != catalog.edition_key(iscrizione.corso)
                 or destinazione.id == iscrizione.corso_id or destinazione.archiviato_il
@@ -12954,6 +13307,7 @@ def sposta_iscrizione_corso_admin(id):
             if not next_edition or next_edition.id != destinazione.id:
                 flash('Scegli l’edizione immediatamente successiva per il recupero.', 'error')
                 return redirect(_url_dettaglio_admin('IscrizioneCorso', iscrizione.id))
+            details = course_recovery.without_received_credit(details)
             details.update(recovery_pending=False, recovery_used=True)
             details.pop('questionnaire_reminder', None)
             details.pop('questionnaire_received', None)
@@ -13053,6 +13407,9 @@ def aggiorna_stato_iscrizione_corso(id, stato):
         return redirect(url_for('admin'))
     iscrizione, courses = lock_course_registration(id)
     extra = iscrizione.extra_dict()
+    if extra.get('receipt_positions') and stato != iscrizione.stato:
+        flash('Usa Correggi nello storico incassi con una motivazione prima di cambiare stato.', 'error')
+        return redirect(_url_dettaglio_admin('IscrizioneCorso', iscrizione.id))
     if ((extra.get('offer_quote') and iscrizione.stato == 'Confermato' and stato == 'Annullato')
             or (iscrizione.stato == 'Annullato' and 'notice_respected' in extra)):
         flash('Gestisci la disdetta o il recupero dal dettaglio della quota.', 'error')
@@ -13098,6 +13455,11 @@ def aggiorna_stato_iscrizione_corso(id, stato):
         additional = 0
         if not was_blocking or iscrizione.posti == 0:
             additional = iscrizione.posti or iscrizione.posti_richiesti or 1
+        if (iscrizione.tipo_richiesta == 'open_day' and stato == 'Confermato'
+                and (course.archiviato_il or course.stato not in {'Aperto', 'Completo'}
+                     or course.data < local_today().isoformat()
+                     or (additional and not _corso_accetta_prenotazione_online(course, 1)))):
+            abort(409)
         if stato not in NON_OCCUPYING_REGISTRATION_STATUSES:
             capacity_response = confirm_admin_course_capacity(course, additional,
                 _url_dettaglio_admin('IscrizioneCorso', iscrizione.id))
@@ -13188,6 +13550,10 @@ def orari_occupati(data):
     # Aggiungi gli orari occupati su Arzamed/Google Calendar (appuntamenti e chiusure studio)
     orari |= orari_occupati_da_calendario(data, ignored_event_id)
     return jsonify(sorted(orari))
+
+
+import course_recovery
+course_recovery_service = course_recovery.install(app, globals())
 
 
 # ─── AVVIO ───

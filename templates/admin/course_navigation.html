@@ -1,0 +1,7 @@
+<nav class="admin-filtri" aria-label="Sezioni corsi">
+{% for key, label in [('editions', 'Edizioni e prenotazioni'), ('withdrawals', 'Rinunce e recuperi'), ('payments', 'Pagamenti'), ('open-days', 'Open day nascita'), ('birth-series', 'Percorsi nascita 9+1')] %}
+<a class="filtro-btn{% if course_section == key %} attivo{% endif %}" href="{{ url_for('admin', course_section=key, tipo_corso=filtro_tipo_corso if key != 'birth-series' else none, corso_id=corso_filtro_attivo.id if corso_filtro_attivo and key != 'birth-series' else none) }}#admin-corsi"{% if course_section == key %} aria-current="page"{% endif %}>{{ label }} · {{ course_section_counts[key] }}</a>
+{% endfor %}
+<a class="filtro-btn" href="{{ url_for('admin') }}#admin-nuovo-corso" data-admin-target="nuovo-corso" data-admin-jump="nuovo-corso">Nuova edizione</a>
+<a class="filtro-btn" href="{{ url_for('admin') }}#admin-archivio-corsi" data-admin-target="archivio-corsi" data-admin-jump="archivio-corsi">Archivio corsi</a>
+</nav>

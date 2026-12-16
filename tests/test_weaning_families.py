@@ -321,3 +321,48 @@ def test_balance_credit_does_not_turn_into_a_deposit_for_a_third_edition(client,
     extra=target.extra_dict()
     assert extra['weaning_reductions'][0]['credit_cents']==0
     assert extra['balance_cents']==1200
+
+
+def test_consumed_credit_does_not_travel_to_third_edition(client, gateway, monkeypatch):
+    origin = edition('2099-05-10')
+    following = edition('2099-05-17')
+    third = edition('2099-05-24')
+    source = paid_family(client, gateway, origin)
+    target = paid_family(client, gateway, following, weaning_children='1', weaning_adults='1')
+    _login_admin(client)
+    action(client, source, 'reduce_weaning', adults='2', children=['1'], notice='yes')
+    assert action(client, source, 'apply_weaning_credit', credit_index='0', target_id=str(target.id)).status_code == 302
+    assert target.extra_dict()['balance_cents'] == 500
+    action(client, target, 'cancel', notice='yes')
+    original = target.dati_extra
+    monkeypatch.setattr(site.mail, 'send', lambda message: None)
+    client.post('/admin/recuperi', data=dict(_csrf_token=_csrf_admin(client), action='send', registration_id=target.id))
+    invitation = site.CourseRecoveryInvitation.query.one()
+    path = '/recupero-corso/' + invitation.token
+    assert 'Saldo: 13.00 €' in client.get(path).text
+    assert target.dati_extra == original
+    response = client.post(path, data=dict(FAMILY_FORM, _csrf_token=csrf(client,path), conditions='on', privacy='on',
+        telefono='3330000000', email='new@example.invalid', age_months='12'))
+    assert response.status_code == 200
+    recovered = site.db.session.get(site.IscrizioneCorso, invitation.completed_registration_id)
+    assert target.dati_extra == original
+    assert recovered.extra_dict()['balance_cents'] == 1300
+    assert recovered.extra_dict()['weaning_family']['paid_cents'] == 1200
+    assert recovered.extra_dict()['weaning']['children'][0]['age_months'] == 12
+    assert recovered.posti == 1 and recovered.corso_id == third.id
+
+
+def test_legacy_consumed_credit_not_transferred_by_admin_move(client, gateway):
+    origin = edition('2099-05-10'); following = edition('2099-05-17'); third = edition('2099-05-24')
+    source = paid_family(client, gateway, origin)
+    target = paid_family(client, gateway, following, weaning_children='1', weaning_adults='1')
+    extra = target.extra_dict(); extra['condizioni_corso_versione'] = catalog.WEANING_VERSION
+    target.dati_extra = json.dumps(extra); site.db.session.commit()
+    _login_admin(client)
+    action(client, source, 'reduce_weaning', adults='2', children=['1'], notice='yes')
+    action(client, source, 'apply_weaning_credit', credit_index='0', target_id=str(target.id))
+    action(client, target, 'cancel', notice='yes')
+    assert client.post(f'/admin/iscrizione-corso/{target.id}/sposta', data=dict(_csrf_token=_csrf_admin(client),
+        corso_destinazione_id=third.id, send_email='no')).status_code == 302
+    assert target.extra_dict()['balance_cents'] == 1300
+    assert target.extra_dict()['weaning_family']['paid_cents'] == 1200

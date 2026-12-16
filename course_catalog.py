@@ -1,4 +1,5 @@
 """Full-site course offers effective 28 November 2026. Monetary values are cents."""
+RECOVERY_VERSION = '2026-12-16-recovery'
 VERSION = '2026-11-28'
 UPDATED_LABEL = '28 novembre 2026'
 WEANING_VERSION = '2026-12-13'
@@ -36,7 +37,7 @@ def edition_key(edition):
 
 def uses_catalog_fees(details):
     version = details.get('condizioni_corso_versione')
-    return version in (VERSION, '2026-12-12', WEANING_VERSION) or (version is None and bool(details.get('offer_quote')))
+    return version in (RECOVERY_VERSION, VERSION, '2026-12-12', WEANING_VERSION) or (version is None and bool(details.get('offer_quote')))
 
 
 def catalog_quote(kind, people=1, *, children=1):
@@ -64,9 +65,9 @@ def catalog_quote(kind, people=1, *, children=1):
 def terms_document(kind):
     slug = {'disostruzione-pediatrica': 'disostruzione', 'bls-d': 'blsd'}.get(kind, kind)
     return dict(key=kind, slug=slug, title='Condizioni di iscrizione · ' + NAMES[kind],
-                version=WEANING_VERSION if kind == 'svezzamento' else VERSION,
-                updated_label=WEANING_UPDATED_LABEL if kind == 'svezzamento' else UPDATED_LABEL, sections=(
+                version=RECOVERY_VERSION if kind != 'baby-first-aid' else VERSION,
+                updated_label='16 dicembre 2026' if kind != 'baby-first-aid' else UPDATED_LABEL, sections=(
                     ('Quota e conferma', (PRICES[kind], 'Il posto è confermato dopo la verifica del pagamento Nexi. Il saldo si versa il giorno del corso.')),
-                    ('Rinuncia e recupero', POLICIES[kind]),
+                    ('Rinuncia e recupero', POLICIES[kind] + (() if kind == 'baby-first-aid' else ('Il posto è riservato per sette giorni dall’invio dell’invito. Trascorso tale termine, la riserva decade. Il recupero dell’acconto rimane possibile esclusivamente nell’edizione proposta e nei limiti dei posti ancora disponibili. Il link non garantisce la disponibilità oltre la scadenza; se il corso risulta pieno, l’acconto non è trasferibile a ulteriori edizioni. È ammesso un solo recupero: una seconda disdetta comporta la perdita definitiva dell’acconto anche con preavviso rispettato.',))),
                     ('Contatti e annullamento dello Studio', ('Comunica la rinuncia a info@scstudioinfermieristico.it o al 380 631 7175. Se lo Studio annulla l’edizione, o propone una nuova sede o data che non accetti, hai diritto al rimborso integrale dell’acconto. Restano salvi i diritti inderogabili del consumatore.',)),
                 ))

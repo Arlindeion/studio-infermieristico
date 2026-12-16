@@ -1,0 +1,20 @@
+{% if course_section == 'withdrawals' %}<p><a href="{{ url_for('course_recovery_admin') }}">Seleziona inviti di recupero e gestisci i contatti</a></p>{% endif %}
+<h3>{{ {'withdrawals': 'Rinunce e recuperi', 'payments': 'Pagamenti', 'open-days': 'Open day nascita'}[course_section] }}</h3>
+{% if course_section == 'open-days' %}
+{% for item in course_open_day_editions %}<p><a href="{{ url_for('dettaglio_admin', tipo='Corso', entita_id=item.corso.id) }}">{{ item.corso.titolo }} · {{ item.corso.data }}</a> · {{ item.posti_attivi }} famiglie{% if item.capienza %} / {{ item.capienza }}{% endif %}</p>{% endfor %}
+{% endif %}
+{% for registration in course_section_registrations %}
+{% set extra = registration.extra_dict() %}
+<article class="admin-surface">
+<h4><a href="{{ url_for('dettaglio_admin', tipo='IscrizioneCorso', entita_id=registration.id) }}">{{ registration.nome }}</a></h4>
+<p>{{ registration.corso_titolo }} · {{ registration.data_corso or 'Data da definire' }} · {{ registration.stato }}</p>
+{% if course_section == 'open-days' and registration.stato == 'Confermato' %}{% include 'admin/birth_outcome_fields.html' %}{% endif %}
+{% if course_section == 'payments' %}
+{% set quote = extra.get('offer_quote') or extra.get('nexi_quote') or {} %}
+<p>Saldo residuo: {% if 'balance_cents' in extra %}{{ '%.2f'|format(extra.balance_cents / 100)|replace('.', ',') }} €{% elif 'balance_cents' in quote %}{{ '%.2f'|format(quote.balance_cents / 100)|replace('.', ',') }} €{% else %}Da verificare nel dettaglio{% endif %}{% if extra.manual_payment %} · {{ extra.manual_payment }}{% endif %}</p>
+{% endif %}
+{% if course_section == 'payments' %}{% for receipt in course_receipt_history(registration) %}<p>{{ receipt.created_at.strftime('%d/%m/%Y %H:%M') }} · {{ receipt.action }} · {{ receipt.amount_cents / 100 }} € · {{ receipt.method or '' }} · Operatore {{ receipt.actor }}{% if receipt.reason %} · {{ receipt.reason }}{% endif %}</p>{% endfor %}{% endif %}
+{% if extra.refund_status %}<p>{{ extra.refund_status }}</p>{% endif %}
+{% if extra.recovery_pending %}<p>In attesa di recupero</p>{% endif %}
+</article>
+{% else %}<p class="nota">Nessuna iscrizione per questa sezione e questi filtri.</p>{% endfor %}

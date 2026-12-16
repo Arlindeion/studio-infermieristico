@@ -1,0 +1,74 @@
+    {% if panoramica_corsi %}
+    <div class="course-dashboard-grid">
+        {% for item in panoramica_corsi %}
+        {% set c = item.corso %}
+        <article class="course-dashboard-card corso-tipo-{{ c.tipo or 'generico' }} stato-corso-{{ item.stato | lower }}">
+            <div class="course-dashboard-head">
+                <span class="course-type-dot" aria-hidden="true"></span>
+                <span class="course-status">{{ item.stato }}</span>
+            </div>
+            <h3>{{ c.titolo }}</h3>
+            <p class="course-dashboard-date">{{ c.data }}{% if c.ora %} alle {{ c.ora }}{% endif %}{% if c.luogo %} · {{ c.luogo }}{% endif %}</p>
+            <div class="course-dashboard-metrics">
+                <div>
+                    <strong>{{ item.attive_count }}</strong>
+                    <span>richieste attive</span>
+                </div>
+                <div>
+                    <strong>{{ item.confermate_count }}</strong>
+                    <span>confermati</span>
+                </div>
+                <div>
+                    <strong>{{ item.posti_attivi }}</strong>
+                    <span>posti stimati</span>
+                </div>
+                {% if c.tipo == 'accompagnamento-nascita' %}<div>
+                    <strong>{{ item.open_day_count }}</strong>
+                    <span>open day</span>
+                </div>{% endif %}
+            </div>
+            <p class="course-dashboard-capacity">
+                {% if item.capienza %}
+                Capienza {{ item.capienza }} · {{ item.posti_liberi }} posti liberi stimati
+                {% else %}
+                Capienza non impostata
+                {% endif %}
+            </p>
+            <div class="course-dashboard-actions">
+                <a href="{{ url_for('dettaglio_admin', tipo='Corso', entita_id=c.id, _anchor='partecipanti-corso') }}" class="btn-azione blu">Vedi iscritti</a>
+                <a href="/admin#admin-corsi" class="btn-azione">Tutti i corsi</a>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="nota nota-lg">Non ci sono ancora corsi in calendario.</p>
+    {% endif %}
+
+    {% if corsi %}
+    <div class="admin-course-tools">
+        {% include '_course_manual_enrollment.html' %}
+        <details class="rubrica-corsi-panel">
+            <summary>
+                <span>Anagrafica Pazienti 2.0</span>
+                <strong>{{ persone_corsi_count }}</strong>
+            </summary>
+            {% if persone_corsi %}
+            <div class="rubrica-corsi-grid">
+                {% for p in persone_corsi %}
+                <article class="rubrica-corsi-card">
+                    <div>
+                        <strong>{{ p.nome_completo }}</strong>
+                        <span>{{ p.telefono or 'Telefono non indicato' }}</span>
+                    </div>
+                    <p>{{ p.email or 'Email non indicata' }}</p>
+                    {% if p.anagrafica_da_verificare %}<p class="rubrica-note">Dati anagrafici da verificare</p>{% endif %}
+                </article>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="nota">La rubrica si popolerà con le iscrizioni online o con gli inserimenti manuali.</p>
+            {% endif %}
+        </details>
+    </div>
+    {% endif %}

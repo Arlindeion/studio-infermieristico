@@ -54,7 +54,7 @@
                     <td><strong>{{ iscrizione.nome }}</strong>{% if extra.nome_secondo_partecipante %}<br><span class="text-muted">Con {{ extra.nome_secondo_partecipante }}</span>{% endif %}</td>
                     <td>{{ iscrizione.telefono }}<br><span class="text-muted">{{ iscrizione.email or 'Email non indicata' }}</span></td>
                     <td>{{ iscrizione.partecipazione or 'Non indicata' }}<br><span class="text-muted">{{ iscrizione.posti }} post{% if iscrizione.posti == 1 %}o{% else %}i{% endif %}</span></td>
-                    <td><span class="badge">{{ iscrizione.stato }}</span>{{ deposit_summary(extra) }}{% if extra.refund_status %}<p>{{ extra.refund_status }} · 10 €</p>{% endif %}{% if extra.recovery_pending %}<p>In attesa di recupero</p>{% endif %}{% if extra.manual_payment %}<p>{{ extra.manual_payment }}{% if 'balance_cents' in extra %} · Da riscuotere {{ '%.2f'|format(extra.balance_cents / 100)|replace('.', ',') }} €{% endif %}</p>{% endif %}</td>
+                    <td><span class="badge">{{ iscrizione.stato }}</span>{{ deposit_summary(extra) }}{% with registration=iscrizione %}{% include '_course_receipt_actions.html' %}{% endwith %}{% if extra.refund_status %}<p>{{ extra.refund_status }} · 10 €</p>{% endif %}{% if extra.recovery_pending %}<p>In attesa di recupero</p>{% endif %}{% if extra.manual_payment %}<p>{{ extra.manual_payment }}{% if 'balance_cents' in extra %} · Da riscuotere {{ '%.2f'|format(extra.balance_cents / 100)|replace('.', ',') }} €{% endif %}</p>{% endif %}</td>
                     <td><a class="btn-azione blu" href="{{ url_for('dettaglio_admin', tipo='IscrizioneCorso', entita_id=iscrizione.id) }}">Apri iscrizione</a>{% if entita.tipo == 'incontro-sonno' and iscrizione.stato == 'Confermato' and not extra.questionnaire_received %}<form method="post" action="{{ url_for('manage_course_fee', id=iscrizione.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button name="action" value="questionnaire">Segna questionario ricevuto</button></form>{% endif %}{% include '_allergy_update.html' %}{% if entita.tipo == 'bls-d' and not showcase_mode %}{{ participant_actions(iscrizione, iscrizione.id in academy_photo_ids) }}{% endif %}</td>
                 </tr>
                 {% endfor %}
@@ -71,7 +71,7 @@
                     <p><span>Email</span> {{ iscrizione.email or 'Non indicata' }}</p>
                     <p><span>Partecipazione</span> {{ iscrizione.partecipazione or 'Non indicata' }}</p>
                     <p><span>Posti</span> {{ iscrizione.posti }}</p>
-                    {{ deposit_summary(extra) }}{% if extra.refund_status %}<p>{{ extra.refund_status }} · 10 €</p>{% endif %}{% if extra.recovery_pending %}<p>In attesa di recupero</p>{% endif %}{% if extra.manual_payment %}<p>{{ extra.manual_payment }}{% if 'balance_cents' in extra %} · Da riscuotere {{ '%.2f'|format(extra.balance_cents / 100)|replace('.', ',') }} €{% endif %}</p>{% endif %}
+                    {{ deposit_summary(extra) }}{% with registration=iscrizione %}{% include '_course_receipt_actions.html' %}{% endwith %}{% if extra.refund_status %}<p>{{ extra.refund_status }} · 10 €</p>{% endif %}{% if extra.recovery_pending %}<p>In attesa di recupero</p>{% endif %}{% if extra.manual_payment %}<p>{{ extra.manual_payment }}{% if 'balance_cents' in extra %} · Da riscuotere {{ '%.2f'|format(extra.balance_cents / 100)|replace('.', ',') }} €{% endif %}</p>{% endif %}
                 </div>
                 <div class="card-admin-azioni"><a class="btn-azione blu" href="{{ url_for('dettaglio_admin', tipo='IscrizioneCorso', entita_id=iscrizione.id) }}">Apri iscrizione</a>{% if entita.tipo == 'incontro-sonno' and iscrizione.stato == 'Confermato' and not extra.questionnaire_received %}<form method="post" action="{{ url_for('manage_course_fee', id=iscrizione.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button name="action" value="questionnaire">Segna questionario ricevuto</button></form>{% endif %}{% include '_allergy_update.html' %}{% if entita.tipo == 'bls-d' and not showcase_mode %}{{ participant_actions(iscrizione, iscrizione.id in academy_photo_ids) }}{% endif %}</div>
             </article>
@@ -257,11 +257,15 @@
                 {% if entita.stato not in ['Annullata', 'Conclusa'] %}<a class="btn-azione blu" href="{{ url_for('modifica_call_sonno_admin', id=entita.id) }}">Modifica orario</a><form class="admin-state-form" method="post" action="{{ url_for('annulla_call_sonno_admin', id=entita.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="btn-azione rosso" type="submit">Annulla</button></form>{% endif %}
             {% elif tipo == 'IscrizioneCorso' and not callback %}
                 {% if entita.extra_dict().get('lab_updates_consent', {}).get('accepted') %}<form class="admin-state-form" method="post" action="{{ url_for('revoke_course_lab_updates', id=entita.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="btn-azione rosso" type="submit">Revoca proposte laboratori</button></form>{% endif %}
+                {% if entita.extra_dict().get('receipt_positions') %}
+                <p>Per cambiare stato usa Correggi nello storico incassi con una motivazione.</p>
+                {% else %}
                 {% for stato, classe, messaggio_conferma in [
                     ('Contattato', 'blu', ''),
                     ('Confermato', 'verde', 'Confermare l’iscrizione? Verrà inviata la mail a ' ~ (entita.email or 'email non indicata') ~ '.'),
                     ('Annullato', 'rosso', 'Annullare la richiesta? Verrà inviata la relativa comunicazione a ' ~ (entita.email or 'email non indicata') ~ '.')
                 ] %}<form class="admin-state-form" method="post" action="{{ url_for('aggiorna_stato_iscrizione_corso', id=entita.id, stato=stato) }}"{% if messaggio_conferma %} data-confirm="{{ messaggio_conferma }}"{% endif %}><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="btn-azione {{ classe }}" type="submit">{{ stato }}</button></form>{% endfor %}
+                {% endif %}
             {% elif tipo == 'RichiestaAzienda' %}
                 <form class="admin-form-grid admin-company-state" method="post" action="{{ url_for('aggiorna_stato_richiesta_azienda', id=entita.id) }}">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">

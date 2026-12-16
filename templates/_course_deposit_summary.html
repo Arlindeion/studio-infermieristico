@@ -1,5 +1,5 @@
 {% macro couple_balance(terms_version) -%}
-{% if terms_version == '2026-11-28' %}
+{% if terms_version in ('2026-11-28', '2026-12-16-recovery') %}
 Se uno dei due rinuncia in tempo, ciascuno salda 19 € alla propria data. Fuori termine il presente salda 15 € e chi manca perde il proprio acconto.
 {% elif terms_version in ('2026-11-14', '2026-11-14.2', '2026-11-19') %}
 Se partecipa una sola persona, la quota singola è di 34 €. Dopo l’acconto di 30 €, il saldo è di 4 €.

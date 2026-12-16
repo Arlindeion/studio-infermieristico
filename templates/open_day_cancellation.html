@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block titolo %}Annulla prenotazione open day{% endblock %}
+{% block head_extra %}<meta name="robots" content="noindex,nofollow">{% endblock %}
+{% block contenuto %}
+<section class="pagina-interna">
+    <h1>Prenotazione open day</h1>
+    {% if registration.stato == 'Annullato' %}
+    <p>La prenotazione è stata annullata. Il posto è tornato disponibile.</p>
+    {% else %}
+    <p>Vuoi annullare la prenotazione del tuo posto famiglia?</p>
+    <form method="post">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-primary">Conferma annullamento</button>
+    </form>
+    {% endif %}
+    <p>Per informazioni <a href="tel:+393806317175">contatta lo studio</a>.</p>
+</section>
+{% endblock %}

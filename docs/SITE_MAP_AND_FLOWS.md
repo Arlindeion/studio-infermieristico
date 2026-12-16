@@ -380,3 +380,13 @@ Per disostruzione e incontro sonno, l’inserimento manuale usa la scelta strutt
 Quando una conferma, aggiunta, fusione o spostamento amministrativo supera la capienza, il sito mostra un popup con occupati, limite e totale previsto. Nessun posto viene assegnato prima della conferma esplicita; un cambiamento dei conteggi richiede una nuova conferma. L’eccezione viene registrata per le iscrizioni confermate o aggiunte; la fusione e lo spostamento restano tracciati nelle rispettive azioni admin. Il limite pubblico resta invariato; per lo svezzamento vale il massimo non derogabile di D-151.
 
 Lo spostamento singolo e la fusione ammettono soltanto la stessa attività, distinguendo anche il laboratorio di svezzamento e le varianti Academy BLS-D. Le opzioni sono filtrate nell’interfaccia e nuovamente validate sul server.
+
+### Gestione corsi admin — 16 dicembre 2026
+
+La voce Corsi raccoglie Edizioni e prenotazioni, Rinunce e recuperi, Pagamenti, Open day nascita e Percorsi nascita 9+1. Filtri di corso ed edizione coerenti fra sezioni; creazione, archivio e dettagli restano accessibili.
+
+L’open day conferma automaticamente un posto famiglia disponibile, altrimenti attende il contatto e la conferma admin. Modulo minimo con consenso gravidanza; email e promemoria a 24 ore includono annullo personale con conferma POST. La lettura del link non annulla. Presenza ed esito sono separati.
+
+L’adesione 9+1 senza date resta in attesa di calendario. L’associazione successiva permette di inviare il calendario oppure soltanto associare; entrambi abilitano i promemoria dei dieci incontri. Pagamenti esterni al sito.
+
+Saldato registra l’intero residuo tramite Contanti, POS o Bonifico; No show gestisce l’assenza. Le correzioni richiedono motivazione e conservano lo storico, senza rimborsi provider. I recuperi seguono [D-159](DECISIONS.md#d-159--recupero-dopo-rinuncia-completa-tramite-invito-alla-nuova-edizione), esclusivamente per condizioni nuove, con riserva dalla prima email riuscita e nessun nuovo Nexi.

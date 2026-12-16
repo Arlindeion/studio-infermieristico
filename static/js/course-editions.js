@@ -49,9 +49,17 @@
             const isSeries = courseType.value === 'birth-series';
             const capacity = form.elements.capienza_massima;
             const limit = courseType.selectedOptions[0]?.dataset.capacity;
+            const summary = form.querySelector('[data-edition-standard]');
+            if (summary) {
+                summary.textContent = courseType.selectedOptions[0]?.dataset.price || '';
+                if (limit) summary.textContent += ' Capienza standard: ' + limit + '.';
+                if (courseType.value === 'disostruzione-pediatrica') summary.textContent += ' Aperto con 18 persone; chiude a 19 o 20.';
+                if (courseType.value === 'accompagnamento-nascita') summary.textContent += ' Imposta i posti famiglia per questo open day.';
+            }
             if (capacity) {
                 if (limit) capacity.value = limit;
                 capacity.readOnly = Boolean(limit);
+                capacity.required = courseType.value === 'accompagnamento-nascita';
             }
             form.querySelectorAll('[data-single-edition]').forEach(group => {
                 toggle(group, !isSeries && !(group.hasAttribute('data-paid-edition') && courseType.value !== 'laboratorio-infanzia'));

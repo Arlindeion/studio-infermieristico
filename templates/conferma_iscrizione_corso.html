@@ -12,8 +12,11 @@
         <p>La data scelta ha raggiunto la capienza prevista. La tua richiesta è stata inserita in lista d’attesa.</p>
         <div class="confirmation-pending-notice">
             <strong>Il posto non è confermato.</strong>
-            <span>Se si libera un posto riceverai un invito con 24 ore per accettare. Dopo l’accettazione, lo studio verificherà la richiesta e ti invierà la conferma definitiva.</span>
+            {% if request.args.get('open_day') == '1' %}<span>Selene ti contatterà personalmente se si libera un posto. Riceverai la conferma via email dopo la verifica.</span>{% else %}<span>Se si libera un posto riceverai un invito con 24 ore per accettare. Dopo l’accettazione, lo studio verificherà la richiesta e ti invierà la conferma definitiva.</span>{% endif %}
         </div>
+        {% elif request.args.get('open_day') == '1' %}
+        <h1>Prenotazione open day confermata</h1>
+        <p>Il tuo posto famiglia è riservato. Riceverai una email con data, luogo e link per annullare. Se non arriva, contatta lo studio al <a href="tel:+393806317175">380 6317175</a>.</p>
         {% else %}
         <h1>Richiesta ricevuta</h1>
         <p>Grazie, la tua richiesta di iscrizione è stata salvata correttamente.</p>

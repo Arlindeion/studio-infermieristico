@@ -372,20 +372,24 @@ def _create_a4_schema(engine, *, with_patient=False, revision=PAZ_A4_ALEMBIC_REV
             connection.exec_driver_sql(
                 "CREATE TABLE calendar_patient_decision (id INTEGER PRIMARY KEY)"
             )
-        if revision in {"f3c8a1b6d902", "b7e2d9c4a601", "aa481b2601fc", "d143a6b9c201", "ce2711a90d04", "f4a2d9c61305", "a157c012d901"}:
+        if revision in {"f3c8a1b6d902", "b7e2d9c4a601", "aa481b2601fc", "d143a6b9c201", "ce2711a90d04", "f4a2d9c61305", "a157c012d901", "b416c0a12001", "c516c0a12001"}:
             connection.exec_driver_sql(
                 "CREATE TABLE sandbox_payment_attempt (id INTEGER PRIMARY KEY)"
             )
-        if revision in {"b7e2d9c4a601", "aa481b2601fc", "d143a6b9c201", "ce2711a90d04", "f4a2d9c61305", "a157c012d901"}:
+        if revision in {"b7e2d9c4a601", "aa481b2601fc", "d143a6b9c201", "ce2711a90d04", "f4a2d9c61305", "a157c012d901", "b416c0a12001", "c516c0a12001"}:
             connection.exec_driver_sql(
                 "CREATE TABLE sandbox_course_payment_attempt (id INTEGER PRIMARY KEY)"
             )
-        if revision in {"ce2711a90d04", "f4a2d9c61305", "a157c012d901"}:
+        if revision in {"ce2711a90d04", "f4a2d9c61305", "a157c012d901", "b416c0a12001", "c516c0a12001"}:
             connection.exec_driver_sql("CREATE TABLE course_reminder (delivery_key VARCHAR(64) PRIMARY KEY)")
-        if revision in {"d143a6b9c201", "ce2711a90d04", "f4a2d9c61305", "a157c012d901"}:
+        if revision in {"d143a6b9c201", "ce2711a90d04", "f4a2d9c61305", "a157c012d901", "b416c0a12001", "c516c0a12001"}:
             connection.exec_driver_sql("CREATE TABLE nexi_payment_attempt (id INTEGER PRIMARY KEY)")
-        if revision == "a157c012d901":
+        if revision in {"a157c012d901", "b416c0a12001", "c516c0a12001"}:
             connection.exec_driver_sql("CREATE TABLE patient_contact_review (id INTEGER PRIMARY KEY)")
+        if revision in {"b416c0a12001", "c516c0a12001"}:
+            connection.exec_driver_sql("CREATE TABLE course_receipt (id INTEGER PRIMARY KEY)")
+        if revision == "c516c0a12001":
+            connection.exec_driver_sql("CREATE TABLE course_recovery_invitation (id INTEGER PRIMARY KEY)")
         if with_patient:
             connection.exec_driver_sql("INSERT INTO persona(id) VALUES (1)")
 

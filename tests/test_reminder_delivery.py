@@ -235,6 +235,12 @@ def test_each_course_type_is_due_only_two_days_before(app, smtp, monkeypatch, ki
     monkeypatch.setattr(site, 'local_now', lambda: NOW)
     site.send_course_reminders()
     site.send_course_reminders()
+    if kind == 'accompagnamento-nascita':
+        assert not smtp[0]  # Open day uses the actual 24-hour window.
+        site.send_open_day_reminders(NOW.replace(day=2, hour=9))
+        assert not smtp[0]
+        site.send_open_day_reminders(NOW.replace(day=2))
+        site.send_open_day_reminders(NOW.replace(day=2))
     assert len(smtp[0]) == 1
     assert 'Studio prova' in smtp[0][0].get_body().get_content()
 

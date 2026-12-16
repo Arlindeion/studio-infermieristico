@@ -33,7 +33,7 @@
     <link rel="preload" href="{{ url_for('static', filename='fonts/atkinson-hyperlegible/AtkinsonHyperlegible-Regular.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="{{ url_for('static', filename='fonts/bricolage-grotesque/BricolageGrotesque-ExtraBold.woff2') }}" as="font" type="font/woff2" crossorigin>
     {% set page_endpoint = request.endpoint or '' %}
-    {% set admin_endpoints = ['admin', 'dettaglio_admin', 'dettaglio_paziente_admin', 'modifica_appuntamento', 'modifica_call_sonno_admin', 'visualizza_questionario_sonno_admin', 'aggiorna_stato_iscrizione_corso', 'aggiungi_iscrizione_corso_manuale', 'unisci_corso_admin', 'sposta_iscrizione_corso_admin'] %}
+    {% set admin_endpoints = ['course_recovery_admin', 'admin', 'dettaglio_admin', 'dettaglio_paziente_admin', 'modifica_appuntamento', 'modifica_call_sonno_admin', 'visualizza_questionario_sonno_admin', 'aggiorna_stato_iscrizione_corso', 'aggiungi_iscrizione_corso_manuale', 'unisci_corso_admin', 'sposta_iscrizione_corso_admin'] %}
     {% set admin_area = page_endpoint in admin_endpoints %}
     {% set narrative_endpoints = ['chi_siamo', 'faq', 'iscrizione_corsi', 'iscrizione_corso', 'prima_della_nascita', 'consulenze_online', 'prestazioni', 'privacy', 'condizioni_iscrizione_corsi', 'activity_course_terms', 'condizioni_consulenza_sonno', 'da_dove_parto'] %}
     {% set operational_endpoints = ['prenota', 'prenota_call_sonno', 'offerta_sonno', 'questionario_sonno', 'iscrizione_accompagnamento_privata', 'course_interest', 'accetta_proposta_slot', 'accetta_invito_lista_attesa', 'richiesta_azienda'] %}

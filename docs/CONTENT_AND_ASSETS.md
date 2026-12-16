@@ -447,3 +447,9 @@ Introdotte le azioni «Sostituisci il principale», «Aggiungi come altro recapi
 ### Precisazioni successive alla revisione SEO — 12 dicembre 2026
 
 Nel laboratorio di svezzamento con un bambino, il testo distingue acconto/saldo di 12/13 EUR con un adulto e 17/18 EUR con due adulti, secondo D-151. La FAQ sulle prestazioni precisa che domicilio, zona e fattibilità richiedono contatto e valutazione manuale. I testi di approfondimento Baby First Aid e incontro sonno saranno forniti in seguito dal committente.
+
+### Testi operativi corsi — 16 dicembre 2026
+
+Ramo completo: cinque sezioni Corsi, popup Saldato con Contanti/POS/Bonifico, storico incassi e correzioni con motivazione, presenza/esito open day, attesa calendario e scelta Associa soltanto/Associa e invia calendario. Modulo e email open day minimizzati con consenso gravidanza e link personale di annullo. Nuove condizioni `2026-12-16-recovery`, email di invito e modulo privato D-159; testi storici preservati secondo la versione accettata. Nessuna nuova fotografia; contenuti non distribuiti.
+
+Il testo sotto il campo email open day distingue conferma automatica e lista d’attesa, senza promettere verifica manuale per ogni iscrizione.

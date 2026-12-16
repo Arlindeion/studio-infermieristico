@@ -1,0 +1,14 @@
+{% extends 'admin_layout.html' %}
+{% block admin_contenuto %}
+<div class="pagina-interna admin-page"><h1>Inviti di recupero</h1>
+<p>Seleziona le pratiche da invitare alla prima edizione successiva. Le date a meno di sette giorni e le pratiche escluse restano da contattare. Le riserve iniziano soltanto dopo l’invio riuscito.</p>
+<form method="post"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+{% for registration, edition, invitation in rows %}
+<article class="admin-surface"><label><input type="checkbox" name="registration_id" value="{{ registration.id }}"> {{ registration.nome }} · {{ registration.corso_titolo }}</label>
+<p>{{ registration.posti_richiesti }} posti · {{ registration.extra_dict().get('recovery_contact', 'Da contattare') }}</p>
+<p>{% if edition %}{{ edition.data }} {{ edition.ora }}{% else %}Nessuna edizione successiva{% endif %}</p>
+{% if invitation %}<p>{{ invitation.send_status }}{% if invitation.hold_until %} · Riserva fino al {{ invitation.hold_until }} UTC{% endif %}{% if invitation.completed_registration_id %} · Recupero completato{% endif %}</p>{% endif %}</article>
+{% else %}<p>Nessuna pratica avente diritto.</p>{% endfor %}
+<button class="btn-azione" name="action" value="send">Invia o ritenta gli inviti selezionati</button>
+<button class="btn-azione" name="action" value="contacted">Segna selezionati come Contattato</button></form>
+</div>{% endblock %}

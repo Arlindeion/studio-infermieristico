@@ -45,8 +45,12 @@ document.addEventListener('DOMContentLoaded', function() {
             '#admin-persone': 'pazienti',
         };
         const haRicerca = new URLSearchParams(window.location.search).has('q');
-        const pannelloIniziale = pannelliPerHash[window.location.hash] || (haRicerca ? 'pazienti' : 'agenda');
+        const pannelloIniziale = pannelliPerHash[window.location.hash] || (haRicerca ? 'pazienti' : (new URLSearchParams(window.location.search).has('course_section') ? 'corsi' : 'agenda'));
         mostraPannelloAdmin(pannelloIniziale);
+        window.addEventListener('hashchange', function() {
+            const panel = pannelliPerHash[window.location.hash];
+            if (panel) mostraPannelloAdmin(panel);
+        });
 
         adminViewButtons.forEach(button => {
             button.addEventListener('click', function() {
@@ -100,6 +104,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const filtroTipoCorso = document.getElementById('admin-course-type-filter');
     if (filtroTipoCorso) {
         filtroTipoCorso.addEventListener('change', function() {
+            const edition = this.form.elements.corso_id;
+            if (edition) edition.value = '';
             this.form.submit();
         });
     }
@@ -956,4 +962,12 @@ document.addEventListener('DOMContentLoaded', function() {
             if (event.key === 'Escape' && eventoAttivo) chiudiAnteprima();
         });
     }
+});
+
+// Native dialogs retain Escape handling and restore keyboard focus.
+document.addEventListener('click', function(event) {
+    const opener = event.target.closest('[data-receipt-open]');
+    const closer = event.target.closest('[data-receipt-close]');
+    if (opener) opener.closest('form').querySelector('dialog').showModal();
+    if (closer) closer.closest('dialog').close();
 });

@@ -825,7 +825,9 @@
         <span class="admin-total">{{ iscrizioni_totali_count }} richieste da gestire</span>
     </div>
 
+    {% include 'admin/course_navigation.html' %}
     <form class="course-type-selector" method="GET" action="{{ url_for('admin') }}#admin-corsi">
+        <input type="hidden" name="course_section" value="{{ course_section }}">
         <div>
             <label for="admin-course-type-filter">Visualizza richieste per tipologia</label>
             <select id="admin-course-type-filter" name="tipo_corso">
@@ -837,9 +839,10 @@
                 {% endfor %}
             </select>
         </div>
+        <div><label for="admin-course-edition-filter">Edizione</label><select id="admin-course-edition-filter" name="corso_id"><option value="">Tutte le edizioni</option>{% for edition in course_filter_editions %}<option value="{{ edition.id }}" {% if corso_filtro_attivo and corso_filtro_attivo.id == edition.id %}selected{% endif %}>{{ edition.titolo }} · {{ edition.data }}</option>{% endfor %}</select></div>
         <button type="submit" class="btn-azione blu">Filtra</button>
-        {% if filtro_tipo_corso %}
-        <a href="/admin#admin-corsi" class="btn-azione">Mostra tutte</a>
+        {% if filtro_tipo_corso or corso_filtro_attivo %}
+        <a href="{{ url_for('admin', course_section=course_section) }}#admin-corsi" class="btn-azione">Mostra tutte</a>
         {% endif %}
     </form>
 
@@ -847,474 +850,12 @@
     <p class="filtro-descrizione">Stai vedendo {{ iscrizioni_filtrate_count }} iscrizione{% if iscrizioni_filtrate_count != 1 %}i{% endif %} per: <strong>{{ filtro_tipo_corso_label }}</strong>.</p>
     {% endif %}
 
-    {% if panoramica_corsi %}
-    <div class="course-dashboard-grid">
-        {% for item in panoramica_corsi %}
-        {% set c = item.corso %}
-        <article class="course-dashboard-card corso-tipo-{{ c.tipo or 'generico' }} stato-corso-{{ item.stato | lower }}">
-            <div class="course-dashboard-head">
-                <span class="course-type-dot" aria-hidden="true"></span>
-                <span class="course-status">{{ item.stato }}</span>
-            </div>
-            <h3>{{ c.titolo }}</h3>
-            <p class="course-dashboard-date">{{ c.data }}{% if c.ora %} alle {{ c.ora }}{% endif %}{% if c.luogo %} · {{ c.luogo }}{% endif %}</p>
-            <div class="course-dashboard-metrics">
-                <div>
-                    <strong>{{ item.attive_count }}</strong>
-                    <span>richieste attive</span>
-                </div>
-                <div>
-                    <strong>{{ item.confermate_count }}</strong>
-                    <span>confermati</span>
-                </div>
-                <div>
-                    <strong>{{ item.posti_attivi }}</strong>
-                    <span>posti stimati</span>
-                </div>
-                {% if c.tipo == 'accompagnamento-nascita' %}<div>
-                    <strong>{{ item.open_day_count }}</strong>
-                    <span>open day</span>
-                </div>{% endif %}
-            </div>
-            <p class="course-dashboard-capacity">
-                {% if item.capienza %}
-                Capienza {{ item.capienza }} · {{ item.posti_liberi }} posti liberi stimati
-                {% else %}
-                Capienza non impostata
-                {% endif %}
-            </p>
-            <div class="course-dashboard-actions">
-                <a href="{{ url_for('dettaglio_admin', tipo='Corso', entita_id=c.id, _anchor='partecipanti-corso') }}" class="btn-azione blu">Vedi iscritti</a>
-                <a href="/admin#admin-corsi" class="btn-azione">Tutti i corsi</a>
-            </div>
-        </article>
-        {% endfor %}
-    </div>
-    {% else %}
-    <p class="nota nota-lg">Non ci sono ancora corsi in calendario.</p>
-    {% endif %}
+    {% if course_section == 'editions' %}{% include 'admin/course_editions.html' %}{% endif %}
+    {% if course_section == 'birth-series' %}{% include 'admin/course_birth_series.html' %}{% endif %}
 
-    {% if corsi %}
-    <div class="admin-course-tools">
-        {% include '_course_manual_enrollment.html' %}
-        <details class="rubrica-corsi-panel">
-            <summary>
-                <span>Anagrafica Pazienti 2.0</span>
-                <strong>{{ persone_corsi_count }}</strong>
-            </summary>
-            {% if persone_corsi %}
-            <div class="rubrica-corsi-grid">
-                {% for p in persone_corsi %}
-                <article class="rubrica-corsi-card">
-                    <div>
-                        <strong>{{ p.nome_completo }}</strong>
-                        <span>{{ p.telefono or 'Telefono non indicato' }}</span>
-                    </div>
-                    <p>{{ p.email or 'Email non indicata' }}</p>
-                    {% if p.anagrafica_da_verificare %}<p class="rubrica-note">Dati anagrafici da verificare</p>{% endif %}
-                </article>
-                {% endfor %}
-            </div>
-            {% else %}
-            <p class="nota">La rubrica si popolerà con le iscrizioni online o con gli inserimenti manuali.</p>
-            {% endif %}
-        </details>
-    </div>
-    {% endif %}
+    {% if course_section == 'editions' %}{% include 'admin/course_registrations.html' %}
+    {% elif course_section != 'birth-series' %}{% include 'admin/course_operations.html' %}{% endif %}
 
-    <div class="birth-path-admin" id="admin-percorsi-accompagnamento">
-        <div class="admin-section-heading">
-            <div>
-                <p class="admin-eyebrow">{{ "Modulo privato" if showcase_mode else "Percorsi e incontri" }}</p>
-                <h2>Corso di accompagnamento alla nascita</h2>
-            </div>
-            <span class="admin-total">{{ panoramica_percorsi_accompagnamento|length }} edizioni</span>
-        </div>
-
-        {% if showcase_mode %}
-        <div class="form-corso birth-path-create">
-            <h3>Crea edizione privata</h3>
-            <form method="POST" action="/admin/percorso-accompagnamento/aggiungi">
-                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                {% from '_edition_payment_fields.html' import edition_payment_fields %}
-                {{ edition_payment_fields(none, 'new-birth-') }}
-                <div class="form-riga">
-                    <div class="form-gruppo">
-                        <label for="birth-path-title">Titolo *</label>
-                        <input type="text" name="titolo" id="birth-path-title" value="Iscrizione al corso" required>
-                    </div>
-                    <div class="form-gruppo">
-                        <label for="birth-path-slug">Link privato</label>
-                        <input type="text" name="slug" id="birth-path-slug" placeholder="es. accompagnamento-marzo-2027">
-                    </div>
-                </div>
-                <div class="form-riga">
-                    <div class="form-gruppo">
-                        <label for="birth-path-capacity">Capienza coppie</label>
-                        <input type="number" name="capienza_coppie" id="birth-path-capacity" min="1" step="1" placeholder="Es. 8">
-                    </div>
-                    <div class="form-gruppo">
-                        <label for="birth-path-status">Stato</label>
-                        <select name="stato" id="birth-path-status">
-                            {% for stato in stati_percorso_accompagnamento %}
-                            <option value="{{ stato }}" {% if stato == 'Aperto' %}selected{% endif %}>{{ stato }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div class="form-gruppo">
-                        <label for="birth-path-contact">Contatti</label>
-                        <input type="text" name="contatti" id="birth-path-contact" value="3806317175">
-                    </div>
-                </div>
-                <div class="form-riga">
-                    <div class="form-gruppo">
-                        <label for="birth-path-description">Descrizione interna</label>
-                        <input type="text" name="descrizione" id="birth-path-description" placeholder="Es. Edizione primavera">
-                    </div>
-                </div>
-                <button type="submit" class="btn">Crea edizione</button>
-            </form>
-        </div>
-
-        {% endif %}
-        {% if panoramica_percorsi_accompagnamento %}
-        <div class="birth-path-grid">
-            {% for item in panoramica_percorsi_accompagnamento %}
-            {% set percorso = item.percorso %}
-            {% set presenze_percorso = presenze_accompagnamento.get(percorso.id, {}) %}
-            <article class="birth-path-card">
-                {% if percorso.reminder_emails is not none %}
-                <h3>{{ percorso.titolo }}</h3>
-                <form method="post" action="{{ url_for('update_series_emails', id=percorso.id) }}">
-                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                    {% from '_birth_series_fields.html' import recipients %}{{ recipients(percorso.reminder_emails) }}
-                    <button type="submit" class="btn-azione">Salva destinatari</button>
-                </form>
-                {% else %}
-                <div class="birth-path-head">
-                    <div>
-                        <span class="course-status">{{ percorso.stato }}</span>
-                        <h3>{{ percorso.titolo }}</h3>
-                        <p>{{ percorso.descrizione or 'Percorso privato per iscrizione al corso completo.' }}</p>
-                    </div>
-                    <div class="birth-path-actions">
-                        {% if showcase_mode %}<a href="{{ url_for('iscrizione_accompagnamento_privata', slug=percorso.slug) }}" class="btn-azione blu" target="_blank" rel="noopener noreferrer">Apri link</a>{% endif %}
-                        <a href="{{ url_for('esporta_percorso_accompagnamento_pdf', id=percorso.id) }}" class="btn-azione verde">PDF iscritti</a>
-                    </div>
-                </div>
-
-                <div class="birth-path-stats">
-                    <div><strong>{{ item.iscritti_count }}</strong><span>coppie iscritte</span></div>
-                    <div><strong>{{ item.incontri_count }}</strong><span>incontri</span></div>
-                    <div><strong>{{ item.posti_liberi if item.posti_liberi is not none else '—' }}</strong><span>posti liberi</span></div>
-                </div>
-
-                <details class="birth-path-details"><summary>Quota e pagamento</summary>
-                    <form method="post" action="{{ url_for('update_birth_course_pricing', id=percorso.id) }}">
-                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                        {% from '_edition_payment_fields.html' import edition_payment_fields %}
-                        {{ edition_payment_fields(percorso, 'birth-' ~ percorso.id ~ '-') }}
-                        <button class="btn-azione blu" type="submit">Salva quota</button>
-                    </form>
-                </details>
-                {% if showcase_mode %}<p class="private-link-copy">{{ public_url(url_for('iscrizione_accompagnamento_privata', slug=percorso.slug)) }}</p>{% endif %}
-
-                {% endif %}
-                <details class="birth-path-details" open>
-                    <summary>Calendario incontri</summary>
-                    {% if item.incontri %}
-                    <ol class="birth-meeting-list">
-                        {% for incontro in item.incontri %}
-                        <li>
-                            <strong>{{ incontro.numero }}. {{ incontro.professionista }}</strong>
-                            <span>{{ incontro.tema }}</span>
-                            <small>{{ incontro.data }}{% if incontro.ora %} alle {{ incontro.ora }}{% endif %}{{ '–' ~ incontro.end_time if incontro.end_time }} · {{ incontro.luogo or 'Studio infermieristico' }}</small>
-                            <details class="meeting-edit"><summary>Modifica o archivia</summary>
-                                <form method="post" action="{{ url_for('modifica_incontro_accompagnamento', id=incontro.id) }}" {% if percorso.reminder_emails is none %}data-confirm="Salvare le modifiche e informare i partecipanti elencati nell’edizione?"{% endif %}>
-                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                                    <div class="form-riga"><input type="date" name="data" value="{{ incontro.data }}" required><input type="time" name="ora" value="{{ incontro.ora or '' }}">{% if percorso.reminder_emails is not none %}<label>Fine <input type="time" name="end_time" value="{{ incontro.end_time }}" required></label><label>Luogo <input name="luogo" value="{{ incontro.luogo }}" required></label>{% else %}<input type="text" name="professionista" value="{{ incontro.professionista }}" required>{% endif %}</div>
-                                    <input type="text" name="tema" value="{{ incontro.tema }}" required>
-                                    <input type="text" name="note" value="{{ incontro.note or '' }}" placeholder="Note">
-                                    {% if percorso.reminder_emails is not none %}
-                                    <button class="btn-azione" name="notify" value="no">Salva soltanto</button>
-                                    <button class="btn-azione blu" name="notify" value="yes">Salva e avvisa gli iscritti</button>
-                                    {% else %}<label><input type="checkbox" name="conferma_notifiche" value="1"> Confermo l’invio ai {{ item.iscritti_count }} partecipanti</label>
-                                    <button class="btn-azione blu" type="submit">Salva e sincronizza</button>{% endif %}
-                                </form>
-                                <form method="post" action="{{ url_for('archivia_incontro_accompagnamento', id=incontro.id) }}" data-confirm="Archiviare l’incontro? Le presenze resteranno nello storico."><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="btn-azione rosso" type="submit">Archivia incontro</button></form>
-                            </details>
-                        </li>
-                        {% endfor %}
-                    </ol>
-                    {% else %}
-                    <p class="nota">Non hai ancora inserito le date degli incontri.</p>
-                    {% endif %}
-
-                    <form method="POST" action="/admin/percorso-accompagnamento/{{ percorso.id }}/incontro/aggiungi" class="inline-admin-form">
-                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                        <div class="form-riga">
-                            <div class="form-gruppo">
-                                <label for="meeting-number-{{ percorso.id }}">N.</label>
-                                <input type="number" name="numero" id="meeting-number-{{ percorso.id }}" min="1" max="{{ 10 if percorso.reminder_emails is not none else 9 }}" step="1" value="{{ item.incontri_count + 1 }}" required>
-                            </div>
-                            <div class="form-gruppo">
-                                <label for="meeting-date-{{ percorso.id }}">Data *</label>
-                                <input type="date" name="data" id="meeting-date-{{ percorso.id }}" required>
-                            </div>
-                            <div class="form-gruppo">
-                                <label for="meeting-time-{{ percorso.id }}">Ora</label>
-                                <input type="time" name="ora" id="meeting-time-{{ percorso.id }}">
-                            </div>
-                        </div>
-                        <div class="form-riga">
-                            {% if percorso.reminder_emails is not none %}
-                            <label>Ora di fine <input type="time" name="end_time" required></label>
-                            <label>Luogo <input name="luogo" required maxlength="200"></label>
-                            {% else %}<div class="form-gruppo">
-                                <label for="meeting-professional-{{ percorso.id }}">Professionista *</label>
-                                <select name="professionista" id="meeting-professional-{{ percorso.id }}" required>
-                                    <option value="">Seleziona</option>
-                                    <option value="Infermiera">Infermiera</option>
-                                    <option value="Ostetrica">Ostetrica</option>
-                                    <option value="Psicologa">Psicologa</option>
-                                    <option value="Osteopata">Osteopata</option>
-                                    <option value="Nutrizionista">Nutrizionista</option>
-                                </select>
-                            </div>{% endif %}
-                            <div class="form-gruppo">
-                                <label for="meeting-topic-{{ percorso.id }}">Tema *</label>
-                                <input type="text" name="tema" id="meeting-topic-{{ percorso.id }}" placeholder="Es. Rientro a casa, allattamento, postura..." required>
-                            </div>
-                        </div>
-                        <div class="form-riga">
-                            <div class="form-gruppo">
-                                <label for="meeting-notes-{{ percorso.id }}">Note</label>
-                                <input type="text" name="note" id="meeting-notes-{{ percorso.id }}" placeholder="Note interne sull'incontro">
-                            </div>
-                        </div>
-                        <button type="submit" class="btn-azione blu">Aggiungi incontro</button>
-                    </form>
-                </details>
-
-                {% if percorso.reminder_emails is none %}
-                <details class="birth-path-details">
-                    <summary>Iscritti e presenze</summary>
-                    {% if item.iscrizioni %}
-                    <div class="admin-table-wrap">
-                        <table class="tabella-admin">
-                            <thead>
-                                <tr>
-                                    <th>Iscritto</th>
-                                    <th>Contatti</th>
-                                    <th>DPP</th>
-                                    <th>Partner</th>
-                                    <th>Immagini</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for iscrizione in item.iscrizioni %}
-                                {% set extra = iscrizione.extra_dict() %}
-                                <tr>
-                                    <td>{{ iscrizione.nome }}</td>
-                                    <td>{{ iscrizione.telefono }}<br><span class="text-muted">{{ iscrizione.email }}</span></td>
-                                    <td>{{ extra.get('data_presunta_parto', '—') }}</td>
-                                    <td>{{ extra.get('partner_presente', '—') }}</td>
-                                    <td>{{ iscrizione.autorizzazioni_immagini_attive|length }} attive{% if iscrizione.consenso_immagini %} · storico da verificare{% endif %}</td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-
-                    {% if item.incontri %}
-                    <form method="POST" action="/admin/percorso-accompagnamento/{{ percorso.id }}/presenze" class="attendance-form">
-                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                        <div class="admin-table-wrap">
-                            <table class="tabella-admin attendance-table">
-                                <thead>
-                                    <tr>
-                                        <th>Iscritto</th>
-                                        {% for incontro in item.incontri %}
-                                        <th>{{ incontro.numero }}</th>
-                                        {% endfor %}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for iscrizione in item.iscrizioni %}
-                                    <tr>
-                                        <td>{{ iscrizione.nome }}</td>
-                                        {% for incontro in item.incontri %}
-                                        {% set presenza = presenze_percorso.get(iscrizione.id ~ '-' ~ incontro.id) %}
-                                        <td>
-                                            <select name="presenza_{{ iscrizione.id }}_{{ incontro.id }}" aria-label="Presenza di {{ iscrizione.nome }} all'incontro {{ incontro.numero }}">
-                                                <option value="" {% if not presenza or presenza.presente is none %}selected{% endif %}>—</option>
-                                                <option value="presente" {% if presenza and presenza.presente is sameas true %}selected{% endif %}>P</option>
-                                                <option value="assente" {% if presenza and presenza.presente is sameas false %}selected{% endif %}>A</option>
-                                            </select>
-                                        </td>
-                                        {% endfor %}
-                                    </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                        <button type="submit" class="btn-azione verde">Salva presenze</button>
-                    </form>
-                    {% endif %}
-                    {% else %}
-                    <p class="nota">Nessuna iscrizione confermata per questa edizione.</p>
-                    {% endif %}
-                </details>
-                {% endif %}
-            </article>
-            {% endfor %}
-        </div>
-        {% else %}
-        <p class="nota nota-lg">Non hai ancora creato edizioni private del percorso nascita.</p>
-        {% endif %}
-    </div>
-
-    {% if iscrizioni_nuove_count > 0 %}
-    <p class="nota">{{ iscrizioni_nuove_count }} richiesta{% if iscrizioni_nuove_count != 1 %}e{% endif %} nuova{% if iscrizioni_nuove_count != 1 %}e{% endif %} da gestire.</p>
-    {% endif %}
-
-    <div class="admin-filtri admin-filtri-corsi">
-        <a href="{{ url_for('admin', tipo_corso=filtro_tipo_corso or None) }}#admin-corsi" class="filtro-btn {% if not corso_filtro_attivo and not filtro_iscrizioni %}attivo{% endif %}">Tutte da gestire</a>
-        {% if filtro_tipo_corso == 'accompagnamento-nascita' %}<a href="{{ url_for('admin', tipo_corso=filtro_tipo_corso, iscrizioni='open_day') }}#admin-corsi" class="filtro-btn {% if filtro_iscrizioni == 'open_day' %}attivo{% endif %}">Open day</a>{% endif %}
-        {% if not showcase_mode %}
-        <a class="filtro-btn" href="{{ url_for('admin', iscrizioni='altra-data', tipo_corso=filtro_tipo_corso or none) }}#admin-corsi">Interessati ad altra data</a>
-        <a class="filtro-btn" href="{{ url_for('admin', iscrizioni='altra-data', tema='svezzamento', tipo_corso='laboratorio-infanzia') }}#admin-corsi">Altra data · Svezzamento</a>
-        <a class="filtro-btn" href="{{ url_for('admin', iscrizioni='gestiti', tipo_corso=filtro_tipo_corso or none) }}#admin-corsi">Ricontatti gestiti</a>
-        {% endif %}
-        <a href="{{ url_for('admin', tipo_corso=filtro_tipo_corso or None, iscrizioni='ricontatto') }}#admin-corsi" class="filtro-btn {% if filtro_iscrizioni == 'ricontatto' %}attivo{% endif %}">Da ricontattare</a>
-    </div>
-
-    {% if corso_filtro_attivo %}
-    <p class="filtro-descrizione">Stai vedendo solo gli iscritti collegati a: <strong>{{ corso_filtro_attivo.titolo }}</strong> del {{ corso_filtro_attivo.data }}{% if corso_filtro_attivo.ora %} alle {{ corso_filtro_attivo.ora }}{% endif %}.</p>
-    {% elif filtro_iscrizioni == 'open_day' %}
-    <p class="filtro-descrizione">Stai vedendo solo le iscrizioni agli open day.</p>
-    {% elif filtro_iscrizioni == 'ricontatto' %}
-    <p class="filtro-descrizione">Stai vedendo solo le richieste senza una data aperta da ricontattare.</p>
-    {% endif %}
-
-    {% if iscrizioni_corsi %}
-    <table class="tabella-admin tabella-desktop">
-        <thead>
-            <tr>
-                <th>Corso</th>
-                <th>Flusso</th>
-                <th>Nome</th>
-                <th>Contatti</th>
-                <th>Dettagli</th>
-                <th>Consensi</th>
-                <th>Stato</th>
-                <th>Azioni</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for i in iscrizioni_corsi %}
-            {% set extra = i.extra_dict() %}
-            {% set nome_bambino = extra.get('nome_bambino') %}
-            {% set eta_bambino = extra.get('eta_bambino') %}
-            <tr class="stato-{{ i.stato | lower | replace(' ', '-') }}">
-                <td>
-                    <strong>{{ i.corso_titolo }}</strong><br>
-                    <span class="text-muted">{{ i.creato_il|local_timestamp }}</span>
-                </td>
-                <td>
-                    <span class="badge badge-flusso">{{ tipo_richiesta_labels.get(i.tipo_richiesta, i.tipo_richiesta) }}</span>
-                    <span class="admin-secondary">{{ i.posti }} post{% if i.posti != 1 %}i{% else %}o{% endif %}</span>
-                </td>
-                <td>
-                    {{ i.nome }}<br>
-                    <span class="text-muted">CF: {{ i.codice_fiscale or 'Non indicato' }}</span>
-                    {% if i.persona_v2 or i.persona %}
-                    <span class="admin-secondary">In rubrica</span>
-                    {% endif %}
-                    {% if nome_bambino or eta_bambino %}
-                    <span class="admin-secondary">Bambino: {{ nome_bambino or 'nome non indicato' }}{% if eta_bambino %}, {{ eta_bambino }}{% endif %}</span>
-                    {% endif %}
-                </td>
-                <td>
-                    {{ i.telefono }}<br>
-                    <span class="text-muted">{{ i.email or 'Email non indicata' }}</span>
-                </td>
-                <td>
-                    {% if i.corso %}
-                    <p><strong>Data collegata:</strong> {{ i.corso.data }}{% if i.corso.ora %} ore {{ i.corso.ora }}{% endif %}</p>
-                    {% endif %}
-                    {% if i.data_corso %}<p><strong>Data:</strong> {{ i.data_corso }}</p>{% endif %}
-                    {% if i.partecipazione %}<p><strong>Tipo:</strong> {{ i.partecipazione }}</p>{% endif %}
-                    {% if extra.ente_azienda %}<p><strong>Azienda/gruppo:</strong> {{ extra.ente_azienda }}</p>{% endif %}
-                    {% if extra.numero_partecipanti %}<p><strong>Partecipanti:</strong> {{ extra.numero_partecipanti }}</p>{% endif %}
-                    {% if extra.nome_secondo_partecipante %}<p><strong>Secondo:</strong> {{ extra.nome_secondo_partecipante }}{% if extra.codice_fiscale_secondo_partecipante %} ({{ extra.codice_fiscale_secondo_partecipante }}){% endif %}</p>{% endif %}
-                    {% if extra.data_presunta_parto %}<p><strong>DPP:</strong> {{ extra.data_presunta_parto }}</p>{% endif %}
-                    {% if extra.settimana_gravidanza %}<p><strong>Settimana:</strong> {{ extra.settimana_gravidanza }}</p>{% endif %}
-                    {% if extra.nome_partner %}<p><strong>Partner:</strong> {{ extra.nome_partner }}{% if extra.telefono_partner %} - {{ extra.telefono_partner }}{% endif %}</p>{% endif %}
-                    {% if i.note %}<p><strong>Note:</strong> {{ i.note }}</p>{% endif %}
-                </td>
-                <td>
-                    <p>Privacy: {{ 'Si' if i.consenso_privacy else 'No' }}</p>
-                    <p>Immagini: {{ i.autorizzazioni_immagini_attive|length }} autorizzazioni attive{% if i.consenso_immagini %} · storico precedente da verificare{% endif %}</p>
-                </td>
-                <td><span class="badge">{{ i.stato }}</span></td>
-                <td class="azioni">
-                    <a class="btn-azione blu" href="{{ url_for('dettaglio_admin', tipo='IscrizioneCorso', entita_id=i.id) }}">{{ 'Gestisci ricontatto' if i.tipo_richiesta == 'ricontatto' and not showcase_mode else 'Apri' }}</a>
-                    {% if i.tipo_richiesta == 'ricontatto' and not showcase_mode %}
-                    {% set last_call = extra.get('callback_history', [])|selectattr('action','equalto','Tentativo senza risposta')|list|last %}
-                    {% if last_call %}<small>Ultimo tentativo {{ last_call.at[:16]|replace('T',' ') }}</small>{% endif %}
-                    {% else %}
-                    {{ admin_post_action(url_for('aggiorna_stato_iscrizione_corso', id=i.id, stato='Contattato'), 'Contattato', 'blu') }}
-                    {{ admin_post_action(url_for('aggiorna_stato_iscrizione_corso', id=i.id, stato='Confermato'), 'Conferma', 'verde', 'Confermare l’iscrizione di ' ~ i.nome ~ '? Verrà inviata la mail a ' ~ (i.email or 'email non indicata') ~ '.') }}
-                    {{ admin_post_action(url_for('aggiorna_stato_iscrizione_corso', id=i.id, stato='Annullato'), 'Annulla', 'rosso', 'Annullare la richiesta di ' ~ i.nome ~ '? Verrà inviata la relativa comunicazione a ' ~ (i.email or 'email non indicata') ~ '.') }}{% endif %}
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-
-    <div class="card-admin-lista">
-        {% for i in iscrizioni_corsi %}
-        {% set extra = i.extra_dict() %}
-        {% set nome_bambino = extra.get('nome_bambino') %}
-        {% set eta_bambino = extra.get('eta_bambino') %}
-        <div class="card-admin stato-{{ i.stato | lower | replace(' ', '-') }}">
-            <div class="card-admin-header">
-                <strong>{{ i.nome }}</strong>
-                <span class="badge">{{ i.stato }}</span>
-            </div>
-            <div class="card-admin-body">
-                <p><span>Corso</span> {{ i.corso_titolo }}</p>
-                <p><span>Flusso</span> {{ tipo_richiesta_labels.get(i.tipo_richiesta, i.tipo_richiesta) }}</p>
-                <p><span>Posti</span> {{ i.posti }}</p>
-                <p><span>Telefono</span> {{ i.telefono }}</p>
-                <p><span>Email</span> {{ i.email or 'Non indicata' }}</p>
-                {% if nome_bambino or eta_bambino %}
-                <p><span>Bambino</span> {{ nome_bambino or 'Nome non indicato' }}{% if eta_bambino %}, {{ eta_bambino }}{% endif %}</p>
-                {% endif %}
-                {% if i.persona_v2 or i.persona %}<p><span>Anagrafica</span> Salvato</p>{% endif %}
-                {% if i.data_corso %}<p><span>Data</span> {{ i.data_corso }}</p>{% endif %}
-                {% if i.partecipazione %}<p><span>Tipo</span> {{ i.partecipazione }}</p>{% endif %}
-                {% if extra.ente_azienda %}<p><span>Azienda/gruppo</span> {{ extra.ente_azienda }}</p>{% endif %}
-                {% if extra.numero_partecipanti %}<p><span>Partecipanti</span> {{ extra.numero_partecipanti }}</p>{% endif %}
-                {% if extra.data_presunta_parto %}<p><span>DPP</span> {{ extra.data_presunta_parto }}</p>{% endif %}
-            </div>
-            <div class="card-admin-azioni">
-                <a class="btn-azione blu" href="{{ url_for('dettaglio_admin', tipo='IscrizioneCorso', entita_id=i.id) }}">{{ 'Gestisci ricontatto' if i.tipo_richiesta == 'ricontatto' and not showcase_mode else 'Apri' }}</a>
-                    {% if i.tipo_richiesta == 'ricontatto' and not showcase_mode %}
-                    {% set last_call = extra.get('callback_history', [])|selectattr('action','equalto','Tentativo senza risposta')|list|last %}
-                    {% if last_call %}<small>Ultimo tentativo {{ last_call.at[:16]|replace('T',' ') }}</small>{% endif %}
-                    {% else %}
-                {{ admin_post_action(url_for('aggiorna_stato_iscrizione_corso', id=i.id, stato='Contattato'), 'Contattato', 'blu') }}
-                {{ admin_post_action(url_for('aggiorna_stato_iscrizione_corso', id=i.id, stato='Confermato'), 'Conferma', 'verde', 'Confermare l’iscrizione di ' ~ i.nome ~ '? Verrà inviata la mail a ' ~ (i.email or 'email non indicata') ~ '.') }}
-                {{ admin_post_action(url_for('aggiorna_stato_iscrizione_corso', id=i.id, stato='Annullato'), 'Annulla', 'rosso', 'Annullare la richiesta di ' ~ i.nome ~ '? Verrà inviata la relativa comunicazione a ' ~ (i.email or 'email non indicata') ~ '.') }}{% endif %}
-            </div>
-        </div>
-        {% endfor %}
-    </div>
-    {% else %}
-    <p class="nota nota-lg">Nessuna richiesta corso da gestire.</p>
-    {% endif %}
 </section>
 
 <!-- GESTIONE CORSI -->
@@ -1340,13 +881,13 @@
                         <option value="">Seleziona tipo</option>
                         {% for valore, corso_tipo in corsi_admin_tipi.items() %}
                         <option value="{{ valore }}"
-                                data-capacity="{{ course_capacity.get(valore, '') if not showcase_mode else '' }}" data-titolo="{{ "Open day nascita" if valore == "accompagnamento-nascita" and not showcase_mode else corso_tipo.titolo }}"
+                                data-price="{{ course_prices.get(valore, 'Nessuna quota online per questa attività.') }}" data-capacity="{{ course_capacity.get(valore, '') if not showcase_mode else '' }}" data-titolo="{{ "Open day nascita" if valore == "accompagnamento-nascita" and not showcase_mode else corso_tipo.titolo }}"
                                 data-durata="{{ corso_tipo.durata_ore or '' }}">
                             {{ "Open day nascita" if valore == "accompagnamento-nascita" and not showcase_mode else corso_tipo.label }}
                         </option>
                         {% endfor %}
                         {% if not showcase_mode %}
-                        <option value="weaning" data-capacity="{{ course_capacity['svezzamento'] }}" data-titolo="Laboratorio di svezzamento" data-durata="2">Laboratorio di svezzamento</option>
+                        <option value="weaning" data-price="{{ course_prices['svezzamento'] }}" data-capacity="{{ course_capacity['svezzamento'] }}" data-titolo="Laboratorio di svezzamento" data-durata="2">Laboratorio di svezzamento</option>
                         <option value="birth-series" data-titolo="Accompagnamento alla nascita · 9+1 incontri">Accompagnamento alla nascita · percorso 9+1</option>
                         {% endif %}
                     </select>
@@ -1372,6 +913,7 @@
                     <input type="number" name="durata_ore" id="durata-corso-admin" min="0.5" max="12" step="0.5" value="2" required>
                 </div>
                 <div class="form-gruppo">
+                    <p data-edition-standard aria-live="polite"></p>
                     <label for="course-capacity-admin">Capienza</label>
                     <input type="number" name="capienza_massima" id="course-capacity-admin" min="1" step="1" placeholder="Es. 12">
                 </div>
@@ -1410,6 +952,7 @@
     </div>
 </section>
 
+{% if course_section == "editions" %}
 <section class="pagina-interna admin-page admin-panel" data-admin-panel="corsi">
     <div class="admin-section-heading">
         <div>
@@ -1466,6 +1009,7 @@
 
 </section>
 
+{% endif %}
 <section class="pagina-interna admin-page admin-panel" data-admin-panel="archivio-corsi" id="admin-archivio-corsi">
     <div class="admin-section-heading">
         <div>

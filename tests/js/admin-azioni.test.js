@@ -106,6 +106,7 @@ test('mantiene tutti i collegamenti admin e gli alias storici', () => {
             },
         };
         const window = {
+            addEventListener() {},
             location: {hash, search: ''},
             history: {replaceState(state, title, nextHash) {currentHash = nextHash;}},
         };

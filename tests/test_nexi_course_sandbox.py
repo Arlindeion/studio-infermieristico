@@ -336,7 +336,7 @@ def test_deposit_confirms_patient_and_email_once(client, course, gateway, monkey
     body = sender.call_args.args[0].body
     assert 'Acconto del 50% verificato' in body
     assert 'Saldo in presenza il giorno del corso' in body
-    assert 'versione ' + site.catalog.VERSION in body and 'almeno 24 ore' in body
+    assert 'versione ' + site.catalog.RECOVERY_VERSION in body and 'almeno 24 ore' in body
     assert 'Ciascuno conserva 15 €' in body
     assert payment.order_id in body
 

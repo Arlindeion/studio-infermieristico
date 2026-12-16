@@ -1334,7 +1334,7 @@ def test_condizioni_iscrizione_corsi_pubblica_testo_integrale(client):
     assert '/condizioni-disostruzione' in response.text
     terms = client.get('/condizioni-disostruzione').text
     assert 'salda 19 €' in terms and 'salda 15 €' in terms
-    assert '2026-11-28' in terms
+    assert '2026-12-16-recovery' in terms
 
 
 def test_scheda_iscrizione_registra_revoca_immagini_e_informativa_in_presenza(client):
@@ -2691,7 +2691,8 @@ def test_iscrizione_accompagnamento_compare_in_admin(client):
         'citta': 'Montesilvano',
         'provincia': 'PE',
         'cap': '65015',
-        'data_presunta_parto': '2026-12-01',
+        'data_presunta_parto': '2099-12-01',
+        'partner_presente': 'No',
         'settimana_gravidanza': '20',
         'gravidanza_regolare': 'Si',
         'data_corso': data_corso_id,
@@ -8187,3 +8188,128 @@ def test_showcase_answers_location_and_links_sleep_provider(client, monkeypatch)
     assert service['areaServed'] == 'Italia'
     assert service['provider']['@id'] == studio['founder']['@id']
     assert service['availableChannel'][1]['serviceLocation']['@id'] == studio['@id']
+
+@pytest.mark.parametrize('section', ['editions', 'withdrawals', 'payments', 'open-days', 'birth-series'])
+def test_admin_course_sections(client, section):
+    _login_admin(client)
+    response = client.get('/admin?course_section=' + section)
+    assert response.status_code == 200
+    assert 'aria-label="Sezioni corsi"' in response.text
+    assert f'name="course_section" value="{section}"' in response.text
+    assert 'data-admin-jump="nuovo-corso"' in response.text
+    assert 'data-admin-jump="archivio-corsi"' in response.text
+
+
+def test_admin_course_section_invalid_defaults_to_editions(client):
+    _login_admin(client)
+    response = client.get('/admin?course_section=unknown')
+    assert response.status_code == 200
+    assert 'name="course_section" value="editions"' in response.text
+
+
+def test_admin_course_operational_views_keep_paid_and_open_day_separate(client):
+    with flask_app.app_context():
+        paid = IscrizioneCorso(corso_tipo='bls-d', corso_titolo='Quota sintetica', nome='Partecipante test', telefono='0000000000', email='synthetic@example.test', codice_fiscale='', stato='Confermato', tipo_richiesta='iscrizione', dati_extra=json.dumps({'offer_quote': {'balance_cents': 3500}}))
+        open_day = IscrizioneCorso(corso_tipo='accompagnamento-nascita', corso_titolo='Open day sintetico', nome='Famiglia test', telefono='0000000000', email='family@example.test', codice_fiscale='', stato='Confermato', tipo_richiesta='open_day')
+        db.session.add_all([paid, open_day])
+        db.session.commit()
+    _login_admin(client)
+    payments = client.get('/admin?course_section=payments')
+    assert 'Quota sintetica' in payments.text
+    assert 'Open day sintetico' not in payments.text
+    assert '35,00 €' in payments.text
+    open_days = client.get('/admin?course_section=open-days')
+    assert 'Open day sintetico' in open_days.text
+    assert 'Quota sintetica' not in open_days.text
+    filtered = client.get('/admin?course_section=payments&tipo_corso=baby-first-aid')
+    assert 'Quota sintetica' not in filtered.text
+
+
+def test_admin_open_day_requires_positive_family_capacity(client):
+    token = _login_admin(client)
+    response = client.post('/admin/corso/aggiungi', data={
+        '_csrf_token': token, 'tipo': 'accompagnamento-nascita',
+        'titolo': 'Open day sintetico', 'data': '2099-12-01',
+        'durata_ore': '2', 'capienza_massima': '0'})
+    assert response.status_code == 302
+    with flask_app.app_context():
+        assert not Corso.query.filter_by(titolo='Open day sintetico').first()
+
+
+@pytest.mark.parametrize('section', ['editions', 'payments', 'withdrawals', 'open-days'])
+def test_admin_course_filters_normalize_conflicting_edition(client, section):
+    from flask import template_rendered
+    with flask_app.app_context():
+        blsd = Corso(tipo='bls-d', titolo='BLS sintetico', data='2099-12-01', stato='Aperto')
+        baby = Corso(tipo='baby-first-aid', titolo='Baby sintetico', data='2099-12-02', stato='Aperto')
+        db.session.add_all([blsd, baby])
+        db.session.flush()
+        blsd_id, baby_id = blsd.id, baby.id
+        for course in [blsd, baby]:
+            db.session.add(IscrizioneCorso(corso=course, corso_tipo=course.tipo, corso_titolo=course.titolo,
+                nome='Persona sintetica', telefono='0000000000', email='test@example.invalid', codice_fiscale='',
+                stato='Annullato', tipo_richiesta='iscrizione', dati_extra=json.dumps({'offer_quote': {'balance_cents': 1000}})))
+        db.session.commit()
+    contexts = []
+    def capture(sender, template, context, **kwargs):
+        if template.name == 'admin.html':
+            contexts.append(context)
+    _login_admin(client)
+    with template_rendered.connected_to(capture, flask_app):
+        response = client.get(f'/admin?course_section={section}&tipo_corso=baby-first-aid&corso_id={blsd_id}')
+    assert response.status_code == 200
+    context = contexts[-1]
+    assert context['corso_filtro_attivo'] is None
+    assert context['filtro_tipo_corso'] == 'baby-first-aid'
+    assert [row['corso'].id for row in context['panoramica_corsi']] == [baby_id]
+    assert all(row.corso_tipo == 'baby-first-aid' for row in context['iscrizioni_corsi'])
+    assert all(row.corso_tipo == 'baby-first-aid' for row in context['course_section_registrations'])
+    assert f'value="{blsd_id}" selected' not in response.text
+    assert 'href="/admin?course_section=' + section + '#admin-corsi"' in response.text
+    assert context['course_section_counts']['editions'] == 1
+
+
+@pytest.mark.parametrize('kind', ['bls-d', 'accompagnamento-nascita'])
+def test_admin_birth_section_drops_course_filters_and_preserves_series(client, kind):
+    from flask import template_rendered
+    _crea_percorso_accompagnamento()
+    with flask_app.app_context():
+        course = Corso(tipo=kind, titolo='Edizione sintetica', data='2099-12-01', stato='Aperto')
+        db.session.add(course)
+        db.session.commit()
+        course_id = course.id
+    contexts = []
+    def capture(sender, template, context, **kwargs):
+        if template.name == 'admin.html':
+            contexts.append(context)
+    _login_admin(client)
+    with template_rendered.connected_to(capture, flask_app):
+        response = client.get(f'/admin?course_section=birth-series&tipo_corso={kind}&corso_id={course_id}')
+    assert response.status_code == 200
+    assert contexts[-1]['corso_filtro_attivo'] is None
+    assert contexts[-1]['filtro_tipo_corso'] == ''
+    assert len(contexts[-1]['panoramica_percorsi_accompagnamento']) == 1
+    assert contexts[-1]['course_section_counts']['birth-series'] == 1
+    assert 'Edizione privata test' in response.text
+
+
+def test_admin_edition_count_and_reset_follow_visible_editions(client):
+    from flask import template_rendered
+    with flask_app.app_context():
+        courses = [Corso(tipo='bls-d', titolo='Futura uno', data='2099-12-01', stato='Aperto'),
+                   Corso(tipo='bls-d', titolo='Futura due', data='2099-12-02', stato='Aperto'),
+                   Corso(tipo='bls-d', titolo='Storica', data='2000-12-01', stato='Concluso')]
+        db.session.add_all(courses)
+        db.session.commit()
+        course_id = courses[0].id
+    contexts = []
+    def capture(sender, template, context, **kwargs):
+        if template.name == 'admin.html':
+            contexts.append(context)
+    _login_admin(client)
+    with template_rendered.connected_to(capture, flask_app):
+        response = client.get(f'/admin?course_section=editions&corso_id={course_id}')
+        assert contexts[-1]['course_section_counts']['editions'] == 1
+        assert 'href="/admin?course_section=editions#admin-corsi"' in response.text
+        client.get('/admin?course_section=editions')
+        assert contexts[-1]['course_section_counts']['editions'] == 2

@@ -1,0 +1,13 @@
+{% if not showcase_mode and registration.stato == 'Confermato' and uses_catalog_fees(registration.extra_dict()) %}
+{% for position in course_receipt_positions(registration) %}
+<div><p>{{ position.name }} · Saldo {{ '%.2f'|format(position.balance/100)|replace('.', ',') }} €{% if position.status %} · {{ position.status }}{% endif %}</p>
+{% if position.status != 'No show' %}
+<form method="post" action="{{ url_for('course_receipt_action', id=registration.id) }}">
+<input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="member" value="{{ position.member }}">
+<button class="btn-azione" name="action" value="no_show">No show</button>
+{% if position.balance > 0 and not position.status %}<button class="btn-azione" type="button" data-receipt-open>Saldato</button>{% endif %}
+<dialog class="admin-receipt-dialog" aria-label="Registra saldo"><h3>Saldo {{ '%.2f'|format(position.balance/100)|replace('.', ',') }} €</h3>
+<label>Modalità di pagamento<select name="method"><option value="">Seleziona</option><option>Contanti</option><option>POS</option><option>Bonifico</option></select></label>
+<button class="btn-azione" name="action" value="settle">Registra saldo completo</button><button class="btn-azione" type="button" data-receipt-close>Annulla</button></dialog>
+</form>{% endif %}</div>
+{% endfor %}{% endif %}

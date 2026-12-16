@@ -121,6 +121,69 @@ def run_probe():
                 with pytest.MonkeyPatch.context() as monkeypatch:
                     test_open_day_confirmation_persists_after_public_request(
                         site.app.test_client(), monkeypatch, smtp_failure)
+        # Public booking and manual waitlist confirmation compete for one family seat.
+        from werkzeug.security import generate_password_hash
+        with site.app.app_context():
+            site.db.drop_all()
+            site.db.create_all()
+            admin = site.Admin(username='open-day-qa', password=generate_password_hash('synthetic-only'))
+            course = site.Corso(tipo='accompagnamento-nascita', titolo='Open day sintetico',
+                data='2099-05-03', ora='10:00', stato='Aperto', capienza_massima=1)
+            item = site.IscrizioneCorso(corso=course, corso_tipo=course.tipo, corso_titolo=course.titolo,
+                nome='Famiglia in attesa', telefono='3330000000', email='attesa@example.invalid',
+                codice_fiscale='', tipo_richiesta='open_day', stato='Lista attesa', posti=0, posti_richiesti=1)
+            site.db.session.add_all([admin, course, item])
+            site.db.session.commit()
+            admin_id, course_id, item_id = admin.id, course.id, item.id
+            application_engine = site.db.engine
+        started = threading.Event()
+        unblock = threading.Event()
+        observed = threading.Event()
+        def pause_course_lock(connection, cursor, statement, parameters, context, many):
+            if 'FOR UPDATE' in statement and not started.is_set():
+                started.set()
+                assert unblock.wait(10)
+        def open_day_request(manual):
+            client = site.app.test_client()
+            with client.session_transaction() as session:
+                session['_csrf_token'] = 'open-day-csrf'
+                if manual:
+                    session['_user_id'] = str(admin_id)
+                    session['_fresh'] = True
+            if manual:
+                return client.post(f'/admin/iscrizione-corso/{item_id}/Confermato',
+                    data={'_csrf_token': 'open-day-csrf', 'confirm_capacity': '1'})
+            return client.post('/iscrizione-corsi/accompagnamento-nascita', data=dict(
+                nome='Famiglia pubblica', telefono='3330000000', email='pubblica@example.invalid',
+                data_corso=str(course_id), data_presunta_parto='2099-08-01', partner_presente='Si',
+                consenso_dati_gravidanza='on', consenso_privacy='on', condizioni_corso='on',
+                _csrf_token='open-day-csrf'))
+        event.listen(application_engine, 'after_cursor_execute', pause_course_lock)
+        try:
+            with patch.object(site.mail, 'send'), ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(open_day_request, False)
+                assert started.wait(10)
+                second = pool.submit(open_day_request, True)
+                # Verify the second request actually waits for PostgreSQL's row lock.
+                deadline = time.monotonic() + 10
+                waiting = False
+                while time.monotonic() < deadline:
+                    with engine.connect() as connection:
+                        waiting = connection.execute(text("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE '%FOR UPDATE%'")).scalar_one() > 0
+                    if waiting:
+                        break
+                    time.sleep(.02)
+                unblock.set()
+                assert waiting
+                assert first.result(timeout=15).status_code == 302
+                assert second.result(timeout=15).status_code == 409
+            with site.app.app_context():
+                assert site.IscrizioneCorso.query.filter_by(stato='Confermato').count() == 1
+                assert site._posti_attivi_corso(course_id) == 1
+        finally:
+            unblock.set()
+            event.remove(application_engine, 'after_cursor_execute', pause_course_lock)
+        print('Open day public/admin last-family-seat race passed')
         # A merge and a state change must acquire course/registration locks in
         # the same order. Pause the status request after its first actual lock,
         # let the merge wait, then release it; registration-first order deadlocks.

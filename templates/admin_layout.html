@@ -3,7 +3,7 @@
 {% set admin_endpoint = request.endpoint or '' %}
 {% if admin_endpoint == 'dettaglio_paziente_admin' %}
     {% set admin_active_section = 'pazienti' %}
-{% elif admin_endpoint in ['aggiorna_stato_iscrizione_corso', 'aggiungi_iscrizione_corso_manuale', 'unisci_corso_admin', 'sposta_iscrizione_corso_admin'] %}
+{% elif admin_endpoint in ['course_recovery_admin', 'aggiorna_stato_iscrizione_corso', 'aggiungi_iscrizione_corso_manuale', 'unisci_corso_admin', 'sposta_iscrizione_corso_admin'] %}
     {% set admin_active_section = 'corsi' %}
 {% elif admin_endpoint in ['modifica_call_sonno_admin', 'visualizza_questionario_sonno_admin'] %}
     {% set admin_active_section = 'call-sonno' %}
@@ -48,7 +48,6 @@
             {{ admin_nav_link('agenda', 'Agenda', 'AG') }}
             {{ admin_nav_link('richieste', 'Richieste', 'RI', richieste_nuove_count if richieste_nuove_count is defined else 0) }}
             {{ admin_nav_link('corsi', 'Corsi', 'CO', iscrizioni_nuove_count if iscrizioni_nuove_count is defined else 0) }}
-            {{ admin_nav_link('nuovo-corso', 'Nuovo corso', '+') }}
             {{ admin_nav_link('aziende', 'Aziende e gruppi', 'AZ', richieste_azienda_aperte_count if richieste_azienda_aperte_count is defined else 0) }}
             {{ admin_nav_link('pazienti', 'Pazienti', 'PA') }}
             {{ admin_nav_link('attivita', 'Attività', 'AT', attivita_admin|length if attivita_admin is defined else 0) }}
@@ -56,7 +55,6 @@
             {{ admin_nav_link('impostazioni', 'Impostazioni', 'IM') }}
             <span class="admin-shell-nav-separator" aria-hidden="true"></span>
             {{ admin_nav_link('prenotazioni', 'Archivio appuntamenti', 'AP', 0, true) }}
-            {{ admin_nav_link('archivio-corsi', 'Archivio corsi', 'AC', 0, true) }}
             {{ admin_nav_link('call-sonno', 'Archivio sonno', 'AS', call_sonno_in_attesa_count if call_sonno_in_attesa_count is defined else 0, true) }}
         </nav>
 

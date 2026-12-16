@@ -1,0 +1,11 @@
+{% set birth = registration.extra_dict().get('birth_enrollment', {}) %}
+<form method="post" action="{{ url_for('update_open_day_outcome', id=registration.id) }}">
+<input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+<label>Presenza <select name="attendance"><option value="">Da registrare</option>{% for value in ['presente', 'assente'] %}<option value="{{ value }}" {% if birth.get('attendance') == value %}selected{% endif %}>{{ value|capitalize }}</option>{% endfor %}</select></label>
+<label>Esito <select name="outcome"><option value="">Da registrare</option>{% for value in ['iscritta', 'da ricontattare', 'non interessata'] %}<option value="{{ value }}" {% if birth.get('outcome') == value %}selected{% endif %}>{{ value|capitalize }}</option>{% endfor %}</select></label>
+<label>Percorso con calendario <select name="series_id"><option value="">In attesa di calendario</option>{% for entry in panoramica_percorsi_accompagnamento %}{% if entry.percorso.reminder_emails is not none and entry.percorso.stato not in ['Annullato', 'Concluso', 'Archiviato'] and entry.incontri %}<option value="{{ entry.percorso.id }}" {% if birth.get('series_id') == entry.percorso.id %}selected{% endif %}>{{ entry.percorso.titolo }}</option>{% endif %}{% endfor %}</select></label>
+{% if birth.get('series_id') %}{% for entry in panoramica_percorsi_accompagnamento %}{% if entry.percorso.id == birth.series_id and registration.email|lower not in (entry.percorso.reminder_emails or []) %}<p>Destinatario rimosso manualmente: i promemoria sono disattivati. L’adesione resta nello storico.</p>{% endif %}{% endfor %}{% endif %}
+<p>{{ 'In attesa di calendario' if birth.get('status') == 'waiting_calendar' else 'Associata al percorso' if birth.get('status') == 'associated' else '' }}{% if birth.get('enrollment_email') == 'pending' or birth.get('calendar_email') == 'pending' %} · Email da reinviare{% endif %}</p>
+<button class="btn-azione" name="delivery" value="associate">Salva / associa soltanto</button>
+<button class="btn-azione blu" name="delivery" value="calendar">Associa e invia calendario</button>
+</form>

@@ -1,0 +1,141 @@
+    {% if iscrizioni_nuove_count > 0 %}
+    <p class="nota">{{ iscrizioni_nuove_count }} richiesta{% if iscrizioni_nuove_count != 1 %}e{% endif %} nuova{% if iscrizioni_nuove_count != 1 %}e{% endif %} da gestire.</p>
+    {% endif %}
+
+    <div class="admin-filtri admin-filtri-corsi">
+        <a href="{{ url_for('admin', tipo_corso=filtro_tipo_corso or None) }}#admin-corsi" class="filtro-btn {% if not corso_filtro_attivo and not filtro_iscrizioni %}attivo{% endif %}">Tutte da gestire</a>
+        {% if filtro_tipo_corso == 'accompagnamento-nascita' %}<a href="{{ url_for('admin', tipo_corso=filtro_tipo_corso, iscrizioni='open_day') }}#admin-corsi" class="filtro-btn {% if filtro_iscrizioni == 'open_day' %}attivo{% endif %}">Open day</a>{% endif %}
+        {% if not showcase_mode %}
+        <a class="filtro-btn" href="{{ url_for('admin', iscrizioni='altra-data', tipo_corso=filtro_tipo_corso or none) }}#admin-corsi">Interessati ad altra data</a>
+        <a class="filtro-btn" href="{{ url_for('admin', iscrizioni='altra-data', tema='svezzamento', tipo_corso='laboratorio-infanzia') }}#admin-corsi">Altra data · Svezzamento</a>
+        <a class="filtro-btn" href="{{ url_for('admin', iscrizioni='gestiti', tipo_corso=filtro_tipo_corso or none) }}#admin-corsi">Ricontatti gestiti</a>
+        {% endif %}
+        <a href="{{ url_for('admin', tipo_corso=filtro_tipo_corso or None, iscrizioni='ricontatto') }}#admin-corsi" class="filtro-btn {% if filtro_iscrizioni == 'ricontatto' %}attivo{% endif %}">Da ricontattare</a>
+    </div>
+
+    {% if corso_filtro_attivo %}
+    <p class="filtro-descrizione">Stai vedendo solo gli iscritti collegati a: <strong>{{ corso_filtro_attivo.titolo }}</strong> del {{ corso_filtro_attivo.data }}{% if corso_filtro_attivo.ora %} alle {{ corso_filtro_attivo.ora }}{% endif %}.</p>
+    {% elif filtro_iscrizioni == 'open_day' %}
+    <p class="filtro-descrizione">Stai vedendo solo le iscrizioni agli open day.</p>
+    {% elif filtro_iscrizioni == 'ricontatto' %}
+    <p class="filtro-descrizione">Stai vedendo solo le richieste senza una data aperta da ricontattare.</p>
+    {% endif %}
+
+    {% if iscrizioni_corsi %}
+    <table class="tabella-admin tabella-desktop">
+        <thead>
+            <tr>
+                <th>Corso</th>
+                <th>Flusso</th>
+                <th>Nome</th>
+                <th>Contatti</th>
+                <th>Dettagli</th>
+                <th>Consensi</th>
+                <th>Stato</th>
+                <th>Azioni</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for i in iscrizioni_corsi %}
+            {% set extra = i.extra_dict() %}
+            {% set nome_bambino = extra.get('nome_bambino') %}
+            {% set eta_bambino = extra.get('eta_bambino') %}
+            <tr class="stato-{{ i.stato | lower | replace(' ', '-') }}">
+                <td>
+                    <strong>{{ i.corso_titolo }}</strong><br>
+                    <span class="text-muted">{{ i.creato_il|local_timestamp }}</span>
+                </td>
+                <td>
+                    <span class="badge badge-flusso">{{ tipo_richiesta_labels.get(i.tipo_richiesta, i.tipo_richiesta) }}</span>
+                    <span class="admin-secondary">{{ i.posti }} post{% if i.posti != 1 %}i{% else %}o{% endif %}</span>
+                </td>
+                <td>
+                    {{ i.nome }}<br>
+                    <span class="text-muted">CF: {{ i.codice_fiscale or 'Non indicato' }}</span>
+                    {% if i.persona_v2 or i.persona %}
+                    <span class="admin-secondary">In rubrica</span>
+                    {% endif %}
+                    {% if nome_bambino or eta_bambino %}
+                    <span class="admin-secondary">Bambino: {{ nome_bambino or 'nome non indicato' }}{% if eta_bambino %}, {{ eta_bambino }}{% endif %}</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {{ i.telefono }}<br>
+                    <span class="text-muted">{{ i.email or 'Email non indicata' }}</span>
+                </td>
+                <td>
+                    {% if i.corso %}
+                    <p><strong>Data collegata:</strong> {{ i.corso.data }}{% if i.corso.ora %} ore {{ i.corso.ora }}{% endif %}</p>
+                    {% endif %}
+                    {% if i.data_corso %}<p><strong>Data:</strong> {{ i.data_corso }}</p>{% endif %}
+                    {% if i.partecipazione %}<p><strong>Tipo:</strong> {{ i.partecipazione }}</p>{% endif %}
+                    {% if extra.ente_azienda %}<p><strong>Azienda/gruppo:</strong> {{ extra.ente_azienda }}</p>{% endif %}
+                    {% if extra.numero_partecipanti %}<p><strong>Partecipanti:</strong> {{ extra.numero_partecipanti }}</p>{% endif %}
+                    {% if extra.nome_secondo_partecipante %}<p><strong>Secondo:</strong> {{ extra.nome_secondo_partecipante }}{% if extra.codice_fiscale_secondo_partecipante %} ({{ extra.codice_fiscale_secondo_partecipante }}){% endif %}</p>{% endif %}
+                    {% if extra.data_presunta_parto %}<p><strong>DPP:</strong> {{ extra.data_presunta_parto }}</p>{% endif %}
+                    {% if extra.settimana_gravidanza %}<p><strong>Settimana:</strong> {{ extra.settimana_gravidanza }}</p>{% endif %}
+                    {% if extra.nome_partner %}<p><strong>Partner:</strong> {{ extra.nome_partner }}{% if extra.telefono_partner %} - {{ extra.telefono_partner }}{% endif %}</p>{% endif %}
+                    {% if i.note %}<p><strong>Note:</strong> {{ i.note }}</p>{% endif %}
+                </td>
+                <td>
+                    <p>Privacy: {{ 'Si' if i.consenso_privacy else 'No' }}</p>
+                    <p>Immagini: {{ i.autorizzazioni_immagini_attive|length }} autorizzazioni attive{% if i.consenso_immagini %} · storico precedente da verificare{% endif %}</p>
+                </td>
+                <td><span class="badge">{{ i.stato }}</span></td>
+                <td class="azioni">
+                    <a class="btn-azione blu" href="{{ url_for('dettaglio_admin', tipo='IscrizioneCorso', entita_id=i.id) }}">{{ 'Gestisci ricontatto' if i.tipo_richiesta == 'ricontatto' and not showcase_mode else 'Apri' }}</a>
+                    {% if i.tipo_richiesta == 'ricontatto' and not showcase_mode %}
+                    {% set last_call = extra.get('callback_history', [])|selectattr('action','equalto','Tentativo senza risposta')|list|last %}
+                    {% if last_call %}<small>Ultimo tentativo {{ last_call.at[:16]|replace('T',' ') }}</small>{% endif %}
+                    {% else %}
+                    {{ admin_post_action(url_for('aggiorna_stato_iscrizione_corso', id=i.id, stato='Contattato'), 'Contattato', 'blu') }}
+                    {{ admin_post_action(url_for('aggiorna_stato_iscrizione_corso', id=i.id, stato='Confermato'), 'Conferma', 'verde', 'Confermare l’iscrizione di ' ~ i.nome ~ '? Verrà inviata la mail a ' ~ (i.email or 'email non indicata') ~ '.') }}
+                    {{ admin_post_action(url_for('aggiorna_stato_iscrizione_corso', id=i.id, stato='Annullato'), 'Annulla', 'rosso', 'Annullare la richiesta di ' ~ i.nome ~ '? Verrà inviata la relativa comunicazione a ' ~ (i.email or 'email non indicata') ~ '.') }}{% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="card-admin-lista">
+        {% for i in iscrizioni_corsi %}
+        {% set extra = i.extra_dict() %}
+        {% set nome_bambino = extra.get('nome_bambino') %}
+        {% set eta_bambino = extra.get('eta_bambino') %}
+        <div class="card-admin stato-{{ i.stato | lower | replace(' ', '-') }}">
+            <div class="card-admin-header">
+                <strong>{{ i.nome }}</strong>
+                <span class="badge">{{ i.stato }}</span>
+            </div>
+            <div class="card-admin-body">
+                <p><span>Corso</span> {{ i.corso_titolo }}</p>
+                <p><span>Flusso</span> {{ tipo_richiesta_labels.get(i.tipo_richiesta, i.tipo_richiesta) }}</p>
+                <p><span>Posti</span> {{ i.posti }}</p>
+                <p><span>Telefono</span> {{ i.telefono }}</p>
+                <p><span>Email</span> {{ i.email or 'Non indicata' }}</p>
+                {% if nome_bambino or eta_bambino %}
+                <p><span>Bambino</span> {{ nome_bambino or 'Nome non indicato' }}{% if eta_bambino %}, {{ eta_bambino }}{% endif %}</p>
+                {% endif %}
+                {% if i.persona_v2 or i.persona %}<p><span>Anagrafica</span> Salvato</p>{% endif %}
+                {% if i.data_corso %}<p><span>Data</span> {{ i.data_corso }}</p>{% endif %}
+                {% if i.partecipazione %}<p><span>Tipo</span> {{ i.partecipazione }}</p>{% endif %}
+                {% if extra.ente_azienda %}<p><span>Azienda/gruppo</span> {{ extra.ente_azienda }}</p>{% endif %}
+                {% if extra.numero_partecipanti %}<p><span>Partecipanti</span> {{ extra.numero_partecipanti }}</p>{% endif %}
+                {% if extra.data_presunta_parto %}<p><span>DPP</span> {{ extra.data_presunta_parto }}</p>{% endif %}
+            </div>
+            <div class="card-admin-azioni">
+                <a class="btn-azione blu" href="{{ url_for('dettaglio_admin', tipo='IscrizioneCorso', entita_id=i.id) }}">{{ 'Gestisci ricontatto' if i.tipo_richiesta == 'ricontatto' and not showcase_mode else 'Apri' }}</a>
+                    {% if i.tipo_richiesta == 'ricontatto' and not showcase_mode %}
+                    {% set last_call = extra.get('callback_history', [])|selectattr('action','equalto','Tentativo senza risposta')|list|last %}
+                    {% if last_call %}<small>Ultimo tentativo {{ last_call.at[:16]|replace('T',' ') }}</small>{% endif %}
+                    {% else %}
+                {{ admin_post_action(url_for('aggiorna_stato_iscrizione_corso', id=i.id, stato='Contattato'), 'Contattato', 'blu') }}
+                {{ admin_post_action(url_for('aggiorna_stato_iscrizione_corso', id=i.id, stato='Confermato'), 'Conferma', 'verde', 'Confermare l’iscrizione di ' ~ i.nome ~ '? Verrà inviata la mail a ' ~ (i.email or 'email non indicata') ~ '.') }}
+                {{ admin_post_action(url_for('aggiorna_stato_iscrizione_corso', id=i.id, stato='Annullato'), 'Annulla', 'rosso', 'Annullare la richiesta di ' ~ i.nome ~ '? Verrà inviata la relativa comunicazione a ' ~ (i.email or 'email non indicata') ~ '.') }}{% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="nota nota-lg">Nessuna richiesta corso da gestire.</p>
+    {% endif %}

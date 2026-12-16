@@ -1326,3 +1326,29 @@ Le condizioni nuove non modificano prenotazioni o pagamenti esistenti.
 - Perimetro: preparare configurazione e protezioni dei dati sul ramo completo; misurare pagine pubbliche e intenzioni sulle CTA, escludendo contenuti privati e dati dei moduli. D-157 limitava Analytics alla spiegazione per il precedente intervento: questa richiesta autorizza ora la preparazione tecnica.
 - Stato: protezioni locali implementate e collaudate; account, proprietà e stream creati sul titolare scelto e configurazione verificata nella console Google. Nessuna attivazione operativa o distribuzione autorizzata automaticamente. Restano i gate di D-063 su validazione e collaudo. Specifiche e passaggi in [OPERATIONS.md](OPERATIONS.md#preparazione-ga4-per-la-vetrina--12-dicembre-2026).
 - Aggiornamento del 13 dicembre, sito completo: su richiesta «chiudi il punto 4», allineati localmente privacy, banner e consenso agli aggiornamenti approvati. Nessuna nuova attivazione live. Comportamento e limiti nella [sezione operativa del consenso](OPERATIONS.md#consenso-analytics); chiusura e prove nella [roadmap](ROADMAP.md).
+
+## D-159 — Recupero dopo rinuncia completa tramite invito alla nuova edizione
+
+- Data: 13 dicembre 2026; scelte confermate dal committente nell’intervista grill-me.
+- Stato: **implementato nel ramo completo, collaudo locale del 16 dicembre 2026; non distribuito**. Evidenze finali: 989 test Python passati (16 saltati), 84 JavaScript e 53 gate PostgreSQL/migrazioni/preflight; limiti in [OPERATIONS](OPERATIONS.md#collaudo-locale-gestione-corsi-16-dicembre-2026). Specifica operativa in [course-recovery-invitations](superpowers/specs/2026-12-13-course-recovery-invitations.md). Nessun cambiamento ai flussi distribuiti o alle prenotazioni esistenti deriva da questa registrazione.
+- Applicabilità: solo rinunce complete aventi diritto al recupero secondo le condizioni del corso, e solo per iscrizioni effettuate dopo la pubblicazione delle nuove condizioni. Quelle precedenti mantengono le condizioni originarie e la gestione amministrativa del recupero. Nessuna applicazione retroattiva di nuove scadenze o decadenze.
+- **Baby First Aid escluso:** resta il rimborso di 10 € per partecipante quando previsto dal preavviso; la frequenza irregolare non permette di garantire una successiva edizione. Restano separati anche i crediti parziali delle riduzioni nello svezzamento di D-151.
+- La disdetta è registrata dall’admin, che valuta manualmente il rispetto dei termini. Il sito invia automaticamente la conferma della disdetta e informa che seguirà un’email per la nuova iscrizione alla data successiva. La disdetta non produce una reiscrizione automatica.
+- Alla creazione della nuova edizione, una schermata propone all’admin gli aventi diritto e permette di selezionare i destinatari. Se alla registrazione della disdetta la prima edizione successiva esiste già e ha disponibilità, la proposta di invito viene mostrata subito.
+- L’invito riserva i posti necessari per **sette giorni dall’invio riuscito dell’email**, con data e ora di scadenza esplicite nel messaggio. Il numero di inviti non può superare i posti disponibili; nello svezzamento contano i bambini, non gli adulti. Nessun superamento amministrativo della capienza è consentito per questi inviti automatici.
+- Dopo sette giorni si libera la riserva; il link rimane utilizzabile soltanto per l’edizione proposta e finché ci sono posti. Non garantisce una successiva disponibilità e non consente il passaggio ad altre edizioni.
+- Le persone escluse dall’invio sono **Da contattare**; l’admin può segnarle manualmente **Contattato**. Questo stato operativo non equivale all’invio dell’invito e non fa partire i sette giorni. La sola esclusione dall’invio non determina perdita dell’acconto.
+- Se la data inizia fra meno di sette giorni, si usa **Da contattare**, senza invito automatico o avvio automatico della riserva/decadenza.
+- Il link personale consente una nuova iscrizione senza nuovo pagamento Nexi, con conferma automatica ed email quando la prenotazione è completata e il posto è riservato o disponibile. Non è un collegamento generico per iscrizioni gratuite.
+- La composizione resta quella originaria: stesso numero di partecipanti, con aggiornamento dei recapiti e delle informazioni necessarie al corso. Le variazioni di composizione si gestiscono prima con l’admin. Si mantengono **quota, acconto e saldo originari**, anche se il prezzo della nuova edizione è cambiato.
+- È ammesso **un solo recupero**: se il paziente si reiscrive tramite invito e poi disdice, l’acconto è perso definitivamente anche se rispetta nuovamente il preavviso. Nessun nuovo diritto a un ulteriore invito nasce dalla reiscrizione di recupero.
+
+Formulazione approvata dal committente per le nuove condizioni:
+
+> Il posto è riservato per sette giorni dall’invio dell’invito. Trascorso tale termine, la riserva decade. Il recupero dell’acconto rimane possibile esclusivamente nell’edizione proposta e nei limiti dei posti ancora disponibili. Il link non garantisce la disponibilità oltre la scadenza; se il corso risulta pieno, l’acconto non è trasferibile a ulteriori edizioni.
+
+La successiva clausola sul recupero unico deve esplicitare la perdita definitiva
+dell’acconto in caso di una seconda disdetta, anche tempestiva. Non va scritto
+che l’acconto scompare automaticamente dopo sette giorni mentre il link continua
+a consentirne il recupero. La formulazione approvata distingue riserva e
+disponibilità successiva; non costituisce una garanzia sull’esito di contestazioni.

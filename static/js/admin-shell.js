@@ -1,4 +1,14 @@
 document.addEventListener('DOMContentLoaded', function() {
+    function routeLegacyBirthSection() {
+        if (window.location.hash !== '#admin-percorsi-accompagnamento') return false;
+        const url = new URL(window.location.href);
+        if (url.searchParams.get('course_section') === 'birth-series') return false;
+        url.searchParams.set('course_section', 'birth-series');
+        window.location.replace(url.href);
+        return true;
+    }
+    window.addEventListener('hashchange', routeLegacyBirthSection);
+    if (routeLegacyBirthSection()) return;
     const navigation = document.querySelector('.admin-shell-nav');
     if (!navigation) return;
 

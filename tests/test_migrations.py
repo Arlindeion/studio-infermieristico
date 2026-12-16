@@ -46,7 +46,7 @@ EXPECTED_TABLES = {
     'patient_contact_review',
 }
 
-LATEST_REVISION = 'a157c012d901'
+LATEST_REVISION = 'c516c0a12001'
 PATIENT_CUTOVER_REVISION = 'd4a7c2e9f610'
 
 
@@ -573,3 +573,19 @@ with app.app_context():
             'SELECT version_num FROM alembic_version'
         ).fetchone()[0]
     assert revision == LATEST_REVISION
+
+
+def test_course_operations_additive_migrations_roundtrip(tmp_path):
+    database_path = tmp_path / 'course_operations_roundtrip.sqlite'
+    env = _migration_env(database_path)
+    _run_flask(env, 'db', 'upgrade')
+    _run_flask(env, 'db', 'check')
+    with sqlite3.connect(database_path) as connection:
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        assert {'course_receipt', 'course_recovery_invitation'} <= tables
+    _run_flask(env, 'db', 'downgrade', 'a157c012d901')
+    with sqlite3.connect(database_path) as connection:
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        assert not {'course_receipt', 'course_recovery_invitation'} & tables
+    _run_flask(env, 'db', 'upgrade')
+    _run_flask(env, 'db', 'check')
