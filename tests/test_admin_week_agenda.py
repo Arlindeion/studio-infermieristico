@@ -473,3 +473,108 @@ def test_elimina_evento_calendar_esterno_richiede_calendar_e_non_tocca_db(app, c
     assert kwargs_delete['eventId'] == 'evento-esterno-delete'
     assert kwargs_delete['sendUpdates'] == 'none'
     invalida_cache.assert_called_once()
+
+
+def _prepare_atomic_drag(client):
+    _login(client)
+    record = Appuntamento(
+        nome='Test agenda', telefono='3330000000', email='agenda@example.invalid',
+        servizio='Controllo parametri vitali', data='2099-09-11', ora='10:00',
+        duration_minutes=30, stato='Confermato', sincronizzazione='sincronizzato',
+        consenso_privacy=True,
+    )
+    db.session.add(record)
+    db.session.commit()
+    return record.id, {
+        '_csrf_token': _csrf(client), 'data_originale': '2099-09-11',
+        'ora_originale': '10:00', 'data': '2099-09-11', 'ora': '11:00',
+        'invia_email': '1',
+    }
+
+
+def test_drag_rechecks_availability_inside_transaction(app, client):
+    identity, payload = _prepare_atomic_drag(client)
+    with (
+        patch.object(app_module, 'local_today', return_value=date(2099, 9, 10)),
+        patch.object(app_module, 'is_appointment_interval_bookable', return_value=True),
+        patch.object(app_module, 'slot_occupato_db', side_effect=[False, True]) as availability,
+        patch.object(app_module, 'intervallo_occupato_da_calendario', return_value=False),
+        patch.object(app_module, 'crea_o_aggiorna_evento_calendario') as calendar_mock,
+        patch.object(app_module, 'invia_email_spostamento') as email_mock,
+    ):
+        response = client.post(f'/admin/appuntamento/{identity}/sposta-agenda', data=payload)
+    assert response.status_code == 409
+    assert response.get_json()['ok'] is False
+    assert availability.call_count == 2
+    assert db.session.get(Appuntamento, identity).ora == '10:00'
+    calendar_mock.assert_not_called()
+    email_mock.assert_not_called()
+
+
+def test_drag_rejects_row_changed_during_external_check(app, client):
+    identity, payload = _prepare_atomic_drag(client)
+
+    def concurrent_change(*args, **kwargs):
+        record = db.session.get(Appuntamento, identity)
+        record.ora = '10:30'
+        db.session.commit()
+        return False
+
+    with (
+        patch.object(app_module, 'local_today', return_value=date(2099, 9, 10)),
+        patch.object(app_module, 'is_appointment_interval_bookable', return_value=True),
+        patch.object(app_module, 'slot_occupato_db', return_value=False),
+        patch.object(app_module, 'intervallo_occupato_da_calendario', side_effect=concurrent_change),
+        patch.object(app_module, 'crea_o_aggiorna_evento_calendario') as calendar_mock,
+        patch.object(app_module, 'invia_email_spostamento') as email_mock,
+    ):
+        response = client.post(f'/admin/appuntamento/{identity}/sposta-agenda', data=payload)
+    assert response.status_code == 409
+    assert db.session.get(Appuntamento, identity).ora == '10:30'
+    calendar_mock.assert_not_called()
+    email_mock.assert_not_called()
+
+
+def test_drag_calendar_exception_keeps_commit_and_attempts_email(app, client):
+    identity, payload = _prepare_atomic_drag(client)
+    with (
+        patch.object(app_module, 'local_today', return_value=date(2099, 9, 10)),
+        patch.object(app_module, 'is_appointment_interval_bookable', return_value=True),
+        patch.object(app_module, 'slot_occupato_db', return_value=False),
+        patch.object(app_module, 'intervallo_occupato_da_calendario', return_value=False),
+        patch.object(app_module, 'crea_o_aggiorna_evento_calendario',
+                     side_effect=RuntimeError('synthetic private response')),
+        patch.object(app_module, 'invia_email_spostamento', return_value=True) as email_mock,
+    ):
+        response = client.post(f'/admin/appuntamento/{identity}/sposta-agenda', data=payload)
+    assert response.status_code == 200
+    assert response.get_json()['calendar_ok'] is False
+    assert response.get_json()['email_sent'] is True
+    assert db.session.get(Appuntamento, identity).ora == '11:00'
+    email_mock.assert_called_once()
+    event = app_module.RegistroEvento.query.filter_by(
+        categoria='google_calendar', entita_tipo='Appuntamento', entita_id=identity,
+        esito='errore',
+    ).one()
+    assert 'RuntimeError' in event.dettagli
+    assert 'synthetic private response' not in event.dettagli
+
+
+def test_drag_busy_database_returns_retryable_status(app, client):
+    identity, payload = _prepare_atomic_drag(client)
+    with (
+        patch.object(app_module, 'local_today', return_value=date(2099, 9, 10)),
+        patch.object(app_module, 'is_appointment_interval_bookable', return_value=True),
+        patch.object(app_module, 'slot_occupato_db', return_value=False),
+        patch.object(app_module, 'intervallo_occupato_da_calendario', return_value=False),
+        patch.object(app_module, 'commit_agenda_change',
+                     side_effect=app_module.AgendaBusyError('synthetic contention')),
+        patch.object(app_module, 'crea_o_aggiorna_evento_calendario') as calendar_mock,
+        patch.object(app_module, 'invia_email_spostamento') as email_mock,
+    ):
+        response = client.post(f'/admin/appuntamento/{identity}/sposta-agenda', data=payload)
+    assert response.status_code == 503
+    assert response.get_json()['ok'] is False
+    assert db.session.get(Appuntamento, identity).ora == '10:00'
+    calendar_mock.assert_not_called()
+    email_mock.assert_not_called()

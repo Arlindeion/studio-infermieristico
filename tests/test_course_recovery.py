@@ -85,7 +85,7 @@ def test_expired_link_checks_real_capacity_and_private_get(client, gateway, monk
     site.db.session.commit()
     path = '/recupero-corso/' + invitation.token
     response = client.get(path)
-    assert response.headers['X-Robots-Tag'] == 'noindex, nofollow'
+    assert response.headers['X-Robots-Tag'] == 'noindex, nofollow, noarchive'
     assert invitation.completed_registration_id is None
     # Fill target normally: expired reservations cannot bypass occupancy.
     competitor = site.IscrizioneCorso(corso=target, corso_tipo=target.tipo, corso_titolo=target.titolo,
@@ -140,6 +140,7 @@ def test_active_hold_blocks_override_and_admin_screen_is_real(client, gateway, m
         with pytest.raises(Conflict):
             site.confirm_admin_course_capacity(target, 1, '/admin')
     assert site._posti_attivi_corso(target.id) == 1
+    assert site._panoramica_corsi([target])[0]['posti_attivi'] == 1
     target.capienza_massima = 3
     site.db.session.commit()
     assert site.online_seat_limit(target) == 2

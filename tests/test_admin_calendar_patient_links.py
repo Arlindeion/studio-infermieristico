@@ -279,6 +279,8 @@ def test_rejected_and_site_owned_events_are_not_patient_candidates(app):
             patch.object(app_module, '_calendar_read_service', return_value=('calendar-test', object())),
         ):
             state = app_module._calendar_patient_history(patient, 1)
+            assert AttivitaAdmin.query.filter_by(stato='Aperta').count() == 0
+            app_module._calendar_patient_history(patient, 1, record_diagnostics=True)
 
     assert state['candidate_total'] == 0
     assert AttivitaAdmin.query.filter_by(stato='Aperta').count() == 1
@@ -345,3 +347,106 @@ def test_patient_candidates_are_recent_first_and_paginated(app):
     assert first_page['pages'] == 2
     assert first_page['candidates'][0]['id'] == 'event-20'
     assert second_page['candidates'][0]['id'] == 'event-00'
+
+
+def test_dashboard_and_calendar_gets_do_not_write_domain_data(client):
+    from sqlalchemy import event
+
+    _login(client)
+    patient = _patient()
+    patient_id = patient.id
+    appointment = app_module.Appuntamento(
+        nome='Synthetic test', telefono='0000000000', email='test@example.invalid',
+        servizio='Test', data='2000-01-03', ora='10:00', stato='Confermato',
+        duration_minutes=30,
+    )
+    db.session.add(appointment)
+    db.session.commit()
+    appointment_id = appointment.id
+    orphan = _calendar_event(event_id='synthetic-orphan', private_properties={
+        'studioSource': 'sito-admin', 'studioEntity': 'Appuntamento', 'studioEntityId': '999',
+    })
+    writes = []
+
+    def capture(_conn, _cursor, statement, _params, _context, _many):
+        if statement.lstrip().split(None, 1)[0].upper() in {'INSERT', 'UPDATE', 'DELETE', 'REPLACE'}:
+            writes.append(statement.split(None, 1)[0])
+
+    engine = db.engine
+    event.listen(engine, 'before_cursor_execute', capture)
+    try:
+        with (
+            patch.object(app_module, 'riconcilia_calendario') as reconcile,
+            patch.object(app_module, '_agenda_operativa', return_value=[]),
+            patch.object(app_module, '_calendar_list_all_events', return_value=([orphan], False)),
+            patch.object(app_module, '_calendar_read_service', return_value=('calendar-test', object())),
+        ):
+            for method, url in [('GET', '/admin'), ('HEAD', '/admin'),
+                                ('GET', '/admin?q=Synthetic'),
+                                ('GET', f'/admin/paziente/{patient_id}?calendar=1')]:
+                assert client.open(url, method=method).status_code == 200
+            reconcile.assert_not_called()
+    finally:
+        event.remove(engine, 'before_cursor_execute', capture)
+    assert writes == []
+    assert db.session.get(app_module.Appuntamento, appointment_id).stato == 'Confermato'
+    assert AttivitaAdmin.query.count() == 0
+    assert app_module.RegistroEvento.query.count() == 0
+
+
+@pytest.mark.parametrize('patient_scope', [False, True])
+def test_calendar_diagnostics_requires_post_and_csrf(client, patient_scope):
+    _login(client)
+    patient = _patient()
+    url = (f'/admin/paziente/{patient.id}/calendar-diagnostics' if patient_scope
+           else '/admin/calendar/search-diagnostics')
+    orphan = _calendar_event(event_id='synthetic-orphan', private_properties={
+        'studioSource': 'sito-admin', 'studioEntity': 'Appuntamento', 'studioEntityId': '999',
+    })
+    assert client.get(url).status_code == 405
+    with (
+        patch.object(app_module, '_calendar_list_all_events', return_value=([orphan], False)) as reader,
+        patch.object(app_module, '_calendar_read_service', return_value=('calendar-test', object())),
+    ):
+        assert client.post(url, data={'q': 'Synthetic'}).status_code == 400
+        reader.assert_not_called()
+        for _ in range(2):
+            assert client.post(url, data={'q': 'Synthetic', '_csrf_token': _csrf(client)}).status_code == 302
+    assert AttivitaAdmin.query.count() == 1
+    assert app_module.RegistroEvento.query.count() == 1
+
+
+def test_calendar_read_failure_does_not_create_event_until_explicit_post(client):
+    _login(client)
+    with (
+        patch.object(app_module, '_agenda_operativa', return_value=[]),
+        patch.object(app_module, '_calendar_list_all_events', side_effect=app_module.CalendarReadUnavailable('synthetic')),
+    ):
+        assert client.get('/admin?q=Synthetic').status_code == 200
+        assert app_module.RegistroEvento.query.count() == 0
+        assert client.post('/admin/calendar/search-diagnostics', data={
+            'q': 'Synthetic', '_csrf_token': _csrf(client),
+        }).status_code == 302
+    assert app_module.RegistroEvento.query.count() == 1
+
+
+def test_completion_cli_is_independent_of_calendar(client):
+    _login(client)
+    appointment = app_module.Appuntamento(
+        nome='Synthetic test', telefono='0000000000', email='test@example.invalid',
+        servizio='Test', data='2000-01-03', ora='10:00', stato='Confermato',
+        duration_minutes=30,
+    )
+    db.session.add(appointment)
+    db.session.commit()
+    appointment_id = appointment.id
+    with patch.object(app_module, 'riconcilia_calendario') as reconcile:
+        result = flask_app.test_cli_runner().invoke(args=['complete-appointments'])
+        reconcile.assert_not_called()
+    assert result.exit_code == 0, result.output
+    db.session.expire_all()
+    assert db.session.get(app_module.Appuntamento, appointment_id).stato == 'Concluso'
+    audit = app_module.RegistroModifica.query.filter_by(
+        azione='stato_automatico', entita_id=appointment_id,
+    ).one()
+    assert audit.admin_id is None

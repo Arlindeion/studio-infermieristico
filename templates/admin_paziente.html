@@ -113,6 +113,10 @@
                 {% if not calendar_requested %}
                 <a class="btn-azione blu" href="{{ url_for('dettaglio_paziente_admin', id=paziente.id, calendar=1) }}#patient-activity">Cerca eventi su Calendar</a>
                 {% else %}
+                    <form method="post" action="{{ url_for('record_patient_calendar_diagnostics', id=paziente.id) }}">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn-azione blu">Registra verifica Calendar</button>
+                    </form>
                     {% if calendar_history_state.unavailable %}
                     <p class="nota" role="status">Google Calendar non è disponibile. Nessun collegamento è stato modificato.</p>
                     <a class="btn-azione blu" href="{{ url_for('dettaglio_paziente_admin', id=paziente.id, calendar=1) }}#patient-activity">Riprova</a>

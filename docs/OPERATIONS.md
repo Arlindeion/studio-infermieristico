@@ -2099,3 +2099,48 @@ Prove locali: `venv/bin/pytest -q --disable-warnings` **989 passati, 16 saltati*
 Browser Chrome locale a 1440/390: cinque sezioni, filtri e tastiera; popup saldo, storico correzioni, attesa/associazione calendario e modulo privato recupero. Verificati inoltre recuperi svezzamento con due bambini e allergie/metodo, campi Academy BLS-D, label/focus/tastiera e contenimento; storico correzioni e destinatario effettivo del calendario controllati dopo il salvataggio con `tests/browser/admin-course-dynamic-recovery-qa.py`. Fixture ripetibile `tests/browser/admin-course-fixture.py` su loopback 5080, con `QA_WIDTH=1440` o `390` per `tests/browser/admin-course-final-qa.py`; riavviare la fixture fra le larghezze per ripristinare lo stato sintetico. La navigazione completa usa `tests/browser/admin-course-navigation.py` e fixture di fase 1 su 5079. Evidenze e limiti dettagliati nel registro locale `.superpowers/sdd/2026-12-16-admin-course-operations/task-6-report.md`.
 
 SMTP simulato non prova consegna reale, inbox o assenza di duplicati dopo crash fra consegna e commit. Calendar, gateway, invii reali, pubblicazione condizioni e distribuzione non verificati né attivati. I controlli pubblici automatico/attesa/annullo e promemoria sono coperti dai test applicativi; revisione indipendente finale conclusa: unico rilievo sui cambi stato generici corretto e ricontrollato senza rilievi aperti nella correzione. Restano distinti i gate live di rilascio.
+
+## Verifiche tecniche del refactoring del 16 dicembre 2026
+
+Il punto di ingresso resta `app:app` con un solo worker. Il ramo completo
+richiede le versioni aggiornate di Werkzeug e Pillow in `requirements.txt`.
+Le dipendenze in `requirements-ci.txt` servono per il collaudo.
+I [controlli di accettazione](REFACTOR_ACCEPTANCE.md) descrivono i comandi
+e gli ambienti temporanei da usare. La sola estrazione ORM conserva lo schema. La coda
+richiede la migrazione descritta sotto. Prima della distribuzione controllare il [job di chiusura](READ_ONLY_ADMIN.md)
+e i promemoria dei questionari. Non mantenere in parallelo processi che usano
+versioni diverse del protocollo di scrittura dell’agenda.
+
+Il collaudo locale ha usato PostgreSQL 18.4 su socket privati e SQLite.
+Su entrambi i database vuoti `flask db upgrade` seguito da `flask db check`
+non ha rilevato divergenze. Le prove degli script di backup hanno usato
+record sintetici e chiavi temporanee. PowerShell 7.7.1 su macOS con i binari
+PostgreSQL locali esposti anche con suffisso `.exe` verifica gli script,
+senza attestare DPAPI, Windows PowerShell o Task Scheduler su Windows.
+
+In Chrome a 390 e 1440 px, home, FAQ, privacy, prenotazione, ricerca admin
+e scheda paziente hanno restituito 200 con un solo h1 e senza overflow
+orizzontale. I due pulsanti di diagnostica hanno focus visibile e altezza
+44 px. Richieste esterne bloccate e Calendar simulato.
+
+### Recupero delle notifiche agenda
+
+Il ramo completo richiede la revisione additiva `d716c0a12001` dopo
+`c516c0a12001`. Prima del cambio di versione fermare i processi di scrittura,
+verificare preflight, backup e ripristino, applicare le migrazioni e
+controllare lo schema. Avviare un solo worker con scheduler attivo in
+modalità completa. Con scheduler disattivato manca il recupero periodico.
+Provare l’interruzione e la ripresa solo con servizi simulati.
+
+Per un avviso `agenda_delivery`, aprire la pratica e controllare il tipo di
+azione. Confrontare il registro email con la conferma del fornitore oppure
+verificare la corrispondenza dell’evento Calendar. Se l’esito resta incerto,
+lasciare l’avviso aperto. Evitare la sincronizzazione manuale in blocco
+durante la verifica. Documentare l’esito senza dati personali e usare
+**Segna risolto**. La chiusura non reinvia l’email. Per Calendar riabilita
+il normale riallineamento automatico della pratica.
+
+Il downgrade si interrompe con invii in attesa, in corso o da verificare.
+Non eliminare le righe per aggirarlo. Prima di ruotare la chiave applicativa
+verificare le azioni pendenti perché l’impronta dipende dalla chiave.
+Per i limiti vedere [transazioni agenda](AGENDA_TRANSACTIONS.md).

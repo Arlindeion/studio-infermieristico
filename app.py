@@ -1,17 +1,23 @@
 import hashlib
 import logging
-import calendar as calendar_module
+from secure_logging import PRIVATE_TOKEN_PREFIXES, configure_secure_logging, safe_error_label
 import click
+import smtplib
 import csv
 import io
 import json
 import re
 import textwrap
 from html import unescape
+from email.utils import parseaddr
+from auth_security import (
+    basic_credentials_match, safe_redirect_path, valid_https_origin,
+    valid_login_fields, validate_runtime_profile,
+)
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 from flask import (
-    Flask, Response, abort, current_app, flash, jsonify, redirect, render_template,
+    Response, abort, flash, jsonify, redirect, render_template,
     request, session, url_for, make_response,
 )
 from dotenv import load_dotenv
@@ -21,7 +27,6 @@ import threading
 import time
 from collections import defaultdict
 from zoneinfo import ZoneInfo
-from apscheduler.schedulers.background import BackgroundScheduler
 import icalendar
 import google_auth_httplib2
 import httplib2
@@ -34,22 +39,60 @@ from course_workshops import MANUAL_PAYMENTS, WEANING_DECLARATION, WEANING_METHO
 from weaning_families import new_family, reduce_family
 from billing import BILLING_FIELDS, BillingError, read_billing_details
 from config import config
-from flask_sqlalchemy import SQLAlchemy
-try:
-    from flask_migrate import Migrate
-except ImportError:  # Flask-Migrate è dichiarato in requirements, ma resta opzionale in locale finché non reinstalli.
-    Migrate = None
-from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
-from flask_mail import Mail, Message
+from application_factory import create_core_app
+from application_extensions import exempt_from_application_limit
+from scheduler_lifecycle import start_scheduler_if_enabled
+from studio_models import (
+    AgendaDelivery,
+    CourseRecoveryInvitation as CourseRecoveryInvitation,
+    CourseReceipt,
+    CourseReminder,
+    PatientContactReview,
+    NexiPaymentAttempt,
+    Admin as Admin,
+    Appuntamento as Appuntamento,
+    AttivitaAdmin as AttivitaAdmin,
+    AutorizzazioneImmagini as AutorizzazioneImmagini,
+    BloccoAgenda as BloccoAgenda,
+    CalendarPatientDecision as CalendarPatientDecision,
+    CallSonno as CallSonno,
+    CollegamentoPersona as CollegamentoPersona,
+    ConsensoPrivacyPaziente as ConsensoPrivacyPaziente,
+    Corso as Corso,
+    EmailOperativa as EmailOperativa,
+    FusionePersona as FusionePersona,
+    IncontroAccompagnamento as IncontroAccompagnamento,
+    IscrizioneCorso as IscrizioneCorso,
+    NotaAdmin as NotaAdmin,
+    PercorsoAccompagnamento as PercorsoAccompagnamento,
+    Persona as Persona,
+    PersonaCorso as PersonaCorso,
+    PresenzaAccompagnamento as PresenzaAccompagnamento,
+    PropostaSlot as PropostaSlot,
+    QuestionarioSonno as QuestionarioSonno,
+    RecapitoPersona as RecapitoPersona,
+    RegistroEvento as RegistroEvento,
+    RegistroModifica as RegistroModifica,
+    RelazionePersona as RelazionePersona,
+    RichiestaAzienda as RichiestaAzienda,
+    SandboxCoursePaymentAttempt as SandboxCoursePaymentAttempt,
+    SandboxPaymentAttempt as SandboxPaymentAttempt,
+    SegnalazioneDuplicato as SegnalazioneDuplicato,
+    DURATA_SLOT_MINUTI as DURATA_SLOT_MINUTI,
+    DURATA_CORSO_DEFAULT_ORE as DURATA_CORSO_DEFAULT_ORE,
+    utc_now as utc_now,
+    db as model_db,
+    patient_practices as _patient_practices,
+)
+from flask_login import login_user, logout_user, login_required, current_user
+from flask_mail import Message, Mail as Mail
+from endpoint_contract import legacy_endpoint
 from datetime import datetime, date, time as datetime_time, timedelta, timezone
 from werkzeug.security import generate_password_hash, check_password_hash
-from werkzeug.middleware.proxy_fix import ProxyFix
-from flask_limiter import Limiter
-from flask_limiter.util import get_remote_address
-from flask_talisman import Talisman
 from sqlalchemy import event, false as sql_false, inspect as sa_inspect, text as sql_text, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as SASession, selectinload
+from agenda_reservation import AgendaBusyError, reserve_new_booking, lock_agenda_writer
 from patient_backfill import (
     BackfillModels,
     PatientBackfillError,
@@ -67,6 +110,8 @@ from patient_cutover_preflight import (
     PAZ_A4_ALEMBIC_REVISION,
     build_patient_cutover_preflight,
 )
+from agenda_reservation import agenda_snapshot, commit_agenda_change
+import agenda_delivery
 from patient_service import (
     AmbiguousPatientMatchError,
     find_active_patient_by_tax_code,
@@ -79,9 +124,14 @@ from patient_data import (
     normalize_patient_name,
     normalize_phone_number,
     normalize_tax_code,
-    validate_relationship_role,
     validate_sex_code,
 )
+from appointment_maintenance import complete_elapsed_appointments
+from admin_dashboard import (
+    active_course_seats, build_agenda_context, patient_metrics,
+    sleep_funnel, weekly_course_metrics,
+)
+from admin_dashboard_queries import load_appointments
 from sleep_terms import (
     SLEEP_TERMS_SECTIONS,
     sections_for_version,
@@ -92,7 +142,31 @@ from payment_sandbox import register_payment_sandbox
 import course_catalog as catalog
 from nexi_checkout import register_nexi_checkout, nexi_only_mode, checkout_ready, quote_for_edition, read_edition_pricing
 from paypal_sleep_sandbox import register_paypal_sleep_sandbox
+from csrf_security import validate_form_csrf
 from public_showcase import register_public_showcase, showcase_enabled
+from studio_routes.public_pages import (
+    da_dove_parto as da_dove_parto,
+    homepage as homepage,
+    chi_siamo as chi_siamo,
+    faq as faq,
+    prestazioni as prestazioni,
+    prima_della_nascita as prima_della_nascita,
+    prima_della_nascita_legacy as prima_della_nascita_legacy,
+    consulenze_online as consulenze_online,
+    privacy as privacy,
+    condizioni_iscrizione_corsi as condizioni_iscrizione_corsi,
+    condizioni_consulenza_sonno as condizioni_consulenza_sonno,
+    PublicPageData, register_public_pages,
+)
+from studio_routes.booking_confirmations import (
+    richiesta_azienda_conferma as richiesta_azienda_conferma,
+    course_interest_confirmation as course_interest_confirmation,
+    conferma_iscrizione_corso as conferma_iscrizione_corso,
+    conferma_iscrizione_accompagnamento as conferma_iscrizione_accompagnamento,
+    conferma_call_sonno as conferma_call_sonno,
+    conferma as conferma,
+    register_booking_confirmations,
+)
 from course_payment_sandbox import (
     COURSE_PRICES, deposit_quote, register_course_payment_sandbox, staging_course_sandbox_enabled,
 )
@@ -106,17 +180,22 @@ from course_terms import (
 # Configurazione del logging: su Render si usa soltanto stdout/stderr. Il file
 # locale resta disponibile in sviluppo e non viene mai usato come archivio.
 config_name = os.environ.get('FLASK_ENV', 'development')
-log_handlers = [logging.StreamHandler()]
-if config_name == 'development':
-    log_handlers.insert(0, logging.FileHandler('app.log'))
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s %(levelname)s:%(name)s: %(message)s',
-    handlers=log_handlers,
-)
+configure_secure_logging(config_name)
 logger = logging.getLogger(__name__)
 
-app = Flask(__name__)
+# Legacy composition root. The factory builds the core; decorators below
+# still register the complete application once, under the existing entry point.
+app, extensions = create_core_app(
+    __name__, config_name, config.get(config_name, config['default']), database=model_db,
+)
+db = extensions.db
+mail = extensions.mail
+migrate = extensions.migrate
+scheduler = extensions.scheduler
+login_manager = extensions.login_manager
+limiter = extensions.limiter
+talisman = extensions.talisman
+
 app.jinja_env.globals.update(academy_choices=tuple(ACADEMY_CHECKBOXES) + ('Altro',), academy_fields=ACADEMY_FIELDS,
                              manual_payments=MANUAL_PAYMENTS, weaning_declaration=WEANING_DECLARATION,
                              weaning_methods=WEANING_METHODS)
@@ -153,35 +232,11 @@ def course_terms_url(course_type=None):
 
 app.jinja_env.globals['course_terms_url'] = course_terms_url
 
-# Caricamento della configurazione
-app.config.from_object(config[config_name])
-if config_name == 'paz_a2_postgres_testing':
-    dedicated_url = app.config.get('SQLALCHEMY_DATABASE_URI')
-    if (
-        not app.config.get('PAZ_A2_POSTGRES_TEST_URL_IS_EXPLICIT')
-        or not isinstance(dedicated_url, str)
-        or not dedicated_url.startswith('postgresql')
-    ):
-        raise RuntimeError(
-            'PAZ-A2 PostgreSQL test config richiede PAZ_A2_TEST_DATABASE_URL esplicito.'
-        )
-if config_name == 'production':
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
-# Limite applicativo aggregato per IP sulle sole richieste dinamiche. I limiti
-# più stretti dei moduli vengono applicati separatamente ai soli POST.
 def _escludi_dal_limite_generale():
-    return request.endpoint in {'static', 'healthz'}
+    """Compatibility wrapper for the existing application-limit policy."""
+    return exempt_from_application_limit()
 
-
-limiter = Limiter(
-    get_remote_address,
-    app=app,
-    application_limits=["10000 per day", "1000 per hour"],
-    application_limits_exempt_when=_escludi_dal_limite_generale,
-    headers_enabled=True,
-    storage_uri="memory://",
-)
 
 # Protezione CSRF
 def generate_csrf_token():
@@ -190,78 +245,16 @@ def generate_csrf_token():
     return session['_csrf_token']
 
 
-def validate_csrf_token():
-    """Validate the submitted form token without consuming the session token."""
-    supplied = request.form.get('_csrf_token')
-    expected = session.get('_csrf_token')
-    return bool(
-        supplied and supplied.isascii() and expected
-        and secrets.compare_digest(expected, supplied)
-    )
+def validate_csrf_token(*, consume=False):
+    """Validate through one policy; retain legacy one-shot form behavior."""
+    return validate_form_csrf(session, request.form.get('_csrf_token'), consume=consume)
 
 
 app.jinja_env.globals['csrf_token'] = generate_csrf_token
 
-# La configurazione email (server, porta, TLS, username, password, mittente)
-# è già definita in config.py a partire dalle variabili d'ambiente in .env.
-# NON va duplicata/sovrascritta qui: farlo renderebbe inutile qualsiasi
-# modifica al file .env. Assicurati che nel tuo .env siano presenti sia
-# MAIL_USERNAME che MAIL_PASSWORD.
-
-class MailWithRecipientOverride(Mail):
-    """Redirect every outgoing message to the configured test recipient."""
-
-    def send(self, message):
-        recipient = current_app.config.get('MAIL_RECIPIENT_OVERRIDE')
-        if recipient:
-            message.recipients = [recipient.strip()]
-            message.cc = []
-            message.bcc = []
-            message.reply_to = recipient.strip()
-        return super().send(message)
-
-
-db = SQLAlchemy(app)
-mail = MailWithRecipientOverride(app)
-migrate = Migrate(app, db) if Migrate else None
-scheduler = BackgroundScheduler()
-login_manager = LoginManager(app)
-login_manager.login_view = 'login'
-login_manager.session_protection = 'basic'
-
-talisman = Talisman(
-    app,
-    content_security_policy={
-        'default-src': "'self'",
-        'style-src': ["'self'", "'unsafe-inline'"],
-        'script-src': ["'self'", "https://w.behold.so", "https://www.googletagmanager.com"],
-        'connect-src': [
-            "'self'",
-            "https://feeds.behold.so",
-            "https://www.google-analytics.com",
-            "https://region1.google-analytics.com",
-            "https://analytics.google.com",
-        ],
-        'img-src': [
-            "'self'",
-            "data:",
-            "https://behold.pictures",
-            "https://cdn2.behold.pictures",
-            "https://*.cdninstagram.com",
-            "https://www.google-analytics.com",
-        ],
-        'media-src': ["'self'", "https://*.cdninstagram.com"],
-        'font-src': ["'self'"],
-        'frame-src': ["'self'", "https://www.google.com"],
-    },
-    force_https=config_name == 'production',
-    session_cookie_secure=os.environ.get('FLASK_ENV') == 'production',
-    session_cookie_http_only=True,
-    session_cookie_samesite='Lax',
-    # Le URL dei questionari e delle proposte contengono token privati.
-    # La policy globale evita il leak anche se Talisman sovrascrive altri hook.
-    referrer_policy='no-referrer',
-)
+# A missing account still incurs password verification, avoiding the cheap
+# user-not-found path. This hash is process-local, not an account credential.
+_DUMMY_ADMIN_HASH = generate_password_hash(secrets.token_urlsafe(32))
 
 
 # Only fixed public pages can initialize GA4; new routes are excluded by default.
@@ -286,7 +279,7 @@ ANALYTICS_PUBLIC_PAGES = {
 @app.context_processor
 def inject_tracking_config():
     analytics_title = ANALYTICS_PUBLIC_PAGES.get(request.path) if request.method == 'GET' else None
-    consent_controls = bool(analytics_title) or (request.method == 'GET' and request.endpoint == 'privacy')
+    consent_controls = bool(analytics_title) or (request.method == 'GET' and legacy_endpoint(request.endpoint) == 'privacy')
     return {
         'google_analytics_id': app.config.get('GOOGLE_ANALYTICS_ID') if consent_controls else None,
         'analytics_page_title': analytics_title,
@@ -712,10 +705,8 @@ ORARI_DISPONIBILI = [
     '11:00', '11:30', '12:00', '12:30', '15:00', '15:30',
     '16:00', '16:30', '17:00', '17:30', '18:00', '18:30',
 ]
-DURATA_SLOT_MINUTI = 30
 APPOINTMENT_DURATION_MIN_MINUTES = 1
 APPOINTMENT_DURATION_MAX_MINUTES = 480
-DURATA_CORSO_DEFAULT_ORE = 2
 FESTIVI_FISSI = {
     (1, 1),    # Capodanno
     (1, 6),    # Epifania
@@ -731,11 +722,6 @@ FESTIVI_FISSI = {
 
 FUSO_ORARIO = ZoneInfo('Europe/Rome')
 UTC_TIMEZONE = timezone.utc
-
-
-def utc_now():
-    """Return an unambiguous UTC instant for timezone-naive DB columns."""
-    return datetime.now(UTC_TIMEZONE).replace(tzinfo=None)
 
 
 def format_euro(cents):
@@ -964,22 +950,8 @@ def orari_non_prenotabili_per_chiusura(data_str):
 
 
 def is_safe_redirect_target(target):
-    """Accept local paths or absolute HTTP(S) URLs pointing to this host."""
-    if not target or any(char in target for char in ('\\', '\r', '\n')):
-        return False
-    try:
-        ref_url = urlsplit(request.host_url)
-        test_url = urlsplit(target)
-    except ValueError:
-        return False
-    if test_url.scheme:
-        return (
-            test_url.scheme in {'http', 'https'}
-            and test_url.netloc == ref_url.netloc
-            and test_url.username is None
-            and test_url.password is None
-        )
-    return target.startswith('/') and not target.startswith('//') and not test_url.netloc
+    """Compatibility wrapper for the local redirect policy."""
+    return safe_redirect_path(target, request.host_url) is not None
 
 # ─── INTEGRAZIONE GOOGLE CALENDAR (via Arzamed) ───
 #
@@ -998,6 +970,7 @@ _lock_stato_calendario = threading.RLock()
 _lock_letture_calendario = tuple(threading.Lock() for _ in range(16))
 _lock_riconciliazione_admin = threading.Lock()
 _ultima_riconciliazione_admin = 0.0
+_last_reconciliation_error = None
 
 
 def _invalida_cache_calendario():
@@ -1007,7 +980,7 @@ def _invalida_cache_calendario():
 
 def _azzera_stato_calendario():
     """Azzera cache e circuito; usato dai test e dopo cambi di configurazione."""
-    global _ultima_riconciliazione_admin
+    global _ultima_riconciliazione_admin, _last_reconciliation_error
     with _lock_stato_calendario:
         _cache_calendario['per_data'].clear()
         _cache_calendario['errore_registrato_il'] = 0.0
@@ -1015,6 +988,7 @@ def _azzera_stato_calendario():
         _cache_calendario['ultimo_errore'] = None
     with _lock_riconciliazione_admin:
         _ultima_riconciliazione_admin = 0.0
+        _last_reconciliation_error = None
 
 
 def _chiave_cache_calendario(data_str):
@@ -1313,7 +1287,7 @@ def _ottieni_servizio_calendario():
         )
     except Exception as e:
         _apri_circuito_calendario(e)
-        logger.error(f'>>> Errore nell\'autenticazione con Google Calendar: {e}', exc_info=True)
+        logger.error(f'>>> Errore nell\'autenticazione con Google Calendar: {safe_error_label(e)}', exc_info=True)
         return None
 
 
@@ -1398,7 +1372,7 @@ def _durata_corso_da_form(valore, tipo_corso):
         durata = float(valore.replace(',', '.'))
     except ValueError:
         return durata_default
-    if durata <= 0 or durata > 12:
+    if not 0 < durata <= 12:
         return durata_default
     return durata
 
@@ -1470,25 +1444,25 @@ def crea_o_aggiorna_evento_calendario(appuntamento):
         return True
     except HttpError as e:
         appuntamento.sincronizzazione = 'errore'
-        logger.error(f'>>> Errore nella scrittura su Google Calendar per appuntamento {appuntamento.id}: {e}', exc_info=True)
+        logger.error(f'>>> Errore nella scrittura su Google Calendar per appuntamento {appuntamento.id}: {safe_error_label(e)}', exc_info=True)
         registra_evento(
             'google_calendar',
             'errore',
             'Errore Google Calendar durante la sincronizzazione di un appuntamento.',
             'Appuntamento',
             appuntamento.id,
-            {'errore': str(e)},
+            {'errore': safe_error_label(e)},
         )
     except Exception as e:
         appuntamento.sincronizzazione = 'errore'
-        logger.error(f'>>> Errore imprevisto nella scrittura su Google Calendar: {e}', exc_info=True)
+        logger.error(f'>>> Errore imprevisto nella scrittura su Google Calendar: {safe_error_label(e)}', exc_info=True)
         registra_evento(
             'google_calendar',
             'errore',
             'Errore imprevisto durante la sincronizzazione Calendar di un appuntamento.',
             'Appuntamento',
             appuntamento.id,
-            {'errore': str(e)},
+            {'errore': safe_error_label(e)},
         )
     return False
 
@@ -1559,14 +1533,14 @@ def crea_o_aggiorna_evento_calendario_call_sonno(call):
         return True
     except Exception as errore:
         call.sincronizzazione = 'errore'
-        logger.error(f'>>> Errore Calendar per call sonno {call.id}: {errore}', exc_info=True)
+        logger.error(f'>>> Errore Calendar per call sonno {call.id}: {safe_error_label(errore)}', exc_info=True)
         registra_evento(
             'google_calendar',
             'errore',
             'Errore durante la sincronizzazione Calendar della call sonno.',
             'CallSonno',
             call.id,
-            {'errore': str(errore)},
+            {'errore': safe_error_label(errore)},
         )
         return False
 
@@ -1596,14 +1570,14 @@ def elimina_evento_calendario_call_sonno(call):
         return True
     except HttpError as errore:
         if getattr(errore, 'status_code', None) not in (404, 410):
-            registra_evento('google_calendar', 'errore', 'Errore eliminazione call sonno da Calendar.', 'CallSonno', call.id, {'errore': str(errore)})
+            registra_evento('google_calendar', 'errore', 'Errore eliminazione call sonno da Calendar.', 'CallSonno', call.id, {'errore': safe_error_label(errore)})
             return False
         call.google_event_id = None
         db.session.commit()
         _invalida_cache_calendario()
         return True
     except Exception as errore:
-        registra_evento('google_calendar', 'errore', 'Errore eliminazione call sonno da Calendar.', 'CallSonno', call.id, {'errore': str(errore)})
+        registra_evento('google_calendar', 'errore', 'Errore eliminazione call sonno da Calendar.', 'CallSonno', call.id, {'errore': safe_error_label(errore)})
         return False
 
 
@@ -1672,25 +1646,25 @@ def crea_o_aggiorna_evento_calendario_corso(corso):
         return True
     except HttpError as e:
         corso.sincronizzazione = 'errore'
-        logger.error(f'>>> Errore nella scrittura su Google Calendar per corso {corso.id}: {e}', exc_info=True)
+        logger.error(f'>>> Errore nella scrittura su Google Calendar per corso {corso.id}: {safe_error_label(e)}', exc_info=True)
         registra_evento(
             'google_calendar',
             'errore',
             'Errore Google Calendar durante la sincronizzazione di un corso.',
             'Corso',
             corso.id,
-            {'errore': str(e)},
+            {'errore': safe_error_label(e)},
         )
     except Exception as e:
         corso.sincronizzazione = 'errore'
-        logger.error(f'>>> Errore imprevisto nella scrittura su Google Calendar per corso: {e}', exc_info=True)
+        logger.error(f'>>> Errore imprevisto nella scrittura su Google Calendar per corso: {safe_error_label(e)}', exc_info=True)
         registra_evento(
             'google_calendar',
             'errore',
             'Errore imprevisto durante la sincronizzazione Calendar di un corso.',
             'Corso',
             corso.id,
-            {'errore': str(e)},
+            {'errore': safe_error_label(e)},
         )
     return False
 
@@ -1732,14 +1706,14 @@ def elimina_evento_calendario(appuntamento):
         # Se l'evento è già stato cancellato manualmente su Google Calendar,
         # l'API risponde 410/404: non è un errore su cui allarmarsi.
         if getattr(e, 'status_code', None) not in (404, 410):
-            logger.error(f'>>> Errore nell\'eliminazione dell\'evento Google Calendar per appuntamento {appuntamento.id}: {e}', exc_info=True)
+            logger.error(f'>>> Errore nell\'eliminazione dell\'evento Google Calendar per appuntamento {appuntamento.id}: {safe_error_label(e)}', exc_info=True)
             registra_evento(
                 'google_calendar',
                 'errore',
                 'Errore Google Calendar durante l\'eliminazione di un appuntamento.',
                 'Appuntamento',
                 appuntamento.id,
-                {'errore': str(e), 'google_event_id': appuntamento.google_event_id},
+                {'errore': safe_error_label(e), 'google_event_id': appuntamento.google_event_id},
             )
             return False
         registra_evento(
@@ -1752,14 +1726,14 @@ def elimina_evento_calendario(appuntamento):
         )
         eliminato = True
     except Exception as e:
-        logger.error(f'>>> Errore imprevisto nell\'eliminazione dell\'evento Google Calendar: {e}', exc_info=True)
+        logger.error(f'>>> Errore imprevisto nell\'eliminazione dell\'evento Google Calendar: {safe_error_label(e)}', exc_info=True)
         registra_evento(
             'google_calendar',
             'errore',
             'Errore imprevisto durante l\'eliminazione Calendar di un appuntamento.',
             'Appuntamento',
             appuntamento.id,
-            {'errore': str(e), 'google_event_id': appuntamento.google_event_id},
+            {'errore': safe_error_label(e), 'google_event_id': appuntamento.google_event_id},
         )
         return False
 
@@ -1797,7 +1771,7 @@ def elimina_evento_calendario_corso(corso):
                 'Impossibile verificare l’evento Calendar del corso prima dell’annullamento.',
                 'Corso',
                 corso.id,
-                {'errore': str(errore)},
+                {'errore': safe_error_label(errore)},
             )
             return False
         if not evento_recuperato:
@@ -1830,14 +1804,14 @@ def elimina_evento_calendario_corso(corso):
         )
     except HttpError as e:
         if getattr(e, 'status_code', None) not in (404, 410):
-            logger.error(f'>>> Errore nell\'eliminazione dell\'evento Google Calendar per corso {corso.id}: {e}', exc_info=True)
+            logger.error(f'>>> Errore nell\'eliminazione dell\'evento Google Calendar per corso {corso.id}: {safe_error_label(e)}', exc_info=True)
             registra_evento(
                 'google_calendar',
                 'errore',
                 'Errore Google Calendar durante l\'eliminazione di un corso.',
                 'Corso',
                 corso.id,
-                {'errore': str(e), 'google_event_id': corso.google_event_id},
+                {'errore': safe_error_label(e), 'google_event_id': corso.google_event_id},
             )
             return False
         registra_evento(
@@ -1850,14 +1824,14 @@ def elimina_evento_calendario_corso(corso):
         )
         eliminato = True
     except Exception as e:
-        logger.error(f'>>> Errore imprevisto nell\'eliminazione dell\'evento Google Calendar per corso: {e}', exc_info=True)
+        logger.error(f'>>> Errore imprevisto nell\'eliminazione dell\'evento Google Calendar per corso: {safe_error_label(e)}', exc_info=True)
         registra_evento(
             'google_calendar',
             'errore',
             'Errore imprevisto durante l\'eliminazione Calendar di un corso.',
             'Corso',
             corso.id,
-            {'errore': str(e), 'google_event_id': corso.google_event_id},
+            {'errore': safe_error_label(e), 'google_event_id': corso.google_event_id},
         )
         return False
 
@@ -1935,7 +1909,7 @@ def _sincronizza_evento_generico(entita, tipo, corpo):
     except Exception as errore:
         entita.sincronizzazione = 'errore'
         db.session.commit()
-        registra_evento('google_calendar', 'errore', f'Errore Calendar durante la sincronizzazione di {tipo}.', tipo, entita.id, {'errore': str(errore)})
+        registra_evento('google_calendar', 'errore', f'Errore Calendar durante la sincronizzazione di {tipo}.', tipo, entita.id, {'errore': safe_error_label(errore)})
         return False
 
 
@@ -1968,893 +1942,13 @@ def elimina_evento_calendario_generico(entita, tipo):
         if getattr(errore, 'status_code', None) not in (404, 410):
             entita.sincronizzazione = 'errore'
             db.session.commit()
-            registra_evento('google_calendar', 'errore', f'Errore eliminazione Calendar di {tipo}.', tipo, entita.id, {'errore': str(errore)})
+            registra_evento('google_calendar', 'errore', f'Errore eliminazione Calendar di {tipo}.', tipo, entita.id, {'errore': safe_error_label(errore)})
             return False
     entita.google_event_id = None
     entita.sincronizzazione = 'non_collegato'
     db.session.commit()
     _invalida_cache_calendario()
     return True
-
-
-# ─── MODELLI DATABASE ───
-
-class Admin(UserMixin, db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    username = db.Column(db.String(100), unique=True, nullable=False)
-    password = db.Column(db.String(200), nullable=False)
-
-
-class Appuntamento(db.Model):
-    billing_details = db.Column(db.JSON(none_as_null=True), nullable=True)
-    id = db.Column(db.Integer, primary_key=True)
-    nome = db.Column(db.String(100), nullable=False)
-    telefono = db.Column(db.String(20), nullable=False)
-    email = db.Column(db.String(100), nullable=False)
-    servizio = db.Column(db.String(100), nullable=False)
-    data = db.Column(db.String(20), nullable=False)
-    ora = db.Column(db.String(10), nullable=False)
-    duration_minutes = db.Column(
-        db.Integer,
-        default=DURATA_SLOT_MINUTI,
-        nullable=False,
-    )
-    note = db.Column(db.Text, nullable=True)
-    consenso_privacy = db.Column(db.Boolean, default=False, nullable=False)
-    stato = db.Column(db.String(20), default='In attesa')
-    creato_il = db.Column(db.DateTime, default=utc_now)
-    # ID dell'evento creato su Google Calendar quando l'appuntamento viene
-    # confermato (None se non ancora confermato, o se la scrittura su
-    # Google Calendar non è configurata/è fallita).
-    google_event_id = db.Column(db.String(255), nullable=True)
-    scadenza_gestione = db.Column(db.DateTime, nullable=True, index=True)
-    sincronizzazione = db.Column(db.String(30), default='da_sincronizzare', nullable=False, index=True)
-    difformita_calendario = db.Column(db.Text, nullable=True)
-    creato_da_admin = db.Column(db.Boolean, default=False, nullable=False)
-    archiviato_il = db.Column(db.DateTime, nullable=True, index=True)
-    dati_anonimizzati_il = db.Column(db.DateTime, nullable=True, index=True)
-    persona_id = db.Column(
-        db.Integer,
-        db.ForeignKey('persona.id', name='fk_appuntamento_persona_v2', ondelete='RESTRICT'),
-        nullable=True,
-        index=True,
-    )
-    persona_v2 = db.relationship('Persona', foreign_keys=[persona_id])
-
-
-class CallSonno(db.Model):
-    billing_details = db.Column(db.JSON(none_as_null=True), nullable=True)
-    id = db.Column(db.Integer, primary_key=True)
-    nome = db.Column(db.String(100), nullable=False)
-    telefono = db.Column(db.String(20), nullable=False)
-    email = db.Column(db.String(100), nullable=False)
-    eta_bambino_mesi = db.Column(db.Integer, nullable=False)
-    difficolta_principale = db.Column(db.String(120), nullable=False)
-    difficolta_altro = db.Column(db.String(300), nullable=True)
-    ruolo_richiedente = db.Column(db.String(60), nullable=True)
-    durata_difficolta = db.Column(db.String(60), nullable=True)
-    obiettivo_call = db.Column(db.String(300), nullable=True)
-    presa_visione_offerta = db.Column(db.Boolean, default=False, nullable=False)
-    conferma_ambito = db.Column(db.Boolean, default=False, nullable=False)
-    consenso_privacy = db.Column(db.Boolean, default=False, nullable=False)
-    data = db.Column(db.String(20), nullable=False, index=True)
-    ora = db.Column(db.String(10), nullable=False)
-    stato = db.Column(db.String(20), default='In attesa', nullable=False, index=True)
-    google_event_id = db.Column(db.String(255), nullable=True)
-    formula_scelta = db.Column(db.String(30), nullable=True)
-    proposta_tipo = db.Column(db.String(20), nullable=True)
-    proposta_token = db.Column(db.String(96), unique=True, nullable=True, index=True)
-    proposta_scade_il = db.Column(db.DateTime, nullable=True)
-    proposta_inviata_il = db.Column(db.DateTime, nullable=True)
-    proposta_revocata_il = db.Column(db.DateTime, nullable=True)
-    prezzo_centesimi = db.Column(db.Integer, nullable=True)
-    metodo_pagamento = db.Column(db.String(20), nullable=True)
-    stato_pagamento = db.Column(db.String(30), default='Non avviato', nullable=False, index=True)
-    riferimento_pagamento = db.Column(db.String(120), nullable=True)
-    pagamento_confermato_il = db.Column(db.DateTime, nullable=True)
-    condizioni_versione = db.Column(db.String(20), nullable=True)
-    condizioni_accettate_il = db.Column(db.DateTime, nullable=True)
-    avvio_anticipato = db.Column(db.Boolean, default=False, nullable=False)
-    avvio_anticipato_accettato_il = db.Column(db.DateTime, nullable=True)
-    fase_percorso = db.Column(db.String(30), default='non_avviato', nullable=False)
-    supporto_whatsapp_attivato_il = db.Column(db.DateTime, nullable=True)
-    token_questionario = db.Column(db.String(96), unique=True, nullable=True, index=True)
-    questionario_inviato_il = db.Column(db.DateTime, nullable=True)
-    promemoria_email_24h_il = db.Column(db.DateTime, nullable=True)
-    promemoria_email_2h_il = db.Column(db.DateTime, nullable=True)
-    utm_source = db.Column(db.String(100), nullable=True)
-    utm_medium = db.Column(db.String(100), nullable=True)
-    utm_campaign = db.Column(db.String(100), nullable=True)
-    utm_content = db.Column(db.String(100), nullable=True)
-    creato_il = db.Column(db.DateTime, default=utc_now, nullable=False)
-    aggiornato_il = db.Column(db.DateTime, default=utc_now, onupdate=utc_now, nullable=False)
-    scadenza_gestione = db.Column(db.DateTime, nullable=True, index=True)
-    sincronizzazione = db.Column(db.String(30), default='da_sincronizzare', nullable=False, index=True)
-    difformita_calendario = db.Column(db.Text, nullable=True)
-    archiviata_il = db.Column(db.DateTime, nullable=True, index=True)
-    dati_anonimizzati_il = db.Column(db.DateTime, nullable=True, index=True)
-    persona_id = db.Column(
-        db.Integer,
-        db.ForeignKey('persona.id', name='fk_call_sonno_persona_v2', ondelete='RESTRICT'),
-        nullable=True,
-        index=True,
-    )
-    persona_v2 = db.relationship('Persona', foreign_keys=[persona_id])
-
-
-class QuestionarioSonno(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    call_sonno_id = db.Column(db.Integer, db.ForeignKey('call_sonno.id'), unique=True, nullable=False)
-    risposte = db.Column(db.Text, nullable=False)
-    consenso_dati_sanitari = db.Column(db.Boolean, default=False, nullable=False)
-    consenso_marketing = db.Column(db.Boolean, default=False, nullable=False)
-    compilato_il = db.Column(db.DateTime, default=utc_now, nullable=False)
-    call_sonno = db.relationship(
-        'CallSonno',
-        backref=db.backref('questionario', uselist=False, cascade='all, delete-orphan'),
-    )
-
-    def risposte_dict(self):
-        try:
-            return json.loads(self.risposte)
-        except (TypeError, json.JSONDecodeError):
-            return {}
-
-
-class NexiPaymentAttempt(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    kind = db.Column(db.String(10), nullable=False)
-    environment = db.Column(db.String(12), nullable=False)
-    sleep_call_id = db.Column(db.Integer, db.ForeignKey('call_sonno.id'), nullable=True)
-    registration_id = db.Column(db.Integer, db.ForeignKey('iscrizione_corso.id'), nullable=True)
-    active_purchase_key = db.Column(db.String(80), unique=True, nullable=True)
-    order_id = db.Column(db.String(18), unique=True, nullable=False)
-    access_token = db.Column(db.String(96), unique=True, nullable=False)
-    amount_cents = db.Column(db.Integer, nullable=False)
-    currency = db.Column(db.String(3), nullable=False, default='EUR')
-    purchase_digest = db.Column(db.String(64), nullable=False)
-    status = db.Column(db.String(30), nullable=False, default='creating')
-    security_token_hash = db.Column(db.String(64), nullable=True)
-    checkout_url = db.Column(db.Text, nullable=True)
-    operation_id = db.Column(db.String(120), nullable=True)
-    created_at = db.Column(db.DateTime, nullable=False, default=utc_now)
-    expires_at = db.Column(db.DateTime, nullable=False)
-    verified_at = db.Column(db.DateTime, nullable=True)
-
-
-class SandboxPaymentAttempt(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    order_id = db.Column(db.String(18), unique=True, nullable=False)
-    access_token = db.Column(db.String(96), unique=True, nullable=False)
-    sleep_call_id = db.Column(
-        db.Integer,
-        db.ForeignKey('call_sonno.id', name='fk_sandbox_payment_sleep_call', ondelete='CASCADE'),
-        nullable=False,
-    )
-    active_call_id = db.Column(db.Integer, unique=True, nullable=True)
-    amount_cents = db.Column(db.Integer, nullable=False)
-    currency = db.Column(db.String(3), nullable=False, default='EUR')
-    formula = db.Column(db.String(30), nullable=False)
-    terms_version = db.Column(db.String(20), nullable=False)
-    accepted_at = db.Column(db.DateTime, nullable=False)
-    proposal_digest = db.Column(db.String(64), nullable=False)
-    status = db.Column(db.String(30), nullable=False, default='creating')
-    security_token_hash = db.Column(db.String(64), nullable=True)
-    checkout_url = db.Column(db.Text, nullable=True)
-    operation_id = db.Column(db.String(120), nullable=True)
-    created_at = db.Column(db.DateTime, nullable=False, default=utc_now)
-    expires_at = db.Column(db.DateTime, nullable=False)
-    verified_at = db.Column(db.DateTime, nullable=True)
-    sleep_call = db.relationship(
-        'CallSonno',
-        backref=db.backref('sandbox_payments', cascade='all, delete-orphan'),
-    )
-
-
-class SandboxCoursePaymentAttempt(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    order_id = db.Column(db.String(18), unique=True, nullable=False)
-    access_token = db.Column(db.String(96), unique=True, nullable=False)
-    registration_id = db.Column(db.Integer, db.ForeignKey(
-        'iscrizione_corso.id', name='fk_sandbox_course_payment_registration', ondelete='CASCADE',
-    ), nullable=False)
-    active_registration_id = db.Column(db.Integer, unique=True, nullable=True)
-    amount_cents = db.Column(db.Integer, nullable=False)
-    currency = db.Column(db.String(3), nullable=False, default='EUR')
-    participation = db.Column(db.String(100), nullable=False)
-    purchase_digest = db.Column(db.String(64), nullable=False)
-    status = db.Column(db.String(30), nullable=False, default='creating')
-    security_token_hash = db.Column(db.String(64), nullable=True)
-    checkout_url = db.Column(db.Text, nullable=True)
-    operation_id = db.Column(db.String(120), nullable=True)
-    created_at = db.Column(db.DateTime, nullable=False, default=utc_now)
-    expires_at = db.Column(db.DateTime, nullable=False)
-    verified_at = db.Column(db.DateTime, nullable=True)
-    registration = db.relationship('IscrizioneCorso', backref=db.backref(
-        'sandbox_payment_attempts', cascade='all, delete-orphan', order_by='SandboxCoursePaymentAttempt.id',
-    ))
-
-
-class CourseReminder(db.Model):
-    delivery_key = db.Column(db.String(64), primary_key=True)
-    event_date = db.Column(db.Date, nullable=False)
-
-
-class Corso(db.Model):
-    questionnaire_deadline = db.Column(db.DateTime, nullable=True)
-    academy_type = db.Column(db.String(100))
-    weaning = db.Column(db.Boolean, nullable=False, default=False, server_default=sql_false())
-    payment_price_cents = db.Column(db.Integer, nullable=True)
-    payment_due_percent = db.Column(db.Integer, nullable=True)
-    id = db.Column(db.Integer, primary_key=True)
-    titolo = db.Column(db.String(200), nullable=False)
-    tipo = db.Column(db.String(100), nullable=True)
-    descrizione = db.Column(db.Text, nullable=True)
-    data = db.Column(db.String(20), nullable=False)
-    ora = db.Column(db.String(10), nullable=True)
-    luogo = db.Column(db.String(200), nullable=True)
-    durata_ore = db.Column(db.Float, default=DURATA_CORSO_DEFAULT_ORE, nullable=False)
-    capienza_massima = db.Column(db.Integer, nullable=True)
-    stato = db.Column(db.String(20), default='Aperto', nullable=False)
-    creato_il = db.Column(db.DateTime, default=utc_now)
-    google_event_id = db.Column(db.String(255), nullable=True)
-    sincronizzazione = db.Column(db.String(30), default='da_sincronizzare', nullable=False, index=True)
-    archiviato_il = db.Column(db.DateTime, nullable=True, index=True)
-
-
-class PersonaCorso(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    nome = db.Column(db.String(100), nullable=False)
-    telefono = db.Column(db.String(20), nullable=True)
-    email = db.Column(db.String(100), nullable=True)
-    codice_fiscale = db.Column(db.String(32), nullable=True)
-    nome_bambino = db.Column(db.String(100), nullable=True)
-    eta_bambino = db.Column(db.String(40), nullable=True)
-    note = db.Column(db.Text, nullable=True)
-    creato_il = db.Column(db.DateTime, default=utc_now)
-    aggiornato_il = db.Column(db.DateTime, default=utc_now, onupdate=utc_now)
-    dati_anonimizzati_il = db.Column(db.DateTime, nullable=True, index=True)
-
-
-class Persona(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    nome = db.Column(db.String(100), nullable=True)
-    cognome = db.Column(db.String(100), nullable=True)
-    data_nascita = db.Column(db.Date, nullable=True)
-    sesso_anagrafico = db.Column(db.String(1), nullable=True)
-    codice_fiscale = db.Column(db.String(32), nullable=True, index=True)
-    comune_nascita = db.Column(db.String(120), nullable=True)
-    provincia_nascita = db.Column(db.String(10), nullable=True)
-    stato_nascita = db.Column(db.String(120), nullable=True)
-    indirizzo_residenza = db.Column(db.String(200), nullable=True)
-    cap_residenza = db.Column(db.String(12), nullable=True)
-    comune_residenza = db.Column(db.String(120), nullable=True)
-    provincia_residenza = db.Column(db.String(10), nullable=True)
-    stato_residenza = db.Column(db.String(120), nullable=True)
-    stato = db.Column(db.String(20), nullable=False, default='attiva', server_default='attiva')
-    anagrafica_da_verificare = db.Column(db.Boolean, nullable=False, default=False, server_default=sql_false())
-    legacy_persona_corso_id = db.Column(
-        db.Integer,
-        db.ForeignKey('persona_corso.id', name='fk_persona_legacy_persona_corso', ondelete='RESTRICT'),
-        nullable=True,
-    )
-    legacy_nome_completo = db.Column(db.String(200), nullable=True)
-    creato_il = db.Column(db.DateTime, nullable=False, default=utc_now, server_default=db.func.current_timestamp())
-    aggiornato_il = db.Column(db.DateTime, nullable=False, default=utc_now, onupdate=utc_now, server_default=db.func.current_timestamp())
-    archiviato_il = db.Column(db.DateTime, nullable=True)
-    dati_anonimizzati_il = db.Column(db.DateTime, nullable=True, index=True)
-
-    legacy_persona_corso = db.relationship('PersonaCorso', foreign_keys=[legacy_persona_corso_id])
-    recapiti = db.relationship('RecapitoPersona', back_populates='persona', lazy=True)
-
-    @property
-    def nome_completo(self):
-        parti = [parte for parte in (self.nome, self.cognome) if parte]
-        return ' '.join(parti) or self.legacy_nome_completo or f'Paziente #{self.id}'
-
-    def recapito_principale(self, tipo):
-        attivi = [
-            recapito
-            for recapito in self.recapiti
-            if recapito.tipo == tipo and recapito.archiviato_il is None
-        ]
-        if not attivi:
-            return None
-        return next((recapito for recapito in attivi if recapito.principale), attivi[0])
-
-    @property
-    def telefono(self):
-        recapito = self.recapito_principale('telefono')
-        return recapito.valore if recapito else None
-
-    @property
-    def email(self):
-        recapito = self.recapito_principale('email')
-        return recapito.valore if recapito else None
-
-    @property
-    def numero_pratiche(self):
-        preloaded = getattr(self, '_numero_pratiche_precaricato', None)
-        if preloaded is not None:
-            return preloaded
-        return len(_patient_practices(self))
-
-    __table_args__ = (
-        db.CheckConstraint(
-            "sesso_anagrafico IS NULL OR sesso_anagrafico IN ('F','M')",
-            name='ck_persona_sesso_anagrafico',
-        ),
-        db.CheckConstraint(
-            "stato IN ('attiva','archiviata')",
-            name='ck_persona_stato',
-        ),
-        db.CheckConstraint(
-            "(stato = 'archiviata' AND archiviato_il IS NOT NULL) OR "
-            "(stato = 'attiva' AND archiviato_il IS NULL)",
-            name='ck_persona_archiviazione_coerente',
-        ),
-        db.UniqueConstraint(
-            'legacy_persona_corso_id',
-            name='uq_persona_legacy_persona_corso_id',
-        ),
-        db.Index('ix_persona_cognome_nome', 'cognome', 'nome'),
-        db.Index('ix_persona_data_nascita', 'data_nascita'),
-        db.Index('ix_persona_stato', 'stato'),
-    )
-
-
-class CalendarPatientDecision(db.Model):
-    """Manual decision that links or excludes one Calendar event for a patient."""
-
-    id = db.Column(db.Integer, primary_key=True)
-    persona_id = db.Column(
-        db.Integer,
-        db.ForeignKey(
-            'persona.id',
-            name='fk_calendar_patient_decision_persona',
-            ondelete='RESTRICT',
-        ),
-        nullable=False,
-    )
-    google_event_id = db.Column(db.String(255), nullable=False)
-    decision = db.Column(db.String(20), nullable=False)
-    decided_at = db.Column(
-        db.DateTime,
-        nullable=False,
-        default=utc_now,
-        server_default=db.func.current_timestamp(),
-    )
-    admin_id = db.Column(
-        db.Integer,
-        db.ForeignKey(
-            'admin.id',
-            name='fk_calendar_patient_decision_admin',
-            ondelete='SET NULL',
-        ),
-        nullable=True,
-    )
-
-    persona = db.relationship('Persona', foreign_keys=[persona_id])
-    admin = db.relationship('Admin', foreign_keys=[admin_id])
-
-    __table_args__ = (
-        db.CheckConstraint(
-            "decision IN ('linked','rejected')",
-            name='ck_calendar_patient_decision_value',
-        ),
-        db.UniqueConstraint(
-            'persona_id',
-            'google_event_id',
-            name='uq_calendar_patient_decision_patient_event',
-        ),
-        db.Index(
-            'ix_calendar_patient_decision_patient_status',
-            'persona_id',
-            'decision',
-        ),
-        db.Index(
-            'uq_calendar_patient_decision_linked_event',
-            'google_event_id',
-            unique=True,
-            sqlite_where=sql_text("decision = 'linked'"),
-            postgresql_where=sql_text("decision = 'linked'"),
-        ),
-    )
-
-
-class RecapitoPersona(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    persona_id = db.Column(db.Integer, db.ForeignKey('persona.id', name='fk_recapito_persona_persona', ondelete='RESTRICT'), nullable=False)
-    tipo = db.Column(db.String(20), nullable=False)
-    valore = db.Column(db.String(254), nullable=False)
-    valore_normalizzato = db.Column(db.String(254), nullable=False)
-    principale = db.Column(db.Boolean, nullable=False, default=False, server_default=sql_false())
-    etichetta = db.Column(db.String(80), nullable=True)
-    creato_il = db.Column(db.DateTime, nullable=False, default=utc_now, server_default=db.func.current_timestamp())
-    archiviato_il = db.Column(db.DateTime, nullable=True)
-
-    persona = db.relationship('Persona', back_populates='recapiti')
-
-    __table_args__ = (
-        db.CheckConstraint("tipo IN ('telefono','email')", name='ck_recapito_persona_tipo'),
-        db.CheckConstraint(
-            'archiviato_il IS NULL OR principale = false',
-            name='ck_recapito_persona_archiviato_non_principale',
-        ),
-        db.UniqueConstraint(
-            'persona_id', 'tipo', 'valore_normalizzato',
-            name='uq_recapito_persona_valore',
-        ),
-        db.Index('ix_recapito_persona_persona_id', 'persona_id'),
-        db.Index('ix_recapito_persona_ricerca', 'tipo', 'valore_normalizzato'),
-        db.Index(
-            'uq_recapito_persona_principale_attivo',
-            'persona_id', 'tipo',
-            unique=True,
-            sqlite_where=sql_text('principale = 1 AND archiviato_il IS NULL'),
-            postgresql_where=sql_text('principale IS TRUE AND archiviato_il IS NULL'),
-        ),
-    )
-
-
-class PatientContactReview(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    patient_id = db.Column(db.Integer, db.ForeignKey('persona.id', ondelete='RESTRICT'), nullable=False, index=True)
-    contact_type = db.Column(db.String(20), nullable=False)
-    proposed_value = db.Column(db.String(254), nullable=False)
-    normalized_value = db.Column(db.String(254), nullable=False)
-    status = db.Column(db.String(20), nullable=False, default='pending', server_default='pending')
-    created_at = db.Column(db.DateTime, nullable=False, default=utc_now)
-    resolved_at = db.Column(db.DateTime)
-    resolved_by_admin_id = db.Column(db.Integer, db.ForeignKey('admin.id', ondelete='SET NULL'))
-    __table_args__ = (
-        db.CheckConstraint("contact_type IN ('telefono','email')", name='ck_contact_review_type'),
-        db.CheckConstraint("status IN ('pending','accepted','added','dismissed')", name='ck_contact_review_status'),
-        db.Index('uq_pending_patient_contact_review', 'patient_id', 'contact_type', 'normalized_value',
-                 unique=True, sqlite_where=sql_text("status = 'pending'"),
-                 postgresql_where=sql_text("status = 'pending'")),
-    )
-
-
-class RelazionePersona(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    persona_assistita_id = db.Column(db.Integer, db.ForeignKey('persona.id', name='fk_relazione_persona_assistita', ondelete='RESTRICT'), nullable=False)
-    persona_referente_id = db.Column(db.Integer, db.ForeignKey('persona.id', name='fk_relazione_persona_referente', ondelete='RESTRICT'), nullable=False)
-    ruolo = db.Column(db.String(30), nullable=False)
-    contatto_principale = db.Column(db.Boolean, nullable=False, default=False, server_default=sql_false())
-    referente_comunicazioni = db.Column(db.Boolean, nullable=False, default=False, server_default=sql_false())
-    referente_consensi = db.Column(db.Boolean, nullable=False, default=False, server_default=sql_false())
-    note = db.Column(db.Text, nullable=True)
-    stato = db.Column(db.String(20), nullable=False, default='attiva', server_default='attiva')
-    creato_il = db.Column(db.DateTime, nullable=False, default=utc_now, server_default=db.func.current_timestamp())
-    aggiornato_il = db.Column(db.DateTime, nullable=False, default=utc_now, onupdate=utc_now, server_default=db.func.current_timestamp())
-    archiviato_il = db.Column(db.DateTime, nullable=True)
-
-    persona_assistita = db.relationship('Persona', foreign_keys=[persona_assistita_id])
-    persona_referente = db.relationship('Persona', foreign_keys=[persona_referente_id])
-
-    __table_args__ = (
-        db.CheckConstraint('persona_assistita_id <> persona_referente_id', name='ck_relazione_persona_no_self'),
-        db.CheckConstraint(
-            "ruolo IN ('madre','padre','tutore','affidatario','caregiver','altro')",
-            name='ck_relazione_persona_ruolo',
-        ),
-        db.CheckConstraint("stato IN ('attiva','archiviata')", name='ck_relazione_persona_stato'),
-        db.CheckConstraint(
-            "(stato = 'attiva' AND archiviato_il IS NULL) OR "
-            "(stato = 'archiviata' AND archiviato_il IS NOT NULL)",
-            name='ck_relazione_persona_archiviazione_coerente',
-        ),
-        db.CheckConstraint(
-            "archiviato_il IS NULL OR "
-            "(contatto_principale = false AND referente_comunicazioni = false AND referente_consensi = false)",
-            name='ck_relazione_persona_archiviata_senza_ruoli_attivi',
-        ),
-        db.UniqueConstraint(
-            'persona_assistita_id', 'persona_referente_id', 'ruolo',
-            name='uq_relazione_persona',
-        ),
-        db.Index('ix_relazione_persona_assistita_id', 'persona_assistita_id'),
-        db.Index('ix_relazione_persona_referente_id', 'persona_referente_id'),
-        db.Index(
-            'uq_relazione_persona_contatto_principale_attivo',
-            'persona_assistita_id',
-            unique=True,
-            sqlite_where=sql_text("contatto_principale = 1 AND stato = 'attiva' AND archiviato_il IS NULL"),
-            postgresql_where=sql_text("contatto_principale IS TRUE AND stato = 'attiva' AND archiviato_il IS NULL"),
-        ),
-        db.Index(
-            'uq_relazione_persona_comunicazioni_attivo',
-            'persona_assistita_id',
-            unique=True,
-            sqlite_where=sql_text("referente_comunicazioni = 1 AND stato = 'attiva' AND archiviato_il IS NULL"),
-            postgresql_where=sql_text("referente_comunicazioni IS TRUE AND stato = 'attiva' AND archiviato_il IS NULL"),
-        ),
-    )
-
-
-class SegnalazioneDuplicato(db.Model):
-    """Storage minimo per una futura segnalazione di possibile duplicato.
-
-    PAZ-A1 conserva soltanto la coppia e il livello. Decisioni ``non_unire``/
-    ``fuso``, motivi e fingerprint vengono introdotti insieme al workflow di
-    deduplicazione, perché la loro semantica dipende dai dati confrontati.
-    """
-
-    id = db.Column(db.Integer, primary_key=True)
-    persona_a_id = db.Column(
-        db.Integer,
-        db.ForeignKey('persona.id', name='fk_segnalazione_duplicato_persona_a', ondelete='RESTRICT'),
-        nullable=False,
-    )
-    persona_b_id = db.Column(
-        db.Integer,
-        db.ForeignKey('persona.id', name='fk_segnalazione_duplicato_persona_b', ondelete='RESTRICT'),
-        nullable=False,
-    )
-    livello = db.Column(db.String(20), nullable=False)
-    creato_il = db.Column(db.DateTime, nullable=False, default=utc_now, server_default=db.func.current_timestamp())
-
-    __table_args__ = (
-        db.CheckConstraint('persona_a_id < persona_b_id', name='ck_segnalazione_duplicato_id_ordinati'),
-        db.CheckConstraint("livello IN ('forte','probabile')", name='ck_segnalazione_duplicato_livello'),
-        db.UniqueConstraint(
-            'persona_a_id', 'persona_b_id',
-            name='uq_segnalazione_duplicato_coppia',
-        ),
-        db.Index('ix_segnalazione_duplicato_persona_a_id', 'persona_a_id'),
-        db.Index('ix_segnalazione_duplicato_persona_b_id', 'persona_b_id'),
-    )
-
-
-class FusionePersona(db.Model):
-    """Header auditabile di una futura fusione già conclusa con successo.
-
-    PAZ-A1 non conserva snapshot o mappe JSON. Il dettaglio dei record spostati
-    sarà progettato insieme alla procedura transazionale di fusione, quando
-    potrà essere validato e testato end-to-end.
-    """
-
-    id = db.Column(db.Integer, primary_key=True)
-    persona_principale_id = db.Column(
-        db.Integer,
-        db.ForeignKey('persona.id', name='fk_fusione_persona_principale', ondelete='RESTRICT'),
-        nullable=False,
-    )
-    persona_secondaria_id = db.Column(
-        db.Integer,
-        db.ForeignKey('persona.id', name='fk_fusione_persona_secondaria', ondelete='RESTRICT'),
-        nullable=False,
-    )
-    operazione_id = db.Column(db.String(36), nullable=False)
-    stato = db.Column(db.String(20), nullable=False, default='applicata', server_default='applicata')
-    applicata_il = db.Column(db.DateTime, nullable=False, default=utc_now, server_default=db.func.current_timestamp())
-    annullata_il = db.Column(db.DateTime, nullable=True)
-    admin_id = db.Column(
-        db.Integer,
-        db.ForeignKey('admin.id', name='fk_fusione_persona_admin', ondelete='RESTRICT'),
-        nullable=False,
-    )
-
-    __table_args__ = (
-        db.CheckConstraint('persona_principale_id <> persona_secondaria_id', name='ck_fusione_persona_no_self'),
-        db.CheckConstraint("stato IN ('applicata','annullata')", name='ck_fusione_persona_stato'),
-        db.CheckConstraint(
-            "(stato = 'applicata' AND annullata_il IS NULL) OR "
-            "(stato = 'annullata' AND annullata_il IS NOT NULL)",
-            name='ck_fusione_persona_stato_temporale',
-        ),
-        db.UniqueConstraint('operazione_id', name='uq_fusione_persona_operazione_id'),
-        db.Index('ix_fusione_persona_principale_id', 'persona_principale_id'),
-        db.Index('ix_fusione_persona_secondaria_id', 'persona_secondaria_id'),
-    )
-
-
-def _prepare_persona_for_storage(mapper, connection, target):
-    target.nome = normalize_patient_name(target.nome)
-    target.cognome = normalize_patient_name(target.cognome)
-    target.codice_fiscale = normalize_tax_code(target.codice_fiscale)
-    target.sesso_anagrafico = validate_sex_code(target.sesso_anagrafico)
-
-
-def _prepare_recapito_for_storage(mapper, connection, target):
-    target.tipo = str(target.tipo or '').strip().casefold()
-    if target.tipo == 'telefono':
-        target.valore = str(target.valore or '').strip()
-        target.valore_normalizzato = normalize_phone_number(target.valore)
-    elif target.tipo == 'email':
-        target.valore = str(target.valore or '').strip()
-        target.valore_normalizzato = normalize_email_address(target.valore)
-    else:
-        raise ValueError('Tipo recapito non ammesso.')
-    if target.valore_normalizzato is None:
-        raise ValueError('Il recapito non può essere vuoto.')
-
-
-def _prepare_relazione_for_storage(mapper, connection, target):
-    target.ruolo = validate_relationship_role(target.ruolo)
-
-
-event.listen(Persona, 'before_insert', _prepare_persona_for_storage)
-event.listen(Persona, 'before_update', _prepare_persona_for_storage)
-event.listen(RecapitoPersona, 'before_insert', _prepare_recapito_for_storage)
-event.listen(RecapitoPersona, 'before_update', _prepare_recapito_for_storage)
-event.listen(RelazionePersona, 'before_insert', _prepare_relazione_for_storage)
-event.listen(RelazionePersona, 'before_update', _prepare_relazione_for_storage)
-
-
-class PercorsoAccompagnamento(db.Model):
-    reminder_emails = db.Column(db.JSON(none_as_null=True))
-    payment_price_cents = db.Column(db.Integer, nullable=True)
-    payment_due_percent = db.Column(db.Integer, nullable=True)
-    id = db.Column(db.Integer, primary_key=True)
-    titolo = db.Column(db.String(200), nullable=False)
-    slug = db.Column(db.String(120), unique=True, nullable=False)
-    descrizione = db.Column(db.Text, nullable=True)
-    capienza_coppie = db.Column(db.Integer, nullable=True)
-    luogo = db.Column(db.String(200), nullable=True)
-    contatti = db.Column(db.String(200), default='3806317175', nullable=True)
-    stato = db.Column(db.String(20), default='Aperto', nullable=False)
-    creato_il = db.Column(db.DateTime, default=utc_now)
-
-
-class IncontroAccompagnamento(db.Model):
-    end_time = db.Column(db.String(5))
-
-    @property
-    def duration_minutes(self):
-        if not self.end_time or not self.ora:
-            return 120
-        return int((datetime.strptime(self.end_time, '%H:%M') - datetime.strptime(self.ora, '%H:%M')).total_seconds() / 60)
-
-    id = db.Column(db.Integer, primary_key=True)
-    percorso_id = db.Column(db.Integer, db.ForeignKey('percorso_accompagnamento.id'), nullable=False)
-    numero = db.Column(db.Integer, nullable=False)
-    data = db.Column(db.String(20), nullable=False)
-    ora = db.Column(db.String(10), nullable=True)
-    professionista = db.Column(db.String(100), nullable=False)
-    tema = db.Column(db.String(200), nullable=False)
-    luogo = db.Column(db.String(200), nullable=True)
-    note = db.Column(db.Text, nullable=True)
-    creato_il = db.Column(db.DateTime, default=utc_now)
-    google_event_id = db.Column(db.String(255), nullable=True)
-    sincronizzazione = db.Column(db.String(30), default='da_sincronizzare', nullable=False, index=True)
-    archiviato_il = db.Column(db.DateTime, nullable=True, index=True)
-    percorso = db.relationship('PercorsoAccompagnamento', backref=db.backref('incontri', lazy=True, cascade='all, delete-orphan'))
-
-
-class IscrizioneCorso(db.Model):
-    academy_photo = db.deferred(db.Column(db.LargeBinary))
-    billing_details = db.Column(db.JSON(none_as_null=True), nullable=True)
-    id = db.Column(db.Integer, primary_key=True)
-    corso_id = db.Column(db.Integer, db.ForeignKey('corso.id'), nullable=True)
-    persona_id = db.Column(db.Integer, db.ForeignKey('persona_corso.id'), nullable=True)
-    persona_v2_id = db.Column(
-        db.Integer,
-        db.ForeignKey('persona.id', name='fk_iscrizione_corso_persona_v2', ondelete='RESTRICT'),
-        nullable=True,
-        index=True,
-    )
-    percorso_accompagnamento_id = db.Column(db.Integer, db.ForeignKey('percorso_accompagnamento.id'), nullable=True)
-    corso_tipo = db.Column(db.String(80), nullable=False)
-    corso_titolo = db.Column(db.String(200), nullable=False)
-    nome = db.Column(db.String(100), nullable=False)
-    telefono = db.Column(db.String(20), nullable=False)
-    email = db.Column(db.String(100), nullable=True)
-    codice_fiscale = db.Column(db.String(32), nullable=False)
-    data_corso = db.Column(db.String(255), nullable=True)
-    partecipazione = db.Column(db.String(100), nullable=True)
-    note = db.Column(db.Text, nullable=True)
-    dati_extra = db.Column(db.Text, nullable=True)
-    tipo_richiesta = db.Column(db.String(40), default='richiesta_iscrizione', nullable=False)
-    posti = db.Column(db.Integer, default=1, nullable=False)
-    consenso_privacy = db.Column(db.Boolean, default=False, nullable=False)
-    consenso_immagini = db.Column(db.Boolean, default=False, nullable=False)
-    consenso_dati_gravidanza = db.Column(db.Boolean, default=False, nullable=False)
-    consenso_dati_gravidanza_il = db.Column(db.DateTime, nullable=True)
-    informativa_terzi_consegnata_il = db.Column(db.DateTime, nullable=True)
-    informativa_terzi_destinatario = db.Column(db.String(160), nullable=True)
-    stato = db.Column(db.String(20), default='Nuova', nullable=False)
-    creato_il = db.Column(db.DateTime, default=utc_now)
-    scadenza_gestione = db.Column(db.DateTime, nullable=True, index=True)
-    posti_richiesti = db.Column(db.Integer, default=1, nullable=False)
-    token_lista_attesa = db.Column(db.String(96), unique=True, nullable=True, index=True)
-    invito_lista_attesa_il = db.Column(db.DateTime, nullable=True)
-    scadenza_invito_lista_attesa = db.Column(db.DateTime, nullable=True, index=True)
-    superamento_capienza_motivo = db.Column(db.Text, nullable=True)
-    archiviata_il = db.Column(db.DateTime, nullable=True, index=True)
-    dati_anonimizzati_il = db.Column(db.DateTime, nullable=True, index=True)
-    corso = db.relationship('Corso', backref=db.backref('iscrizioni', lazy=True))
-    persona = db.relationship('PersonaCorso', backref=db.backref('iscrizioni', lazy=True))
-    persona_v2 = db.relationship('Persona', foreign_keys=[persona_v2_id])
-    percorso_accompagnamento = db.relationship(
-        'PercorsoAccompagnamento',
-        backref=db.backref('iscrizioni', lazy=True)
-    )
-
-    def extra_dict(self):
-        if not self.dati_extra:
-            return {}
-        try:
-            return json.loads(self.dati_extra)
-        except json.JSONDecodeError:
-            return {}
-
-    @property
-    def autorizzazioni_immagini_attive(self):
-        return [
-            autorizzazione
-            for autorizzazione in self.autorizzazioni_immagini
-            if autorizzazione.revocato_il is None
-        ]
-
-
-class CourseRecoveryInvitation(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    source_registration_id = db.Column(db.Integer, db.ForeignKey('iscrizione_corso.id'), nullable=False, unique=True)
-    edition_id = db.Column(db.Integer, db.ForeignKey('corso.id'), nullable=False, index=True)
-    token = db.Column(db.String(96), nullable=False, unique=True)
-    seats = db.Column(db.Integer, nullable=False)
-    sent_at = db.Column(db.DateTime)
-    hold_until = db.Column(db.DateTime, index=True)
-    send_status = db.Column(db.String(30), nullable=False, default='Da contattare')
-    completed_registration_id = db.Column(db.Integer, db.ForeignKey('iscrizione_corso.id'), unique=True)
-
-
-class CourseReceipt(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    registration_id = db.Column(db.Integer, db.ForeignKey('iscrizione_corso.id'), nullable=False, index=True)
-    action = db.Column(db.String(20), nullable=False)
-    member = db.Column(db.String(10), nullable=False)
-    amount_cents = db.Column(db.Integer, nullable=False)
-    method = db.Column(db.String(20))
-    actor = db.Column(db.String(100), nullable=False)
-    created_at = db.Column(db.DateTime, nullable=False, default=utc_now)
-    corrects_id = db.Column(db.Integer, db.ForeignKey('course_receipt.id'), unique=True)
-    reason = db.Column(db.Text)
-    before = db.Column(db.JSON, nullable=False)
-    after = db.Column(db.JSON, nullable=False)
-
-
-class RichiestaAzienda(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    organizzazione = db.Column(db.String(160), nullable=False, index=True)
-    referente = db.Column(db.String(100), nullable=False, index=True)
-    telefono = db.Column(db.String(20), nullable=False)
-    email = db.Column(db.String(100), nullable=False, index=True)
-    tipo_organizzazione = db.Column(db.String(60), nullable=False)
-    corso_tipo = db.Column(db.String(80), nullable=False, index=True)
-    partecipanti_stimati = db.Column(db.Integer, nullable=True)
-    sede_preferita = db.Column(db.String(60), nullable=False)
-    periodo_preferito = db.Column(db.String(160), nullable=True)
-    note = db.Column(db.Text, nullable=True)
-    consenso_privacy = db.Column(db.Boolean, default=False, nullable=False)
-    stato = db.Column(db.String(30), default='Nuova', nullable=False, index=True)
-    scadenza_gestione = db.Column(db.DateTime, nullable=True, index=True)
-    corso_generato_id = db.Column(db.Integer, db.ForeignKey('corso.id'), nullable=True, index=True)
-    creato_il = db.Column(db.DateTime, default=utc_now, nullable=False, index=True)
-    aggiornato_il = db.Column(db.DateTime, default=utc_now, onupdate=utc_now, nullable=False)
-    archiviata_il = db.Column(db.DateTime, nullable=True, index=True)
-    dati_anonimizzati_il = db.Column(db.DateTime, nullable=True, index=True)
-    corso_generato = db.relationship(
-        'Corso',
-        foreign_keys=[corso_generato_id],
-        backref=db.backref('richiesta_azienda_origine', uselist=False),
-    )
-
-
-class AutorizzazioneImmagini(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    iscrizione_id = db.Column(
-        db.Integer,
-        db.ForeignKey('iscrizione_corso.id'),
-        nullable=False,
-        index=True,
-    )
-    soggetto_nome = db.Column(db.String(160), nullable=False)
-    soggetto_tipo = db.Column(db.String(20), nullable=False)
-    finalita_didattica = db.Column(db.Boolean, default=False, nullable=False)
-    finalita_informativa = db.Column(db.Boolean, default=False, nullable=False)
-    finalita_promozionale = db.Column(db.Boolean, default=False, nullable=False)
-    canale_sito = db.Column(db.Boolean, default=False, nullable=False)
-    canale_social = db.Column(db.Boolean, default=False, nullable=False)
-    canale_materiali = db.Column(db.Boolean, default=False, nullable=False)
-    primo_genitore_nome = db.Column(db.String(160), nullable=True)
-    secondo_genitore_nome = db.Column(db.String(160), nullable=True)
-    responsabilita_esclusiva = db.Column(db.Boolean, default=False, nullable=False)
-    versione_informativa = db.Column(db.String(20), nullable=False)
-    prestato_il = db.Column(db.DateTime, default=utc_now, nullable=False, index=True)
-    revocato_il = db.Column(db.DateTime, nullable=True, index=True)
-    note = db.Column(db.Text, nullable=True)
-    iscrizione = db.relationship(
-        'IscrizioneCorso',
-        backref=db.backref(
-            'autorizzazioni_immagini',
-            lazy=True,
-            cascade='all, delete-orphan',
-        ),
-    )
-
-
-class PresenzaAccompagnamento(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    iscrizione_id = db.Column(db.Integer, db.ForeignKey('iscrizione_corso.id'), nullable=False)
-    incontro_id = db.Column(db.Integer, db.ForeignKey('incontro_accompagnamento.id'), nullable=False)
-    presente = db.Column(db.Boolean, nullable=True)
-    note = db.Column(db.Text, nullable=True)
-    aggiornata_il = db.Column(db.DateTime, default=utc_now, onupdate=utc_now)
-    iscrizione = db.relationship('IscrizioneCorso', backref=db.backref('presenze_accompagnamento', lazy=True))
-    incontro = db.relationship('IncontroAccompagnamento', backref=db.backref('presenze', lazy=True))
-
-
-class RegistroEvento(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    categoria = db.Column(db.String(40), nullable=False, index=True)
-    esito = db.Column(db.String(20), nullable=False, default='info', index=True)
-    messaggio = db.Column(db.Text, nullable=False)
-    entita_tipo = db.Column(db.String(80), nullable=True, index=True)
-    entita_id = db.Column(db.Integer, nullable=True, index=True)
-    dettagli = db.Column(db.Text, nullable=True)
-    creato_il = db.Column(db.DateTime, default=utc_now, index=True)
-    risolto_il = db.Column(db.DateTime, nullable=True, index=True)
-    nota_risoluzione = db.Column(db.Text, nullable=True)
-
-    def dettagli_dict(self):
-        if not self.dettagli:
-            return {}
-        try:
-            return json.loads(self.dettagli)
-        except json.JSONDecodeError:
-            return {}
-
-
-class AttivitaAdmin(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    titolo = db.Column(db.String(180), nullable=False)
-    stato = db.Column(db.String(20), default='Aperta', nullable=False, index=True)
-    scadenza = db.Column(db.DateTime, nullable=False, index=True)
-    entita_tipo = db.Column(db.String(40), nullable=True, index=True)
-    entita_id = db.Column(db.Integer, nullable=True, index=True)
-    note = db.Column(db.Text, nullable=True)
-    creata_il = db.Column(db.DateTime, default=utc_now, nullable=False)
-    aggiornata_il = db.Column(db.DateTime, default=utc_now, onupdate=utc_now, nullable=False)
-
-
-class NotaAdmin(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    entita_tipo = db.Column(db.String(40), nullable=False, index=True)
-    entita_id = db.Column(db.Integer, nullable=False, index=True)
-    testo = db.Column(db.Text, nullable=False)
-    creata_il = db.Column(db.DateTime, default=utc_now, nullable=False, index=True)
-    aggiornata_il = db.Column(db.DateTime, default=utc_now, onupdate=utc_now, nullable=False)
-
-
-class EmailOperativa(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    entita_tipo = db.Column(db.String(40), nullable=True, index=True)
-    entita_id = db.Column(db.Integer, nullable=True, index=True)
-    destinatario = db.Column(db.String(255), nullable=False)
-    oggetto = db.Column(db.String(255), nullable=False)
-    corpo = db.Column(db.Text, nullable=False)
-    stato = db.Column(db.String(20), nullable=False, index=True)
-    errore = db.Column(db.Text, nullable=True)
-    inviata_il = db.Column(db.DateTime, nullable=True, index=True)
-    creata_il = db.Column(db.DateTime, default=utc_now, nullable=False)
-    scade_il = db.Column(db.DateTime, nullable=False, index=True)
-
-
-class PropostaSlot(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    token = db.Column(db.String(96), unique=True, nullable=False, index=True)
-    entita_tipo = db.Column(db.String(40), nullable=False, index=True)
-    entita_id = db.Column(db.Integer, nullable=False, index=True)
-    data_proposta = db.Column(db.String(20), nullable=False)
-    ora_proposta = db.Column(db.String(10), nullable=False)
-    durata_minuti = db.Column(db.Integer, nullable=False, default=30)
-    stato = db.Column(db.String(20), nullable=False, default='Inviata', index=True)
-    scade_il = db.Column(db.DateTime, nullable=False, index=True)
-    creata_il = db.Column(db.DateTime, default=utc_now, nullable=False)
-    accettata_il = db.Column(db.DateTime, nullable=True)
 
 
 def can_receive_slot_proposal(booking):
@@ -2884,80 +1978,6 @@ def revoke_obsolete_slot_proposals(mapper, connection, booking):
         connection.execute(pending_slot_revocation(booking))
 
 
-class BloccoAgenda(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    titolo = db.Column(db.String(160), nullable=False)
-    data = db.Column(db.String(20), nullable=False, index=True)
-    ora = db.Column(db.String(10), nullable=False)
-    durata_minuti = db.Column(db.Integer, nullable=False, default=30)
-    note = db.Column(db.Text, nullable=True)
-    google_event_id = db.Column(db.String(255), nullable=True)
-    sincronizzazione = db.Column(db.String(30), default='da_sincronizzare', nullable=False, index=True)
-    creato_il = db.Column(db.DateTime, default=utc_now, nullable=False, index=True)
-    archiviato_il = db.Column(db.DateTime, nullable=True, index=True)
-
-
-class RegistroModifica(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    azione = db.Column(db.String(80), nullable=False, index=True)
-    entita_tipo = db.Column(db.String(40), nullable=False, index=True)
-    entita_id = db.Column(db.Integer, nullable=False, index=True)
-    dettagli = db.Column(db.Text, nullable=True)
-    admin_id = db.Column(db.Integer, db.ForeignKey('admin.id'), nullable=True)
-    creato_il = db.Column(db.DateTime, default=utc_now, nullable=False, index=True)
-
-
-class CollegamentoPersona(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    persona_id = db.Column(db.Integer, db.ForeignKey('persona_corso.id'), nullable=False, index=True)
-    entita_tipo = db.Column(db.String(40), nullable=False, index=True)
-    entita_id = db.Column(db.Integer, nullable=False, index=True)
-    creato_il = db.Column(db.DateTime, default=utc_now, nullable=False)
-    persona = db.relationship('PersonaCorso', backref=db.backref('collegamenti_pratiche', lazy=True))
-    __table_args__ = (db.UniqueConstraint('entita_tipo', 'entita_id', name='uq_collegamento_persona_pratica'),)
-
-
-class ConsensoPrivacyPaziente(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    persona_id = db.Column(db.Integer, db.ForeignKey('persona_corso.id'), nullable=True, index=True)
-    persona_v2_id = db.Column(
-        db.Integer,
-        db.ForeignKey(
-            'persona.id',
-            name='fk_consenso_privacy_paziente_persona_v2',
-            ondelete='RESTRICT',
-        ),
-        nullable=True,
-        index=True,
-    )
-    entita_tipo = db.Column(db.String(40), nullable=False, index=True)
-    entita_id = db.Column(db.Integer, nullable=False, index=True)
-    accettato = db.Column(db.Boolean, default=False, nullable=False)
-    accettato_il = db.Column(db.DateTime, nullable=True)
-    creato_il = db.Column(db.DateTime, default=utc_now, nullable=False)
-    persona = db.relationship(
-        'PersonaCorso',
-        backref=db.backref('consensi_privacy', lazy=True, cascade='all, delete-orphan'),
-    )
-    persona_v2 = db.relationship(
-        'Persona',
-        foreign_keys=[persona_v2_id],
-        backref=db.backref('consensi_privacy_v2', lazy=True),
-    )
-    __table_args__ = (
-        db.CheckConstraint(
-            '(persona_id IS NOT NULL AND persona_v2_id IS NULL) OR '
-            '(persona_id IS NULL AND persona_v2_id IS NOT NULL)',
-            name='ck_consenso_privacy_paziente_un_solo_modello',
-        ),
-        db.UniqueConstraint(
-            'entita_tipo',
-            'entita_id',
-            name='uq_consenso_privacy_pratica',
-        ),
-    )
-
-
 def registra_evento(categoria, esito, messaggio, entita_tipo=None, entita_id=None, dettagli=None):
     """Registra un evento operativo senza interrompere il flusso principale."""
     try:
@@ -2974,7 +1994,7 @@ def registra_evento(categoria, esito, messaggio, entita_tipo=None, entita_id=Non
         return evento
     except Exception as errore:
         db.session.rollback()
-        logger.error(f'>>> Impossibile registrare evento operativo: {errore}', exc_info=True)
+        logger.error(f'>>> Impossibile registrare evento operativo: {safe_error_label(errore)}', exc_info=True)
         return None
 
 
@@ -3034,18 +2054,22 @@ def _invia_email_tracciata(msg, entita_tipo=None, entita_id=None, *, commit_befo
         db.session.commit()
     else:
         db.session.flush()
+    submitted = False
     try:
         mail.send(msg)
+        submitted = True
         record.stato = 'soppressa' if app.config.get('MAIL_SUPPRESS_SEND') else 'inviata'
         record.inviata_il = utc_now()
         db.session.commit()
         return True
     except Exception as errore:
+        if not submitted and isinstance(errore, (ConnectionRefusedError, smtplib.SMTPConnectError)):
+            agenda_delivery.mark_connection_rejected()
         if not commit_before_send:
             db.session.rollback()
             raise
         record.stato = 'fallita'
-        record.errore = str(errore)
+        record.errore = safe_error_label(errore)
         db.session.commit()
         raise
 
@@ -3487,6 +2511,14 @@ def _recupera_evento_calendar_esistente(tipo, entita_id):
     return corrispondenze[0] if corrispondenze else None
 
 
+def _open_calendar_actions(entity, entity_id):
+    return AgendaDelivery.query.filter(
+        AgendaDelivery.entity == entity, AgendaDelivery.entity_id == entity_id,
+        AgendaDelivery.action.in_(agenda_delivery.CALENDAR_ACTIONS),
+        AgendaDelivery.state.in_(['pending', 'sending', 'review']),
+    )
+
+
 def riallinea_calendar_automaticamente():
     """Riprova le sincronizzazioni fallite senza sovrascrivere anomalie esterne."""
     stati_da_riprovare = ('da_sincronizzare', 'errore', 'mancante')
@@ -3494,7 +2526,8 @@ def riallinea_calendar_automaticamente():
 
     for tipo, modello, deve_esistere, _ in _modelli_sincronizzabili():
         candidati = modello.query.filter(
-            modello.sincronizzazione.in_(stati_da_riprovare)
+            modello.sincronizzazione.in_(stati_da_riprovare),
+            ~_open_calendar_actions(tipo, modello.id).exists(),
         ).all()
         for entita in candidati:
             if not deve_esistere(entita):
@@ -3519,7 +2552,7 @@ def riallinea_calendar_automaticamente():
                     'Errore imprevisto durante il riallineamento automatico Calendar.',
                     tipo,
                     entita.id,
-                    {'errore': str(errore)},
+                    {'errore': safe_error_label(errore)},
                 )
             if riuscito:
                 risultato['riusciti'] += 1
@@ -3658,11 +2691,11 @@ def riconcilia_calendario():
                     risultato['mancanti'] += 1
                     continue
                 risultato['errore'] = f'Errore Calendar: {type(errore).__name__}'
-                registra_evento('google_calendar', 'errore', 'Riconciliazione Calendar interrotta da un errore API.', tipo, entita.id, {'errore': str(errore)})
+                registra_evento('google_calendar', 'errore', 'Riconciliazione Calendar interrotta da un errore API.', tipo, entita.id, {'errore': safe_error_label(errore)})
                 return risultato
             except Exception as errore:
                 risultato['errore'] = f'Errore Calendar: {type(errore).__name__}'
-                registra_evento('google_calendar', 'errore', 'Riconciliazione Calendar interrotta.', tipo, entita.id, {'errore': str(errore)})
+                registra_evento('google_calendar', 'errore', 'Riconciliazione Calendar interrotta.', tipo, entita.id, {'errore': safe_error_label(errore)})
                 return risultato
 
             if not isinstance(remoto, dict):
@@ -3725,10 +2758,17 @@ def _riconciliazione_admin_se_necessaria(adesso_monotonic=None):
             _ultima_riconciliazione_admin = adesso
 
 
-def _segna_riconciliazione_admin_fresca():
-    global _ultima_riconciliazione_admin
+def _segna_riconciliazione_admin_fresca(result=None):
+    global _ultima_riconciliazione_admin, _last_reconciliation_error
     with _lock_riconciliazione_admin:
         _ultima_riconciliazione_admin = time.monotonic()
+        if result is not None:
+            _last_reconciliation_error = result.get('errore')
+
+
+def _last_reconciliation_status():
+    with _lock_riconciliazione_admin:
+        return _last_reconciliation_error
 
 
 def _dettagli_anomalia_calendar(tipo, entita):
@@ -4091,7 +3131,7 @@ def _record_calendar_read_status(context, issue=None, patient_id=None):
         db.session.commit()
 
 
-def _calendar_global_search(query, requested_page):
+def _calendar_global_search(query, requested_page, *, record_diagnostics=False):
     state = {
         'items': [],
         'page': 1,
@@ -4106,12 +3146,14 @@ def _calendar_global_search(query, requested_page):
         events, partial = _calendar_list_all_events(query)
     except CalendarReadUnavailable:
         logger.warning('>>> Ricerca amministrativa Calendar non disponibile.', exc_info=True)
-        _record_calendar_read_status('global_search', issue='unavailable')
+        if record_diagnostics:
+            _record_calendar_read_status('global_search', issue='unavailable')
         state['unavailable'] = True
         return state
 
     site_event_ids = _site_calendar_event_ids()
-    _queue_orphan_site_calendar_events(events, site_event_ids)
+    if record_diagnostics:
+        _queue_orphan_site_calendar_events(events, site_event_ids)
     decisions = {
         decision.google_event_id: decision
         for decision in CalendarPatientDecision.query.filter_by(decision='linked').all()
@@ -4141,14 +3183,15 @@ def _calendar_global_search(query, requested_page):
         'total': total,
         'partial': partial,
     })
-    _record_calendar_read_status(
-        'global_search',
-        issue='partial' if partial else None,
-    )
+    if record_diagnostics:
+        _record_calendar_read_status(
+            'global_search',
+            issue='partial' if partial else None,
+        )
     return state
 
 
-def _calendar_patient_history(patient, requested_page):
+def _calendar_patient_history(patient, requested_page, *, record_diagnostics=False):
     state = {
         'linked': [],
         'candidates': [],
@@ -4177,11 +3220,12 @@ def _calendar_patient_history(patient, requested_page):
         calendar_id, service = _calendar_read_service()
     except CalendarReadUnavailable:
         logger.warning('>>> Storico Calendar del paziente non disponibile.', exc_info=True)
-        _record_calendar_read_status(
-            'patient_history',
-            issue='unavailable',
-            patient_id=patient.id,
-        )
+        if record_diagnostics:
+            _record_calendar_read_status(
+                'patient_history',
+                issue='unavailable',
+                patient_id=patient.id,
+            )
         state['unavailable'] = True
         return state
 
@@ -4203,7 +3247,8 @@ def _calendar_patient_history(patient, requested_page):
             partial = True
 
     site_event_ids = _site_calendar_event_ids()
-    _queue_orphan_site_calendar_events(events, site_event_ids)
+    if record_diagnostics:
+        _queue_orphan_site_calendar_events(events, site_event_ids)
     linked_globally = {
         decision.google_event_id: decision.persona_id
         for decision in CalendarPatientDecision.query.filter_by(decision='linked').all()
@@ -4254,11 +3299,12 @@ def _calendar_patient_history(patient, requested_page):
         'candidate_total': total,
         'partial': partial,
     })
-    _record_calendar_read_status(
-        'patient_history',
-        issue='partial' if partial else None,
-        patient_id=patient.id,
-    )
+    if record_diagnostics:
+        _record_calendar_read_status(
+            'patient_history',
+            issue='partial' if partial else None,
+            patient_id=patient.id,
+        )
     return state
 
 
@@ -4380,7 +3426,13 @@ def _agenda_operativa(data_inizio, data_fine):
 
 @login_manager.user_loader
 def load_user(user_id):
-    return db.session.get(Admin, int(user_id))
+    try:
+        admin_id = int(user_id)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not 0 < admin_id <= 2_147_483_647:
+        return None
+    return db.session.get(Admin, admin_id)
 
 
 def _intervallo_locale(data_str, ora, durata_minuti):
@@ -4451,14 +3503,60 @@ def slot_occupato_db(
     """Controlla sovrapposizioni con prestazioni, call e corsi salvati."""
     try:
         intervallo_richiesto = _intervallo_locale(data_str, ora, durata_minuti)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
         return True
 
     if lock:
-        lock_booking_interval(data_str, ora, durata_minuti)
+        lock_agenda_writer(db.session, Appuntamento.__table__)
 
+    days = agenda_dates(intervallo_richiesto)
+    if individual_booking_conflict(intervallo_richiesto, days, ignore_call_id, ignore_appuntamento_id):
+        return True
+
+    corsi = Corso.query.filter(Corso.data.in_(days), Corso.stato != 'Annullato').all()
+    for corso in corsi:
+        if not corso.ora:
+            if _intervalli_si_sovrappongono(intervallo_richiesto, _intervallo_locale(corso.data, '00:00', 1440)):
+                return True
+            continue
+        durata = int((corso.durata_ore or DURATA_CORSO_DEFAULT_ORE) * 60)
+        if _intervalli_si_sovrappongono(
+            intervallo_richiesto,
+            _intervallo_locale(corso.data, corso.ora, durata),
+        ):
+            return True
+
+    meetings = IncontroAccompagnamento.query.filter(
+        IncontroAccompagnamento.data.in_(days), IncontroAccompagnamento.archiviato_il.is_(None),
+    ).all()
+    for meeting in meetings:
+        interval = _intervallo_locale(meeting.data, meeting.ora or '09:00', meeting.duration_minutes)
+        if _intervalli_si_sovrappongono(intervallo_richiesto, interval):
+            return True
+
+    blocchi = BloccoAgenda.query.filter(
+        BloccoAgenda.data.in_(days),
+        BloccoAgenda.archiviato_il.is_(None),
+    ).all()
+    for blocco in blocchi:
+        if _intervalli_si_sovrappongono(
+            intervallo_richiesto,
+            _intervallo_locale(blocco.data, blocco.ora, blocco.durata_minuti),
+        ):
+            return True
+    return False
+
+
+def agenda_dates(interval):
+    # A previous evening's booking may end after midnight.
+    start, end = interval
+    first = start.date() - timedelta(days=1) if start.date() > date.min else date.min
+    return [first.isoformat(), start.date().isoformat(), end.date().isoformat()]
+
+
+def individual_booking_conflict(intervallo_richiesto, days, ignore_call_id=None, ignore_appuntamento_id=None):
     appuntamenti_query = Appuntamento.query.filter(
-        Appuntamento.data == data_str,
+        Appuntamento.data.in_(days),
         Appuntamento.stato != 'Annullato',
         Appuntamento.archiviato_il.is_(None),
     )
@@ -4476,7 +3574,7 @@ def slot_occupato_db(
             return True
 
     call_query = CallSonno.query.filter(
-        CallSonno.data == data_str,
+        CallSonno.data.in_(days),
         CallSonno.stato != 'Annullata',
         CallSonno.archiviata_il.is_(None),
     )
@@ -4489,34 +3587,86 @@ def slot_occupato_db(
         ):
             return True
 
-    corsi = Corso.query.filter(Corso.data == data_str, Corso.stato != 'Annullato').all()
-    for corso in corsi:
-        if not corso.ora:
-            return True
-        durata = int((corso.durata_ore or DURATA_CORSO_DEFAULT_ORE) * 60)
-        if _intervalli_si_sovrappongono(
-            intervallo_richiesto,
-            _intervallo_locale(corso.data, corso.ora, durata),
-        ):
-            return True
-
-    meetings = IncontroAccompagnamento.query.filter_by(data=data_str, archiviato_il=None).all()
-    for meeting in meetings:
-        interval = _intervallo_locale(meeting.data, meeting.ora or '09:00', meeting.duration_minutes)
-        if _intervalli_si_sovrappongono(intervallo_richiesto, interval):
-            return True
-
-    blocchi = BloccoAgenda.query.filter(
-        BloccoAgenda.data == data_str,
-        BloccoAgenda.archiviato_il.is_(None),
-    ).all()
-    for blocco in blocchi:
-        if _intervalli_si_sovrappongono(
-            intervallo_richiesto,
-            _intervallo_locale(blocco.data, blocco.ora, blocco.durata_minuti),
-        ):
-            return True
     return False
+
+
+def check_admin_schedule(item):
+    """Preserve parallel group activities, but protect individual bookings."""
+    if isinstance(item, Corso):
+        if item.stato == 'Annullato':
+            return
+        duration = int((item.durata_ore or DURATA_CORSO_DEFAULT_ORE) * 60) if item.ora else 1440
+        start = item.ora or '00:00'
+    elif isinstance(item, IncontroAccompagnamento):
+        duration, start = item.duration_minutes, item.ora or '09:00'
+    else:
+        duration, start = item.durata_minuti, item.ora
+    try:
+        interval = _intervallo_locale(item.data, start, duration)
+    except (TypeError, ValueError, OverflowError):
+        abort(400, description='Verifica data e ora dell’attività.')
+    with db.session.no_autoflush:
+        if individual_booking_conflict(interval, agenda_dates(interval)):
+            db.session.rollback()
+            abort(409, description='L’intervallo si sovrappone a un appuntamento o a una call.')
+
+
+def _commit_agenda_update(records, expected_snapshot, is_allowed, apply_change, *, batch, actions):
+    def save_and_enqueue():
+        result = apply_change()
+        selected = actions(result) if callable(actions) else actions
+        batch.enqueue(records[0], *selected)
+        return result
+
+    return commit_agenda_change(
+        db.session, Appuntamento.__table__, records, expected_snapshot,
+        is_allowed, save_and_enqueue,
+    )
+
+
+@app.errorhandler(AgendaBusyError)
+def handle_agenda_busy(_error):
+    message = 'Agenda momentaneamente occupata. Riprova tra poco.'
+    if request.endpoint in {
+        'sposta_appuntamento_agenda_admin', 'update_appointment_from_week_admin',
+        'cancel_appointment_from_week_admin',
+    }:
+        return jsonify({'ok': False, 'message': message}), 503
+    return message, 503
+
+
+def _send_agenda_action(record, action):
+    if action == 'sync':
+        return _sincronizza_entita_admin(type(record).__name__, record)
+    if isinstance(record, CallSonno):
+        if action == 'move':
+            return invia_email_conferma_call_sonno(record, modificata=True)
+        handlers = {
+            'confirm': invia_email_conferma_call_sonno,
+            'receipt': invia_email_ricezione_call_sonno,
+            'alert': invia_email_alert_call_sonno,
+            'cancel': invia_email_annullamento_call_sonno,
+            'delete': elimina_evento_calendario_call_sonno,
+        }
+    else:
+        handlers = {
+            'confirm': invia_email_conferma,
+            'move': invia_email_spostamento,
+            'alert': invia_email_nuova_prenotazione,
+            'cancel': invia_email_annullamento,
+            'delete': elimina_evento_calendario,
+        }
+    return handlers[action](record)
+
+
+def _run_agenda_effect(batch, action):
+    return agenda_delivery.deliver(batch.key, action, _send_agenda_action)
+
+
+def recover_agenda_deliveries():
+    with app.test_request_context('/', base_url=app.config.get('PUBLIC_BASE_URL') or 'http://localhost'):
+        if not showcase_enabled():
+            return agenda_delivery.recover(_send_agenda_action)
 
 
 # ─── INIZIALIZZAZIONE DATABASE ───
@@ -4611,7 +3761,7 @@ def _valida_email_reale():
         if isinstance(mittente, (tuple, list)) and len(mittente) == 2
         else str(mittente)
     )
-    if 'info@scstudioinfermieristico.it' not in indirizzo_mittente:
+    if parseaddr(indirizzo_mittente)[1].lower() != 'info@scstudioinfermieristico.it':
         raise RuntimeError('MAIL_DEFAULT_SENDER deve usare la casella Zimbra approvata.')
 
 
@@ -4633,12 +3783,10 @@ def valida_configurazione_runtime():
     if app.config.get('PUBLIC_SITE_MODE') not in {'full', 'showcase'}:
         raise RuntimeError('PUBLIC_SITE_MODE deve essere full o showcase.')
     ambiente = app.config.get('APP_ENV')
+    valida_configurazione_staging()
+    validate_runtime_profile(config_name, ambiente)
     if ambiente not in {'staging', 'production'}:
         return
-
-    valida_configurazione_staging()
-    if config_name != 'production':
-        raise RuntimeError('Staging e produzione richiedono FLASK_ENV=production.')
     if app.config.get('SECRET_KEY_IS_EPHEMERAL') or len(app.config.get('SECRET_KEY', '')) < 32:
         raise RuntimeError('Configurare una SECRET_KEY stabile di almeno 32 caratteri.')
     database_url = app.config.get('SQLALCHEMY_DATABASE_URI', '')
@@ -4655,6 +3803,10 @@ def valida_configurazione_runtime():
     valori_presenti = [valore for valore in valori_segreti if valore]
     if len(valori_presenti) != len(set(valori_presenti)):
         raise RuntimeError('Usare segreti distinti per sessione, amministratore e staging.')
+
+    public_base_url = app.config.get('PUBLIC_BASE_URL')
+    if public_base_url and not valid_https_origin(public_base_url):
+        raise RuntimeError('PUBLIC_BASE_URL deve essere un’origine HTTPS senza percorso.')
 
     if ambiente == 'staging':
         integrazioni_reali = app.config.get('STAGING_LIVE_INTEGRATIONS')
@@ -4678,18 +3830,8 @@ def valida_configurazione_runtime():
     if app.config.get('MAIL_SUPPRESS_SEND'):
         raise RuntimeError('La produzione richiede MAIL_SUPPRESS_SEND=false.')
     _valida_integrazioni_reali()
-    public_base_url = app.config.get('PUBLIC_BASE_URL')
     if not public_base_url:
         raise RuntimeError('La produzione richiede PUBLIC_BASE_URL esplicita.')
-    parsed_public_url = urlsplit(public_base_url)
-    if (
-        parsed_public_url.scheme != 'https'
-        or not parsed_public_url.netloc
-        or parsed_public_url.path not in {'', '/'}
-        or parsed_public_url.query
-        or parsed_public_url.fragment
-    ):
-        raise RuntimeError('PUBLIC_BASE_URL deve essere un’origine HTTPS senza percorso.')
 
 
 def inizializza_amministratore():
@@ -4926,9 +4068,8 @@ def proteggi_staging():
     username = app.config['STAGING_AUTH_USERNAME']
     password = app.config['STAGING_AUTH_PASSWORD']
     credenziali_valide = (
-        auth is not None
-        and secrets.compare_digest(auth.username or '', username)
-        and secrets.compare_digest(auth.password or '', password)
+        auth is not None and auth.type == 'basic'
+        and basic_credentials_match(auth.username, auth.password, username, password)
     )
     if credenziali_valide:
         return None
@@ -4942,13 +4083,7 @@ def proteggi_staging():
 @app.after_request
 def applica_header_sicurezza_risposta(response):
     # Le URL con token privati non devono finire in cache, indici o Referer.
-    private_token_prefixes = (
-        '/offerta-sonno/',
-        '/questionario-sonno/',
-        '/proposta-slot/',
-        '/lista-attesa/',
-    )
-    if request.path.startswith(private_token_prefixes):
+    if request.path.startswith(PRIVATE_TOKEN_PREFIXES):
         response.headers['Cache-Control'] = 'no-store, private, max-age=0'
         response.headers['Pragma'] = 'no-cache'
         response.headers['Expires'] = '0'
@@ -5078,7 +4213,7 @@ def invia_email_ricezione_call_sonno(call):
         _invia_email_tracciata(msg, 'CallSonno', call.id)
         return True
     except Exception as errore:
-        registra_evento('email', 'errore', 'Email ricezione call sonno non inviata.', 'CallSonno', call.id, {'errore': str(errore)})
+        registra_evento('email', 'errore', 'Email ricezione call sonno non inviata.', 'CallSonno', call.id, {'errore': safe_error_label(errore)})
         return False
 
 
@@ -5102,7 +4237,7 @@ def invia_email_alert_call_sonno(call):
         _invia_email_tracciata(msg, 'CallSonno', call.id)
         return True
     except Exception as errore:
-        registra_evento('email', 'errore', 'Email alert call sonno non inviata allo studio.', 'CallSonno', call.id, {'errore': str(errore)})
+        registra_evento('email', 'errore', 'Email alert call sonno non inviata allo studio.', 'CallSonno', call.id, {'errore': safe_error_label(errore)})
         return False
 
 
@@ -5146,7 +4281,7 @@ def invia_email_conferma_call_sonno(call, modificata=False):
         _invia_email_tracciata(msg, 'CallSonno', call.id)
         return True
     except Exception as errore:
-        registra_evento('email', 'errore', 'Email conferma call sonno non inviata.', 'CallSonno', call.id, {'errore': str(errore)})
+        registra_evento('email', 'errore', 'Email conferma call sonno non inviata.', 'CallSonno', call.id, {'errore': safe_error_label(errore)})
         return False
 
 
@@ -5164,7 +4299,7 @@ def invia_email_annullamento_call_sonno(call):
         _invia_email_tracciata(msg, 'CallSonno', call.id)
         return True
     except Exception as errore:
-        registra_evento('email', 'errore', 'Email annullamento call sonno non inviata.', 'CallSonno', call.id, {'errore': str(errore)})
+        registra_evento('email', 'errore', 'Email annullamento call sonno non inviata.', 'CallSonno', call.id, {'errore': safe_error_label(errore)})
         return False
 
 
@@ -5196,7 +4331,7 @@ def invia_email_offerta_sonno(call):
             'Email proposta consulenza sonno non inviata.',
             'CallSonno',
             call.id,
-            {'errore': str(errore)},
+            {'errore': safe_error_label(errore)},
         )
         return False
 
@@ -5272,7 +4407,7 @@ def invia_email_questionario_sonno(call):
         _invia_email_tracciata(msg, 'CallSonno', call.id)
         return True
     except Exception as errore:
-        registra_evento('email', 'errore', 'Email questionario sonno non inviata.', 'CallSonno', call.id, {'errore': str(errore)})
+        registra_evento('email', 'errore', 'Email questionario sonno non inviata.', 'CallSonno', call.id, {'errore': safe_error_label(errore)})
         return False
 
 
@@ -5298,7 +4433,7 @@ def invia_email_alert_questionario_sonno_compilato(call):
             'Email di notifica del questionario compilato non inviata allo Studio.',
             'CallSonno',
             call.id,
-            {'errore': str(errore)},
+            {'errore': safe_error_label(errore)},
         )
         return False
 
@@ -5333,7 +4468,7 @@ def invia_email_promemoria_call_sonno(call, ore_prima):
             f'Email promemoria call sonno {ore_prima}h non inviata.',
             'CallSonno',
             call.id,
-            {'errore': str(errore)},
+            {'errore': safe_error_label(errore)},
         )
         return False
 
@@ -5364,7 +4499,7 @@ def invia_email_conferma(appuntamento):
         return True
     except Exception as e:
         logger.error('>>> Errore invio email conferma (%s).', type(e).__name__)
-        registra_evento('email', 'errore', 'Email di conferma appuntamento non inviata.', 'Appuntamento', appuntamento.id, {'errore': str(e)})
+        registra_evento('email', 'errore', 'Email di conferma appuntamento non inviata.', 'Appuntamento', appuntamento.id, {'errore': safe_error_label(e)})
         return False
 
 
@@ -5393,7 +4528,7 @@ def invia_email_spostamento(appuntamento):
         return True
     except Exception as e:
         logger.error('>>> Errore invio email spostamento (%s).', type(e).__name__)
-        registra_evento('email', 'errore', 'Email di spostamento appuntamento non inviata.', 'Appuntamento', appuntamento.id, {'errore': str(e)})
+        registra_evento('email', 'errore', 'Email di spostamento appuntamento non inviata.', 'Appuntamento', appuntamento.id, {'errore': safe_error_label(e)})
         return False
 
 
@@ -5421,7 +4556,7 @@ def invia_email_annullamento(appuntamento):
         return True
     except Exception as e:
         logger.error('>>> Errore invio email annullamento (%s).', type(e).__name__)
-        registra_evento('email', 'errore', 'Email di annullamento appuntamento non inviata.', 'Appuntamento', appuntamento.id, {'errore': str(e)})
+        registra_evento('email', 'errore', 'Email di annullamento appuntamento non inviata.', 'Appuntamento', appuntamento.id, {'errore': safe_error_label(e)})
         return False
 
 
@@ -5450,7 +4585,7 @@ def invia_email_nuova_prenotazione(appuntamento):
         return True
     except Exception as e:
         logger.error('>>> Errore invio email alert (%s).', type(e).__name__)
-        registra_evento('email', 'errore', 'Email alert nuova prenotazione non inviata allo studio.', 'Appuntamento', appuntamento.id, {'errore': str(e)})
+        registra_evento('email', 'errore', 'Email alert nuova prenotazione non inviata allo studio.', 'Appuntamento', appuntamento.id, {'errore': safe_error_label(e)})
         return False
 
 
@@ -5502,7 +4637,7 @@ def invia_email_esito_riallineamento_calendar(risultato):
             'email',
             'errore',
             'Email esito riallineamento Calendar non inviata.',
-            dettagli={'errore': str(errore)},
+            dettagli={'errore': safe_error_label(errore)},
         )
         return False
 
@@ -5543,7 +4678,7 @@ def invia_email_alert_nuova_iscrizione(iscrizione):
         return True
     except Exception as e:
         logger.error('>>> Errore invio email alert corso (%s).', type(e).__name__)
-        registra_evento('email', 'errore', 'Email alert iscrizione corso non inviata allo studio.', 'IscrizioneCorso', iscrizione.id, {'errore': str(e)})
+        registra_evento('email', 'errore', 'Email alert iscrizione corso non inviata allo studio.', 'IscrizioneCorso', iscrizione.id, {'errore': safe_error_label(e)})
         return False
 
 
@@ -5564,7 +4699,7 @@ def _invia_email_partecipante_corso(iscrizione, subject, body, failure_message):
             failure_message,
             'IscrizioneCorso',
             iscrizione.id,
-            {'errore': str(errore)},
+            {'errore': safe_error_label(errore)},
         )
         return False
 
@@ -5813,7 +4948,7 @@ def invia_email_richiesta_azienda(richiesta):
                 'Email relativa alla richiesta azienda non inviata.',
                 'RichiestaAzienda',
                 richiesta.id,
-                {'errore': str(errore)},
+                {'errore': safe_error_label(errore)},
             )
     return riuscite == len(messaggi)
 
@@ -5859,7 +4994,7 @@ def invia_email_iscrizione_accompagnamento(iscrizione, percorso):
         return True
     except Exception as e:
         logger.error('>>> Errore invio email conferma percorso (%s).', type(e).__name__)
-        registra_evento('email', 'errore', 'Email conferma percorso accompagnamento non inviata.', 'IscrizioneCorso', iscrizione.id, {'errore': str(e)})
+        registra_evento('email', 'errore', 'Email conferma percorso accompagnamento non inviata.', 'IscrizioneCorso', iscrizione.id, {'errore': safe_error_label(e)})
         return False
 
 
@@ -5885,7 +5020,7 @@ def invia_email_alert_iscrizione_accompagnamento(iscrizione, percorso):
         return True
     except Exception as e:
         logger.error('>>> Errore invio email alert percorso (%s).', type(e).__name__)
-        registra_evento('email', 'errore', 'Email alert percorso accompagnamento non inviata allo studio.', 'IscrizioneCorso', iscrizione.id, {'errore': str(e)})
+        registra_evento('email', 'errore', 'Email alert percorso accompagnamento non inviata allo studio.', 'IscrizioneCorso', iscrizione.id, {'errore': safe_error_label(e)})
         return False
 
 
@@ -5929,7 +5064,7 @@ def invia_email_ricordo_24h(appuntamento):
     except Exception as e:
         db.session.rollback()
         logger.error('>>> Errore invio email ricordo 24h (%s).', type(e).__name__)
-        registra_evento('email', 'errore', 'Email promemoria 24h non inviata.', 'Appuntamento', appuntamento.id, {'errore': str(e)})
+        registra_evento('email', 'errore', 'Email promemoria 24h non inviata.', 'Appuntamento', appuntamento.id, {'errore': safe_error_label(e)})
         return False
 
 
@@ -6035,11 +5170,32 @@ def esegui_riconciliazione_con_contesto():
     with app.app_context():
         riallineamento = riallinea_calendar_automaticamente()
         riconciliazione = riconcilia_calendario()
-        _segna_riconciliazione_admin_fresca()
+        _segna_riconciliazione_admin_fresca(riconciliazione)
         return {
             'riallineamento': riallineamento,
             'riconciliazione': riconciliazione,
         }
+
+
+def run_appointment_completion():
+    with app.app_context():
+        return complete_elapsed_appointments(
+            db.session, Appuntamento, RegistroModifica,
+            now=local_now(),
+            interval_end=lambda item: _intervallo_locale(
+                item.data, item.ora, item.duration_minutes or DURATA_SLOT_MINUTI,
+            )[1],
+        )
+
+
+@app.cli.command('complete-appointments')
+def complete_appointments_command():
+    """Complete elapsed appointments without external service calls."""
+    try:
+        count = run_appointment_completion()
+    except AgendaBusyError:
+        raise click.ClickException('Agenda momentaneamente occupata. Riprova.') from None
+    click.echo(f'Appuntamenti conclusi: {count}')
 
 
 def esegui_manutenzione_admin_con_contesto():
@@ -6242,140 +5398,6 @@ def esegui_promemoria_richieste_con_contesto():
         genera_promemoria_richieste()
         send_course_reminders()
         send_open_day_reminders(local_now())
-
-
-# Pianifica il controllo dei promemoria per eseguirlo ogni ora.
-#
-# Protezioni:
-# - Non parte affatto durante i test (TESTING=True), per non inviare email
-#   né lasciare thread in background attivi dopo la fine della test suite.
-# - Non parte due volte in sviluppo: con `debug=True`, Werkzeug avvia un
-#   processo "reloader" che riesegue l'intero modulo in un sottoprocesso.
-#   Senza questo controllo, sia il processo padre che quello riavviato
-#   registrano e avviano il proprio scheduler, con il risultato di due
-#   promemoria 24h duplicati per ogni appuntamento (visibile in app.log
-#   come doppio "Scheduler started").
-if (
-    not app.config.get('TESTING')
-    and os.environ.get('DISABLE_SCHEDULER', '').lower() not in {'1', 'true', 'yes'}
-    and (not app.debug or os.environ.get('WERKZEUG_RUN_MAIN') == 'true')
-):
-    scheduler.add_job(
-        func=esegui_ricordi_24h_con_contesto,
-        trigger="interval",
-        hours=1,
-        id='ricordi_24h_job',
-        name='Controllo e invio ricordi 24h',
-        replace_existing=True
-    )
-    scheduler.add_job(
-        func=esegui_promemoria_call_sonno_con_contesto,
-        trigger="interval",
-        minutes=15,
-        id='promemoria_call_sonno_job',
-        name='Controllo promemoria call sonno 24h e 2h',
-        replace_existing=True,
-    )
-    scheduler.add_job(func=run_questionnaire_reminders, trigger='cron', minute='*',
-                      id='course_questionnaire_reminders', replace_existing=True, max_instances=1)
-    scheduler.add_job(
-        func=esegui_promemoria_richieste_con_contesto,
-        trigger='interval',
-        hours=1,
-        id='promemoria_richieste_job',
-        name='Promemoria richieste operative scadute',
-        replace_existing=True,
-    )
-    scheduler.add_job(
-        func=esegui_riconciliazione_con_contesto,
-        trigger='interval',
-        hours=1,
-        id='riconciliazione_calendar_job',
-        name='Riallineamento e riconciliazione oraria Google Calendar',
-        replace_existing=True,
-    )
-    scheduler.add_job(
-        func=esegui_manutenzione_admin_con_contesto,
-        trigger='interval',
-        days=1,
-        id='manutenzione_admin_job',
-        name='Conservazione privacy e pulizia email operative',
-        replace_existing=True,
-    )
-    scheduler.start()
-
-@app.route('/da-dove-parto')
-def da_dove_parto():
-    """Orientamento non clinico verso i flussi pubblici già approvati."""
-    return render_template('da_dove_parto.html')
-
-
-
-# ─── PAGINE SITO ───
-
-@app.route('/')
-def homepage():
-    if showcase_enabled():
-        return render_template('homepage.html', corsi=[])
-    oggi = local_today().isoformat()
-    corsi = Corso.query.filter(
-        Corso.data >= oggi,
-        Corso.stato == 'Aperto',
-    ).order_by(Corso.data, Corso.ora).all()
-    return render_template('homepage.html', corsi=corsi)
-
-
-@app.route('/chi-sono')
-def chi_siamo():
-    return render_template('chi_siamo.html')
-
-
-@app.route('/faq')
-def faq():
-    if showcase_enabled():
-        shared_topics = {'durata-corsi', 'disostruzione-pediatrica-tagli-sicuri',
-                         'consulenze-online-presenza', 'dove-si-trova-studio'}
-        items = [
-            {'id': 'interesse-online', 'question': 'Posso prenotare dal sito?',
-             'answer': 'In questo momento il sito raccoglie richieste di informazioni e interesse. I moduli non prenotano appuntamenti, non iscrivono ai corsi e non riservano posti.',
-             'link_href': url_for('iscrizione_corsi'), 'link_text': 'Scopri i corsi'},
-            {'id': 'ricontatto', 'question': 'Cosa succede dopo l’invio?',
-             'answer': 'Lo studio riceve i tuoi recapiti e ti ricontatta per chiarire la richiesta e valutare le possibilità. Non sono richiesti pagamenti dal modulo di interesse.'},
-            {'id': 'informazioni-prestazioni', 'question': 'Come chiedo informazioni sulle prestazioni?',
-             'answer': 'Consulta le prestazioni e lascia i tuoi recapiti nel modulo dedicato. Non inviare referti o informazioni sanitarie nel modulo.',
-             'link_href': url_for('prestazioni', _anchor='interesse'), 'link_text': 'Lascia il tuo interesse'},
-            *(item for item in FAQ_ITEMS if item['id'] in shared_topics),
-        ]
-        return render_template('faq.html', faq_items=items)
-    items = [dict(item, answer=item['answer'].replace('serie di 9 incontri', 'serie di 9+1 incontri') + ' Uno dei nove incontri è con Libreria Origami. Il decimo appuntamento si svolge presso Farmacia Russo.')
-             if item['id'] == 'durata-corsi' else item for item in FAQ_ITEMS]
-    return render_template('faq.html', faq_items=items)
-
-
-@app.route('/prestazioni-infermieristiche')
-def prestazioni():
-    return render_template(
-        'prestazioni_infermieristiche.html',
-        prestazioni_categorie=PRESTAZIONI_CATEGORIE,
-        prestazioni_totale=len(SERVIZI_PRENOTABILI),
-        studio_map_embed_src=STUDIO_MAP_EMBED_SRC,
-        studio_map_link=STUDIO_MAP_LINK,
-    )
-
-
-@app.route('/corso-accompagnamento-nascita')
-def prima_della_nascita():
-    return render_template('prima_della_nascita.html')
-
-
-@app.route('/prima-della-nascita')
-def prima_della_nascita_legacy():
-    return redirect(url_for('prima_della_nascita'), code=301)
-
-
-@app.route('/consulenze-online')
-def consulenze_online():
-    return render_template('consulenze_online.html')
 
 
 def _email_valida(email):
@@ -6662,44 +5684,6 @@ def _possibili_duplicati_persona(persona):
         RecapitoPersona.archiviato_il.is_(None),
         tuple_(RecapitoPersona.tipo, RecapitoPersona.valore_normalizzato).in_(contatti),
     ).distinct().order_by(Persona.id).all()
-
-
-def _patient_practices(persona):
-    """Return v2 links plus the read-only legacy history mapped by PAZ-A2."""
-    records = []
-    seen = set()
-
-    def add_record(record_type, record):
-        key = (record_type, record.id)
-        if key not in seen:
-            seen.add(key)
-            records.append((record_type, record))
-
-    for record_type, items in (
-        ('Appuntamento', Appuntamento.query.filter_by(persona_id=persona.id).all()),
-        ('CallSonno', CallSonno.query.filter_by(persona_id=persona.id).all()),
-        ('IscrizioneCorso', IscrizioneCorso.query.filter_by(persona_v2_id=persona.id).all()),
-    ):
-        for record in items:
-            add_record(record_type, record)
-
-    if persona.legacy_persona_corso_id:
-        for record in IscrizioneCorso.query.filter_by(
-            persona_id=persona.legacy_persona_corso_id,
-        ).all():
-            add_record('IscrizioneCorso', record)
-        for link in CollegamentoPersona.query.filter_by(
-            persona_id=persona.legacy_persona_corso_id,
-        ).all():
-            if link.entita_tipo not in {'Appuntamento', 'CallSonno'}:
-                continue
-            record = _entita_admin(
-                link.entita_tipo,
-                link.entita_id,
-            )
-            if record is not None:
-                add_record(link.entita_tipo, record)
-    return records
 
 
 def _storico_persona_admin(persona):
@@ -7222,8 +6206,7 @@ def _render_richiesta_azienda_error(messaggio):
 def richiesta_azienda():
     """Raccoglie richieste organizzative senza usare il modulo individuale."""
     if request.method == 'POST':
-        token = session.pop('_csrf_token', None)
-        if not token or token != request.form.get('_csrf_token'):
+        if not validate_csrf_token(consume=True):
             return _render_richiesta_azienda_error('Richiesta non valida. Riprova.')
 
         organizzazione = request.form.get('organizzazione', '').strip()
@@ -7296,11 +6279,6 @@ def richiesta_azienda():
     )
 
 
-@app.route('/aziende-e-gruppi/conferma')
-def richiesta_azienda_conferma():
-    return render_template('conferma_richiesta_azienda.html')
-
-
 def interest_topics():
     if showcase_enabled():
         return COURSE_INTEREST_TOPICS
@@ -7324,8 +6302,7 @@ def course_interest():
 
 def _handle_course_interest(topic_key=None):
     if request.method == 'POST':
-        token = session.pop('_csrf_token', None)
-        if not token or token != request.form.get('_csrf_token'):
+        if not validate_csrf_token(consume=True):
             return _render_course_interest_error('Richiesta non valida. Riprova.')
 
         name = request.form.get('nome', '').strip()
@@ -7385,11 +6362,6 @@ def _handle_course_interest(topic_key=None):
     )
 
 
-@app.route('/iscrizione-corsi/interesse/conferma')
-def course_interest_confirmation():
-    return render_template('conferma_interesse_corsi.html')
-
-
 @app.route('/iscrizione-corsi/<corso_tipo>', methods=['GET', 'POST'])
 @limiter.limit("5 per minute", methods=['POST'])
 def iscrizione_corso(corso_tipo):
@@ -7417,8 +6389,7 @@ def iscrizione_corso(corso_tipo):
         if not corso['has_open_dates']:
             # Old open pages must not collect enrollment data for a callback.
             return _handle_course_interest(corso['interest_topic'])
-        token = session.pop('_csrf_token', None)
-        if not token or token != request.form.get('_csrf_token'):
+        if not validate_csrf_token(consume=True):
             return _render_iscrizione_con_errore(corso_tipo, 'Richiesta non valida. Riprova.')
 
         sandbox_payment_requested = request.form.get('payment_method') == 'nexi_sandbox'
@@ -7765,13 +6736,6 @@ def iscrizione_corsi():
     )
 
 
-@app.route('/iscrizione-corsi/conferma')
-def conferma_iscrizione_corso():
-    return render_template(
-        'conferma_iscrizione_corso.html',
-        lista_attesa=request.args.get('lista_attesa') == '1',
-    )
-
 
 @app.route('/iscrizione-accompagnamento/<slug>', methods=['GET', 'POST'])
 @limiter.limit("5 per minute", methods=['POST'])
@@ -7781,11 +6745,6 @@ def iscrizione_accompagnamento_privata(slug):
         return render_template('errore.html', titolo='Iscrizioni presso lo studio',
                                messaggio='Per iscriverti al percorso completo contatta lo studio. Nessun dato è stato salvato.'), 410
     return redirect(url_for('prima_della_nascita'), code=303)
-
-
-@app.route('/iscrizione-accompagnamento/conferma')
-def conferma_iscrizione_accompagnamento():
-    return render_template('conferma_iscrizione_accompagnamento.html')
 
 
 def _orari_call_occupati(data_str, ignore_call_id=None, ignore_google_event_id=None):
@@ -7813,8 +6772,7 @@ def prenota_call_sonno():
         'orari_call': ORARI_CALL_SONNO,
     }
     if request.method == 'POST':
-        token = session.pop('_csrf_token', None)
-        if not token or token != request.form.get('_csrf_token'):
+        if not validate_csrf_token(consume=True):
             flash('Richiesta non valida. Riprova.', 'error')
             return render_template(
                 'prenota_call_sonno.html', form_data=request.form, **template_context
@@ -7866,7 +6824,7 @@ def prenota_call_sonno():
         if not orario_call_prenotabile(data_scelta, ora):
             errori.append('Scegli un giorno lavorativo e uno degli orari disponibili.')
         elif (
-            slot_occupato_db(data_scelta, ora, BLOCCO_CALL_SONNO_MINUTI, lock=True)
+            slot_occupato_db(data_scelta, ora, BLOCCO_CALL_SONNO_MINUTI)
             or intervallo_occupato_da_calendario(data_scelta, ora, BLOCCO_CALL_SONNO_MINUTI)
         ):
             errori.append('Questo orario non è più disponibile. Scegline un altro.')
@@ -7901,11 +6859,25 @@ def prenota_call_sonno():
             scadenza_gestione=prossima_scadenza_lavorativa(),
             **utm,
         )
-        db.session.add(nuova_call)
-        db.session.commit()
-        crea_o_aggiorna_evento_calendario_call_sonno(nuova_call)
-        invia_email_ricezione_call_sonno(nuova_call)
-        invia_email_alert_call_sonno(nuova_call)
+        try:
+            batch = agenda_delivery.DeliveryBatch()
+            reserved = reserve_new_booking(
+                db.session, Appuntamento.__table__, nuova_call,
+                lambda: slot_occupato_db(data_scelta, ora, BLOCCO_CALL_SONNO_MINUTI),
+                interval_lock=lambda: lock_booking_interval(data_scelta, ora, BLOCCO_CALL_SONNO_MINUTI),
+                prepare=lambda: batch.enqueue(nuova_call, 'sync', 'receipt', 'alert'),
+            )
+        except AgendaBusyError:
+            flash('Agenda momentaneamente occupata. Riprova tra poco.', 'error')
+            return render_template('prenota_call_sonno.html', form_data=request.form,
+                                   **template_context), 503
+        if not reserved:
+            flash('Questo orario non è più disponibile. Scegline un altro.', 'error')
+            return render_template('prenota_call_sonno.html', form_data=request.form,
+                                   **template_context)
+        _run_agenda_effect(batch, 'sync')
+        _run_agenda_effect(batch, 'receipt')
+        _run_agenda_effect(batch, 'alert')
         session['ultima_call_sonno'] = nuova_call.id
         return redirect(url_for('conferma_call_sonno'))
 
@@ -7916,13 +6888,6 @@ def prenota_call_sonno():
     return render_template(
         'prenota_call_sonno.html', form_data=form_data, **template_context
     )
-
-
-@app.route('/prenota-call-sonno/conferma')
-def conferma_call_sonno():
-    call_id = session.get('ultima_call_sonno')
-    call = db.session.get(CallSonno, call_id) if call_id else None
-    return render_template('conferma_call_sonno.html', call=call)
 
 
 @app.route('/api/orari-call-sonno/<data_str>')
@@ -7954,8 +6919,7 @@ def questionario_sonno(token):
         return render_template('questionario_sonno_completato.html', call=call)
 
     if request.method == 'POST':
-        csrf = session.pop('_csrf_token', None)
-        if not csrf or csrf != request.form.get('_csrf_token'):
+        if not validate_csrf_token(consume=True):
             flash('Richiesta non valida. Riprova.', 'error')
             return render_template('questionario_sonno.html', call=call, form_data=request.form, formule_sonno=FORMULE_SONNO)
         if not request.form.get('consenso_dati_sanitari'):
@@ -8003,6 +6967,7 @@ def questionario_sonno(token):
 def _panoramica_corsi(corsi):
     iscrizioni_per_corso = defaultdict(list)
     corso_ids = [corso.id for corso in corsi]
+    holds = course_recovery_service['holds_by_course'](corso_ids)
     if corso_ids:
         iscrizioni = IscrizioneCorso.query.filter(
             IscrizioneCorso.corso_id.in_(corso_ids)
@@ -8022,7 +6987,9 @@ def _panoramica_corsi(corsi):
             i for i in attive
             if i.tipo_richiesta in ['richiesta_iscrizione', 'iscrizione_effettiva']
         ]
-        posti_attivi = _posti_attivi_corso(corso.id)
+        posti_attivi = holds.get(corso.id, 0) + active_course_seats(
+            iscrizioni_corso, _posti_iscrizione_da_partecipazione,
+        )
         posti_confermati = sum(
             iscrizione.posti
             if iscrizione.posti is not None
@@ -8057,8 +7024,7 @@ def _panoramica_corsi(corsi):
 def prenota():
     if request.method == 'POST':
         # Protezione CSRF
-        token = session.pop('_csrf_token', None)
-        if not token or token != request.form.get('_csrf_token'):
+        if not validate_csrf_token(consume=True):
             flash('Richiesta non valida. Riprova.', 'error')
             return render_template('prenota.html', form_data=request.form)
 
@@ -8141,7 +7107,7 @@ def prenota():
         # cui qualcuno invii comunque la richiesta (bypassando il JS, o per
         # una prenotazione fatta nel frattempo da un altro utente).
         gia_occupato_db = slot_occupato_db(
-            data_scelta, ora, DURATA_SLOT_MINUTI, lock=True
+            data_scelta, ora, DURATA_SLOT_MINUTI
         )
         gia_occupato_calendario = ora in orari_occupati_da_calendario(data_scelta)
         if gia_occupato_db or gia_occupato_calendario:
@@ -8165,30 +7131,24 @@ def prenota():
             consenso_privacy=True,
             scadenza_gestione=prossima_scadenza_lavorativa(),
         )
-        db.session.add(nuovo)
-        db.session.commit()
-        invia_email_nuova_prenotazione(nuovo)
+        try:
+            batch = agenda_delivery.DeliveryBatch()
+            reserved = reserve_new_booking(
+                db.session, Appuntamento.__table__, nuovo,
+                lambda: slot_occupato_db(data_scelta, ora, DURATA_SLOT_MINUTI),
+                interval_lock=lambda: lock_booking_interval(data_scelta, ora, DURATA_SLOT_MINUTI),
+                prepare=lambda: batch.enqueue(nuovo, 'alert'),
+            )
+        except AgendaBusyError:
+            flash('Agenda momentaneamente occupata. Riprova tra poco.', 'error')
+            return render_template('prenota.html', form_data=request.form), 503
+        if not reserved:
+            flash('Questo orario non è più disponibile. Scegline un altro.')
+            return render_template('prenota.html', form_data=request.form)
+        _run_agenda_effect(batch, 'alert')
         return redirect(url_for('conferma'))
 
     return render_template('prenota.html')
-
-
-@app.route('/conferma')
-def conferma():
-    return render_template('conferma.html')
-
-
-@app.route('/privacy')
-def privacy():
-    return render_template('privacy.html')
-
-
-@app.route('/condizioni-iscrizione-corsi')
-def condizioni_iscrizione_corsi():
-    return render_template(
-        'condizioni_iscrizione_corsi.html', terms_sections=COURSE_TERMS_SECTIONS,
-        terms_version=COURSE_TERMS_VERSION if showcase_enabled() else catalog.VERSION, terms_updated_label=COURSE_TERMS_UPDATED_LABEL if showcase_enabled() else catalog.UPDATED_LABEL,
-    )
 
 
 @app.route('/condizioni-baby-first-aid', defaults={'activity': 'baby-first-aid'})
@@ -8203,16 +7163,6 @@ def activity_course_terms(activity):
         abort(404)
     document = current_course_document(course_type)
     return render_template('activity_course_terms.html', document=document)
-
-
-@app.route('/condizioni-consulenza-sonno')
-def condizioni_consulenza_sonno():
-    return render_template(
-        'condizioni_consulenza_sonno.html',
-        terms_sections=SLEEP_TERMS_SECTIONS,
-        terms_version=SLEEP_TERMS_VERSION,
-        terms_updated_label=SLEEP_TERMS_UPDATED_LABEL,
-    )
 
 
 payment_sandbox = register_payment_sandbox(
@@ -8308,8 +7258,7 @@ def offerta_sonno(token):
         if not valid:
             flash('La proposta non è più valida. Contatta lo Studio per ricevere un nuovo collegamento.', 'error')
             return render_offer(request.form, 410)
-        csrf = session.pop('_csrf_token', None)
-        if not csrf or csrf != request.form.get('_csrf_token'):
+        if not validate_csrf_token(consume=True):
             flash('Richiesta non valida. Riprova.', 'error')
             return render_offer(request.form, 400)
 
@@ -8405,19 +7354,25 @@ def login():
         return redirect(url_for('admin'))
     if request.method == 'POST':
         # Protezione CSRF
-        token = session.pop('_csrf_token', None)
-        if not token or token != request.form.get('_csrf_token'):
+        if not validate_csrf_token(consume=True):
             flash('Richiesta non valida. Riprova.', 'error')
             return render_template('login.html')
-        username = request.form['username']
-        password = request.form['password']
+        username = request.form.get('username', '')
+        password = request.form.get('password', '')
+        if not valid_login_fields(username, password):
+            flash('Username o password errati.')
+            return render_template('login.html')
         utente = Admin.query.filter_by(username=username).first()
-        if utente and check_password_hash(utente.password, password):
+        password_valid = check_password_hash(
+            utente.password if utente else _DUMMY_ADMIN_HASH, password,
+        )
+        if utente and password_valid:
+            # Discard anonymous session state before crossing the auth boundary.
+            session.clear()
             login_user(utente, remember=False)
             session.permanent = True
-            session.pop('conflitti_calendar_rimandati', None)
-            next_page = request.args.get('next')
-            if is_safe_redirect_target(next_page):
+            next_page = safe_redirect_path(request.args.get('next'), request.host_url)
+            if next_page is not None:
                 return redirect(next_page)
             return redirect(url_for('admin'))
         else:
@@ -8440,136 +7395,13 @@ def logout():
 @app.route('/admin')
 @login_required
 def admin():
-    esito_controllo_calendar = _riconciliazione_admin_se_necessaria()
+    errore_controllo_calendar = _last_reconciliation_status()
     oggi = local_today().strftime('%Y-%m-%d')
     filtro = request.args.get('filtro', 'in_attesa')
 
-    # Gli appuntamenti confermati già trascorsi diventano conclusi; lo stato
-    # resta sempre correggibile dalla scheda pratica.
-    adesso_locale = local_now()
-    for elemento in Appuntamento.query.filter_by(stato='Confermato').all():
-        try:
-            fine = _intervallo_locale(
-                elemento.data,
-                elemento.ora,
-                elemento.duration_minutes or DURATA_SLOT_MINUTI,
-            )[1]
-        except (TypeError, ValueError):
-            continue
-        if fine < adesso_locale:
-            elemento.stato = 'Concluso'
-            db.session.add(RegistroModifica(
-                azione='stato_automatico',
-                entita_tipo='Appuntamento',
-                entita_id=elemento.id,
-                dettagli=json.dumps(
-                    {'da': 'Confermato', 'a': 'Concluso'},
-                    ensure_ascii=False,
-                ),
-                admin_id=current_user.id,
-            ))
-    db.session.commit()
-
-    vista_agenda = request.args.get('vista', 'settimana')
-    if vista_agenda not in {'giorno', 'settimana', 'mese'}:
-        vista_agenda = 'settimana'
-    mese_richiesto = request.args.get('mese', '').strip()
-    try:
-        if vista_agenda == 'mese' and mese_richiesto:
-            data_agenda = datetime.strptime(mese_richiesto, '%Y-%m').date().replace(day=1)
-        else:
-            data_agenda = datetime.strptime(request.args.get('data', oggi), '%Y-%m-%d').date()
-    except ValueError:
-        data_agenda = local_today()
-    if vista_agenda == 'mese':
-        inizio_agenda = data_agenda.replace(day=1)
-        ultimo_giorno = calendar_module.monthrange(inizio_agenda.year, inizio_agenda.month)[1]
-        fine_agenda = inizio_agenda.replace(day=ultimo_giorno)
-        agenda_precedente = (inizio_agenda - timedelta(days=1)).replace(day=1)
-        agenda_successiva = (fine_agenda + timedelta(days=1)).replace(day=1)
-    elif vista_agenda == 'settimana':
-        # La settimana amministrativa è sempre lunedì-domenica, come un'agenda
-        # professionale: una data nel mezzo della settimana resta solo l'ancora
-        # usata per individuare il periodo.
-        inizio_agenda = data_agenda - timedelta(days=data_agenda.weekday())
-        fine_agenda = inizio_agenda + timedelta(days=6)
-        agenda_precedente = inizio_agenda - timedelta(days=7)
-        agenda_successiva = inizio_agenda + timedelta(days=7)
-    else:
-        inizio_agenda = data_agenda
-        fine_agenda = data_agenda
-        agenda_precedente = inizio_agenda - timedelta(days=1)
-        agenda_successiva = inizio_agenda + timedelta(days=1)
-    agenda = _agenda_operativa(inizio_agenda, fine_agenda)
-    if vista_agenda == 'settimana':
-        # La posizione iniziale degli eventi viene calcolata anche lato server.
-        # In questo modo gli eventi restano nella fascia oraria corretta anche
-        # se il JavaScript del drag & drop non viene eseguito o viene caricato
-        # in ritardo. Il JS può poi aggiornare gli stessi valori durante il drag.
-        inizio_griglia_minuti = 7 * 60
-        fine_griglia_minuti = 22 * 60
-        durata_griglia_minuti = fine_griglia_minuti - inizio_griglia_minuti
-        for evento_agenda in agenda:
-            inizio_evento_minuti = (
-                evento_agenda['inizio'].hour * 60
-                + evento_agenda['inizio'].minute
-            )
-            durata_evento_minuti = max(
-                1,
-                int(
-                    (
-                        evento_agenda['fine'] - evento_agenda['inizio']
-                    ).total_seconds() // 60
-                ),
-            )
-            evento_agenda['week_duration_minutes'] = durata_evento_minuti
-            fine_evento_minuti = inizio_evento_minuti + durata_evento_minuti
-            inizio_visibile = max(
-                inizio_griglia_minuti,
-                inizio_evento_minuti,
-            )
-            fine_visibile = min(
-                fine_griglia_minuti,
-                fine_evento_minuti,
-            )
-            evento_agenda['week_top_percent'] = (
-                (inizio_visibile - inizio_griglia_minuti)
-                / durata_griglia_minuti * 100
-            )
-            evento_agenda['week_height_percent'] = max(
-                (fine_visibile - inizio_visibile)
-                / durata_griglia_minuti * 100,
-                1.8,
-            )
-            evento_agenda['week_hidden'] = (
-                fine_evento_minuti <= inizio_griglia_minuti
-                or inizio_evento_minuti >= fine_griglia_minuti
-            )
-    agenda_per_giorno = defaultdict(list)
-    for evento_agenda in agenda:
-        agenda_per_giorno[evento_agenda['inizio'].date()].append(evento_agenda)
-    giorni_agenda = (
-        [inizio_agenda + timedelta(days=offset) for offset in range(7)]
-        if vista_agenda == 'settimana'
-        else []
+    agenda_context = build_agenda_context(
+        request.args, local_today(), MESI_ITALIANI, _agenda_operativa,
     )
-    calendario_mese = []
-    if vista_agenda == 'mese':
-        for settimana in calendar_module.Calendar(firstweekday=0).monthdatescalendar(
-            inizio_agenda.year,
-            inizio_agenda.month,
-        ):
-            calendario_mese.append([
-                {
-                    'data': giorno,
-                    'nel_mese': giorno.month == inizio_agenda.month,
-                    'oggi': giorno == local_today(),
-                    'eventi': agenda_per_giorno.get(giorno, []),
-                }
-                for giorno in settimana
-
-            ])
-    etichetta_mese = f'{MESI_ITALIANI[inizio_agenda.month - 1]} {inizio_agenda.year}'
     richieste_admin = []
     for elemento in Appuntamento.query.filter(Appuntamento.stato == 'In attesa', Appuntamento.archiviato_il.is_(None)).all():
         richieste_admin.append({'tipo': 'Appuntamento', 'id': elemento.id, 'nome': elemento.nome, 'oggetto': elemento.servizio, 'scadenza': elemento.scadenza_gestione, 'stato': elemento.stato})
@@ -8613,19 +7445,6 @@ def admin():
     mostra_modal_conflitti = bool(
         conflitti_calendar_chiavi - conflitti_rimandati
     )
-    fine_settimana = (local_today() + timedelta(days=7)).isoformat()
-    corsi_settimana = Corso.query.filter(
-        Corso.data.between(oggi, fine_settimana),
-        Corso.stato != 'Annullato',
-        Corso.archiviato_il.is_(None),
-    ).all()
-    posti_corsi_settimana = sum(_posti_attivi_corso(corso.id) for corso in corsi_settimana)
-    capienza_corsi_settimana = sum(corso.capienza_massima or 0 for corso in corsi_settimana)
-    funnel_sonno = {
-        'in_attesa': CallSonno.query.filter_by(stato='In attesa').count(),
-        'confermate': CallSonno.query.filter_by(stato='Confermata').count(),
-        'concluse': CallSonno.query.filter_by(stato='Conclusa').count(),
-    }
 
     ricerca = request.args.get('q', '').strip()
     filtro_pazienti = request.args.get('stato_paziente', 'attiva').strip()
@@ -8648,38 +7467,11 @@ def admin():
     ).filter(
         Persona.dati_anonimizzati_il.is_(None),
     )
-    pazienti_metriche_lista = pazienti_base_query.all()
     pending_contact_patient_ids = set(db.session.scalars(
         db.select(PatientContactReview.patient_id).where(PatientContactReview.status == 'pending')).all())
-    pazienti_attivi = [
-        paziente for paziente in pazienti_metriche_lista
-        if paziente.stato == 'attiva'
-    ]
-    proprietari_recapiti = defaultdict(set)
-    for paziente in pazienti_attivi:
-        for recapito in paziente.recapiti:
-            if recapito.archiviato_il is None and recapito.valore_normalizzato:
-                proprietari_recapiti[
-                    (recapito.tipo, recapito.valore_normalizzato)
-                ].add(paziente.id)
-    pazienti_in_collisione = {
-        paziente_id
-        for proprietari in proprietari_recapiti.values()
-        if len(proprietari) > 1
-        for paziente_id in proprietari
-    }
-    metriche_pazienti = {
-        'totali': len(pazienti_attivi),
-        'da_verificare': sum(
-            1 for paziente in pazienti_attivi
-            if paziente.anagrafica_da_verificare or paziente.id in pending_contact_patient_ids
-        ),
-        'recapiti_incompleti': sum(
-            1 for paziente in pazienti_attivi
-            if not paziente.telefono or not paziente.email
-        ),
-        'collisioni': len(pazienti_in_collisione),
-    }
+    metriche_pazienti, pazienti_in_collisione = patient_metrics(
+        pazienti_base_query.filter(Persona.stato == 'attiva').all(), pending_contact_patient_ids,
+    )
     pazienti_query = pazienti_base_query
     if filtro_pazienti == 'verifica':
         pazienti_query = pazienti_query.filter(
@@ -8737,33 +7529,9 @@ def admin():
     )
     for paziente in pazienti:
         paziente._numero_pratiche_precaricato = practice_counts.get(paziente.id, 0)
-    # Query gli appuntamenti in base al filtro
-    if filtro == 'in_attesa':
-        appuntamenti = Appuntamento.query.filter(
-            Appuntamento.stato == 'In attesa'
-        ).order_by(Appuntamento.data, Appuntamento.ora).all()
-        in_attesa_count = len(appuntamenti)  # riusa il conteggio
-    else:
-        # Per gli altri filtri, abbiamo comunque bisogno del conto di "In attesa" per il badge
-        in_attesa_count = Appuntamento.query.filter(
-            Appuntamento.stato == 'In attesa'
-        ).count()
-        if filtro == 'confermati':
-            appuntamenti = Appuntamento.query.filter(
-                Appuntamento.stato == 'Confermato',
-                Appuntamento.data >= oggi
-            ).order_by(Appuntamento.data, Appuntamento.ora).all()
-        elif filtro == 'annullati':
-            appuntamenti = Appuntamento.query.filter(
-                Appuntamento.stato == 'Annullato'
-            ).order_by(Appuntamento.data, Appuntamento.ora).all()
-        elif filtro == 'passati':
-            appuntamenti = Appuntamento.query.filter(
-                Appuntamento.data < oggi,
-                Appuntamento.stato != 'Annullato'
-            ).order_by(Appuntamento.data.desc(), Appuntamento.ora.desc()).all()
-        else:
-            appuntamenti = []
+    appuntamenti, in_attesa_count = load_appointments(
+        db.session, Appuntamento, filtro, oggi,
+    )
 
     corsi = Corso.query.filter(
         Corso.data >= oggi,
@@ -8777,6 +7545,9 @@ def admin():
     )).order_by(Corso.data.desc(), Corso.ora.desc()).all()
     panoramica_corsi = _panoramica_corsi(corsi)
     panoramica_corsi_archivio = _panoramica_corsi(corsi_archivio)
+    corsi_settimana_count, posti_corsi_settimana, capienza_corsi_settimana = weekly_course_metrics(
+        panoramica_corsi, local_today(),
+    )
     persone_corsi = Persona.query.filter(
         Persona.dati_anonimizzati_il.is_(None),
         Persona.stato == 'attiva',
@@ -8892,11 +7663,13 @@ def admin():
         IscrizioneCorso.archiviata_il.is_(None),
     ).count()
     call_sonno = CallSonno.query.order_by(CallSonno.data, CallSonno.ora).all()
-    call_sonno_in_attesa_count = CallSonno.query.filter_by(stato='In attesa').count()
+    funnel_sonno = sleep_funnel(call_sonno)
+    call_sonno_in_attesa_count = funnel_sonno['in_attesa']
     registro_eventi = RegistroEvento.query.order_by(RegistroEvento.creato_il.desc()).limit(30).all()
+    eventi_da_riferire = {evento.id: evento for evento in [*errori_aperti, *registro_eventi]}
     riferimenti_eventi = {
-        evento.id: _riferimento_registro_evento(evento)
-        for evento in [*errori_aperti, *registro_eventi]
+        evento_id: _riferimento_registro_evento(evento)
+        for evento_id, evento in eventi_da_riferire.items()
     }
     eventi_critici_count = RegistroEvento.query.filter(
         RegistroEvento.esito.in_(['errore', 'avviso']),
@@ -8909,21 +7682,13 @@ def admin():
                            course_filter_editions=course_filter_editions,
                            course_open_day_editions=course_open_day_editions,
                            course_section_registrations=course_lists.get(course_section, []),
-                           agenda_per_giorno=dict(agenda_per_giorno),
-                           giorni_agenda=giorni_agenda,
-                           inizio_agenda=inizio_agenda,
-                           fine_agenda=fine_agenda,
-                           agenda_precedente=agenda_precedente,
-                           agenda_successiva=agenda_successiva,
-                           calendario_mese=calendario_mese,
-                           etichetta_mese=etichetta_mese,
+                           **agenda_context,
                            giorni_settimana_brevi=GIORNI_SETTIMANA_BREVI,
                            richieste_azienda=richieste_azienda,
                            oggi_admin=local_today(),
                            formazione_azienda_tipi=FORMAZIONE_AZIENDA_TIPI,
                            richieste_azienda_aperte_count=sum(1 for elemento in richieste_azienda if elemento.stato not in {'Confermata', 'Chiusa'}),
                            adesso_admin=local_now_naive(),
-                           vista_agenda=vista_agenda,
                            richieste_admin=richieste_admin,
                            richieste_urgenti_count=sum(1 for elemento in richieste_admin if elemento['urgente']),
                            richieste_nuove_count=len(richieste_admin),
@@ -8932,11 +7697,7 @@ def admin():
                            conflitti_calendar=conflitti_calendar,
                            conflitti_calendar_chiavi=conflitti_calendar_chiavi,
                            mostra_modal_conflitti=mostra_modal_conflitti,
-                           errore_controllo_calendar=(
-                               esito_controllo_calendar.get('errore')
-                               if esito_controllo_calendar
-                               else None
-                           ),
+                           errore_controllo_calendar=errore_controllo_calendar,
                            ricerca=ricerca,
                            filtro_pazienti=filtro_pazienti,
                            ordine_pazienti=ordine_pazienti,
@@ -8948,8 +7709,7 @@ def admin():
                            pazienti=pazienti,
                            calendar_configurato=bool(app.config.get('GOOGLE_CALENDAR_ID') and app.config.get('GOOGLE_SERVICE_ACCOUNT_FILE')),
                            mail_soppressa=bool(app.config.get('MAIL_SUPPRESS_SEND')),
-                           eventi_oggi_count=sum(len(eventi) for giorno, eventi in agenda_per_giorno.items() if giorno == local_today()),
-                           corsi_settimana_count=len(corsi_settimana),
+                           corsi_settimana_count=corsi_settimana_count,
                            posti_corsi_settimana=posti_corsi_settimana,
                            capienza_corsi_settimana=capienza_corsi_settimana,
                            funnel_sonno=funnel_sonno,
@@ -9451,6 +8211,24 @@ def resolve_patient_contact_review(id, review_id):
     return redirect(url_for('dettaglio_paziente_admin', id=id))
 
 
+@app.route('/admin/paziente/<int:id>/calendar-diagnostics', methods=['POST'])
+@login_required
+def record_patient_calendar_diagnostics(id):
+    if not _csrf_admin_valido():
+        abort(400)
+    patient = Persona.query.filter(
+        Persona.id == id,
+        Persona.dati_anonimizzati_il.is_(None),
+        Persona.stato.in_(('attiva', 'archiviata')),
+    ).first_or_404()
+    state = _calendar_patient_history(patient, 1, record_diagnostics=True)
+    if state['unavailable'] or state['partial']:
+        flash('Lettura Calendar incompleta; controlla il registro eventi.', 'error')
+    else:
+        flash('Verifica Calendar completata.', 'success')
+    return redirect(url_for('dettaglio_paziente_admin', id=id, calendar=1) + '#patient-activity')
+
+
 @app.route('/admin/paziente/<int:id>/calendar-decision', methods=['POST'])
 @login_required
 def decide_patient_calendar_event(id):
@@ -9767,6 +8545,8 @@ def crea_corso_da_richiesta_azienda(id):
         capienza_massima=capienza,
         stato='Chiuso',
     )
+    lock_agenda_writer(db.session, Appuntamento.__table__)
+    check_admin_schedule(corso)
     db.session.add(corso)
     db.session.flush()
     richiesta.corso_generato_id = corso.id
@@ -9851,21 +8631,13 @@ def aggiungi_appuntamento_admin():
             status=409,
             richiede_conferma=True,
         )
-    if slot_occupato_db(data_str, ora, durata, lock=True) or intervallo_occupato_da_calendario(data_str, ora, durata):
+    if slot_occupato_db(data_str, ora, durata) or intervallo_occupato_da_calendario(data_str, ora, durata):
         return errore_modulo('L’intervallo scelto è occupato. Verifica agenda e Calendar.', status=409)
     try:
         billing = read_billing_details(request.form)
     except BillingError as error:
         return errore_modulo(str(error))
 
-    # Il CF appartiene alla scheda paziente: salvala insieme all'appuntamento,
-    # senza attendere la conferma e senza copiarlo in note, email o Calendar.
-    if persona is None and tax_code:
-        try:
-            persona = _crea_persona_v2_da_snapshot(nome, telefono, email, tax_code)
-        except PatientDataValidationError as error:
-            db.session.rollback()
-            return errore_modulo(str(error))
     appuntamento = Appuntamento(
         billing_details=billing,
         nome=nome,
@@ -9882,12 +8654,28 @@ def aggiungi_appuntamento_admin():
         creato_da_admin=True,
         sincronizzazione='non_collegato',
     )
-    db.session.add(appuntamento)
-    db.session.flush()
-    if persona:
-        appuntamento.persona_v2 = persona
-        _sync_patient_privacy_consent(persona, 'Appuntamento', appuntamento)
-    db.session.commit()
+    def prepare_patient_link():
+        nonlocal persona
+        if persona is None and tax_code:
+            persona = _crea_persona_v2_da_snapshot(nome, telefono, email, tax_code)
+        db.session.flush()
+        if persona:
+            appuntamento.persona_v2 = persona
+            _sync_patient_privacy_consent(persona, 'Appuntamento', appuntamento)
+
+    try:
+        reserved = reserve_new_booking(
+            db.session, Appuntamento.__table__, appuntamento,
+            lambda: slot_occupato_db(data_str, ora, durata),
+            interval_lock=lambda: lock_booking_interval(data_str, ora, durata),
+            prepare=prepare_patient_link,
+        )
+    except PatientDataValidationError as error:
+        return errore_modulo(str(error))
+    except AgendaBusyError:
+        return errore_modulo('Agenda momentaneamente occupata. Riprova tra poco.', status=503)
+    if not reserved:
+        return errore_modulo('L’intervallo scelto è occupato. Verifica agenda e Calendar.', status=409)
     registra_modifica(
         'creazione_admin',
         'Appuntamento',
@@ -9966,13 +8754,14 @@ def sposta_appuntamento_agenda_admin(id):
             'email_sent': None,
         })
 
+    expected_snapshot = agenda_snapshot(appuntamento)
+
     occupato = (
         slot_occupato_db(
             nuova_data,
             nuova_ora,
             durata,
             ignore_appuntamento_id=appuntamento.id,
-            lock=True,
         )
         or intervallo_occupato_da_calendario(
             nuova_data,
@@ -9992,12 +8781,24 @@ def sposta_appuntamento_agenda_admin(id):
         'ora': appuntamento.ora,
         'durata_minuti': durata,
     }
-    appuntamento.data = nuova_data
-    appuntamento.ora = nuova_ora
-    db.session.commit()
+    def apply_change():
+        appuntamento.data = nuova_data
+        appuntamento.ora = nuova_ora
 
-    calendar_ok = crea_o_aggiorna_evento_calendario(appuntamento)
-    email_ok = invia_email_spostamento(appuntamento) if invia_email else None
+    batch = agenda_delivery.DeliveryBatch()
+    saved, _ = _commit_agenda_update(
+        (appuntamento,), expected_snapshot,
+        lambda: not slot_occupato_db(
+            nuova_data, nuova_ora, durata, ignore_appuntamento_id=appuntamento.id,
+        ),
+        apply_change,
+        batch=batch, actions=('sync', 'move') if invia_email else ('sync',),
+    )
+    if not saved:
+        return jsonify({'ok': False, 'message': 'Agenda cambiata. Ricarica e riprova.'}), 409
+
+    calendar_ok = _run_agenda_effect(batch, 'sync')
+    email_ok = _run_agenda_effect(batch, 'move') if invia_email else None
     registra_modifica(
         'spostamento_drag_agenda',
         'Appuntamento',
@@ -10109,13 +8910,14 @@ def update_appointment_from_week_admin(id):
             'message': 'L’intervallo non rientra negli orari disponibili dello studio.',
         }), 422
 
+    expected_snapshot = agenda_snapshot(appuntamento)
+
     occupato = (
         slot_occupato_db(
             data_str,
             ora,
             durata,
             ignore_appuntamento_id=appuntamento.id,
-            lock=True,
         )
         or intervallo_occupato_da_calendario(
             data_str,
@@ -10144,17 +8946,29 @@ def update_appointment_from_week_admin(id):
         'note': appuntamento.note,
     }
 
-    appuntamento.nome = nome
-    appuntamento.servizio = servizio
-    appuntamento.data = data_str
-    appuntamento.ora = ora
-    appuntamento.duration_minutes = durata
-    appuntamento.note = note or None
-    db.session.commit()
+    def apply_change():
+        appuntamento.nome = nome
+        appuntamento.servizio = servizio
+        appuntamento.data = data_str
+        appuntamento.ora = ora
+        appuntamento.duration_minutes = durata
+        appuntamento.note = note or None
+
+    batch = agenda_delivery.DeliveryBatch()
+    saved, _ = _commit_agenda_update(
+        (appuntamento,), expected_snapshot,
+        lambda: stesso_slot or not slot_occupato_db(
+            data_str, ora, durata, ignore_appuntamento_id=appuntamento.id,
+        ),
+        apply_change,
+        batch=batch, actions=('sync',) if appuntamento.stato == 'Confermato' else (),
+    )
+    if not saved:
+        return jsonify({'ok': False, 'message': 'Agenda cambiata. Ricarica e riprova.'}), 409
 
     calendar_ok = True
     if appuntamento.stato == 'Confermato':
-        calendar_ok = crea_o_aggiorna_evento_calendario(appuntamento)
+        calendar_ok = _run_agenda_effect(batch, 'sync')
 
     registra_modifica(
         'modifica_rapida_agenda',
@@ -10195,6 +9009,7 @@ def cancel_appointment_from_week_admin(id):
             'message': 'Sessione non valida. Ricarica l’agenda e riprova.',
         }), 400
 
+    lock_agenda_writer(db.session, Appuntamento.__table__)
     appuntamento = db.get_or_404(Appuntamento, id)
     if appuntamento.archiviato_il is not None:
         return jsonify({
@@ -10207,8 +9022,10 @@ def cancel_appointment_from_week_admin(id):
     stato_precedente = appuntamento.stato
     google_event_id = appuntamento.google_event_id
     appuntamento.stato = 'Annullato'
+    batch = agenda_delivery.DeliveryBatch()
+    batch.enqueue(appuntamento, 'delete')
     db.session.commit()
-    calendar_ok = elimina_evento_calendario(appuntamento)
+    calendar_ok = _run_agenda_effect(batch, 'delete')
     registra_modifica(
         'eliminazione_rapida_agenda',
         'Appuntamento',
@@ -10727,6 +9544,8 @@ def aggiungi_blocco_admin():
     except (TypeError, ValueError):
         flash('Inserisci data, ora e durata valide.', 'error')
         return redirect(url_for('admin') + '#admin-agenda')
+    lock_agenda_writer(db.session, Appuntamento.__table__)
+    check_admin_schedule(blocco)
     db.session.add(blocco)
     db.session.commit()
     registra_modifica('creazione', 'BloccoAgenda', blocco.id)
@@ -10740,6 +9559,7 @@ def aggiungi_blocco_admin():
 def archivia_blocco_admin(id):
     if not _csrf_admin_valido():
         abort(400)
+    lock_agenda_writer(db.session, Appuntamento.__table__)
     blocco = db.get_or_404(BloccoAgenda, id)
     blocco.archiviato_il = utc_now()
     db.session.commit()
@@ -10806,6 +9626,11 @@ def risolvi_errore_admin(id):
         return redirect(url_for('admin') + '#admin-errori')
     evento.risolto_il = utc_now()
     evento.nota_risoluzione = nota
+    if evento.categoria == 'agenda_delivery':
+        AgendaDelivery.query.filter_by(
+            id=evento.dettagli_dict().get('delivery_id'), entity=evento.entita_tipo,
+            entity_id=evento.entita_id, state='review',
+        ).update({'state': 'resolved'})
     db.session.commit()
     registra_modifica('risoluzione_errore', 'RegistroEvento', evento.id)
     return redirect(url_for('admin') + '#admin-errori')
@@ -10815,13 +9640,29 @@ def _sincronizza_entita_admin(tipo, entita):
     return _sincronizza_entita_calendar(tipo, entita)
 
 
+@app.route('/admin/calendar/search-diagnostics', methods=['POST'])
+@login_required
+def record_global_calendar_diagnostics():
+    if not _csrf_admin_valido():
+        abort(400)
+    query = request.form.get('q', '').strip()
+    if not query or len(query) > 500:
+        abort(400)
+    state = _calendar_global_search(query, 1, record_diagnostics=True)
+    if state['unavailable'] or state['partial']:
+        flash('Lettura Calendar incompleta; controlla il registro eventi.', 'error')
+    else:
+        flash('Verifica Calendar completata.', 'success')
+    return redirect(url_for('admin', q=query) + '#admin-pazienti')
+
+
 @app.route('/admin/calendar/riconcilia', methods=['POST'])
 @login_required
 def riconcilia_calendario_admin():
     if not _csrf_admin_valido():
         abort(400)
     risultato = riconcilia_calendario()
-    _segna_riconciliazione_admin_fresca()
+    _segna_riconciliazione_admin_fresca(risultato)
     if risultato['errore']:
         flash(risultato['errore'], 'error')
     else:
@@ -10834,7 +9675,7 @@ def riconcilia_calendario_admin():
 def sincronizza_selezionati_admin():
     if not _csrf_admin_valido():
         abort(400)
-    selezionati = request.form.getlist('elementi')
+    selezionati = dict.fromkeys(request.form.getlist('elementi'))
     riusciti = 0
     for valore in selezionati:
         try:
@@ -10847,6 +9688,7 @@ def sincronizza_selezionati_admin():
             and getattr(entita, 'sincronizzazione', None) not in {
                 'difforme', 'eliminato_esternamente'
             }
+            and _open_calendar_actions(tipo, entita.id).first() is None
             and _sincronizza_entita_admin(tipo, entita)
         ):
             riusciti += 1
@@ -10863,6 +9705,9 @@ def forza_calendar_admin(tipo, entita_id):
     entita = _entita_admin(tipo, entita_id)
     if entita is None:
         abort(404)
+    if _open_calendar_actions(tipo, entita_id).first() is not None:
+        flash('Sincronizzazione in corso o da verificare. Controlla il registro prima di riprovare.', 'error')
+        return redirect(url_for('admin') + '#admin-errori')
     if entita.sincronizzazione == 'eliminato_esternamente':
         riuscito = _ripristina_evento_calendar(tipo, entita)
         messaggio = (
@@ -10939,6 +9784,8 @@ def accetta_calendar_admin(tipo, entita_id):
         flash('La pratica non presenta più una modifica Calendar da accettare.', 'error')
         return redirect(_url_dettaglio_admin(tipo, entita_id))
 
+    expected_snapshot = agenda_snapshot(entita)
+
     try:
         remoto = _evento_calendar_collegato(entita)
     except Exception as errore:
@@ -10987,7 +9834,6 @@ def accetta_calendar_admin(tipo, entita_id):
                 nuova_ora,
                 durata,
                 ignore_appuntamento_id=entita.id,
-                lock=True,
             )
             or intervallo_occupato_da_calendario(
                 nuova_data,
@@ -11009,7 +9855,6 @@ def accetta_calendar_admin(tipo, entita_id):
                 nuova_ora,
                 durata,
                 ignore_call_id=entita.id,
-                lock=True,
             )
             or intervallo_occupato_da_calendario(
                 nuova_data,
@@ -11026,18 +9871,29 @@ def accetta_calendar_admin(tipo, entita_id):
     if prima == dopo:
         flash('Calendar non contiene una modifica di data, ora o durata applicabile al sito.', 'error')
         return redirect(_url_dettaglio_admin(tipo, entita_id))
-    entita.data = nuova_data
-    entita.ora = nuova_ora
-    if tipo == 'Appuntamento':
-        entita.duration_minutes = durata
-    db.session.commit()
+    def apply_change():
+        entita.data = nuova_data
+        entita.ora = nuova_ora
+        if tipo == 'Appuntamento':
+            entita.duration_minutes = durata
 
-    calendar_ok = _sincronizza_entita_admin(tipo, entita)
-    email_ok = (
-        invia_email_spostamento(entita)
-        if tipo == 'Appuntamento'
-        else invia_email_conferma_call_sonno(entita, modificata=True)
+    batch = agenda_delivery.DeliveryBatch()
+    saved, _ = _commit_agenda_update(
+        (entita,), expected_snapshot,
+        lambda: not slot_occupato_db(
+            nuova_data, nuova_ora, durata,
+            ignore_appuntamento_id=entita.id if tipo == 'Appuntamento' else None,
+            ignore_call_id=entita.id if tipo == 'CallSonno' else None,
+        ),
+        apply_change,
+        batch=batch, actions=('sync', 'move'),
     )
+    if not saved:
+        flash('Agenda cambiata. Ricarica la pratica e riprova.', 'error')
+        return redirect(_url_dettaglio_admin(tipo, entita_id))
+
+    calendar_ok = _run_agenda_effect(batch, 'sync')
+    email_ok = _run_agenda_effect(batch, 'move')
     _chiudi_anomalie_sync(
         tipo,
         entita.id,
@@ -11064,6 +9920,7 @@ def accetta_calendar_admin(tipo, entita_id):
 def annulla_da_conflitto_calendar_admin(tipo, entita_id):
     if not _csrf_admin_valido() or tipo not in {'Appuntamento', 'CallSonno'}:
         abort(400)
+    lock_agenda_writer(db.session, Appuntamento.__table__)
     entita = _entita_admin(tipo, entita_id)
     if entita is None:
         abort(404)
@@ -11071,16 +9928,12 @@ def annulla_da_conflitto_calendar_admin(tipo, entita_id):
         flash('La pratica non presenta più un evento eliminato da gestire.', 'error')
         return redirect(_url_dettaglio_admin(tipo, entita_id))
 
-    if tipo == 'Appuntamento':
-        entita.stato = 'Annullato'
-        db.session.commit()
-        email_ok = invia_email_annullamento(entita)
-        calendar_ok = elimina_evento_calendario(entita)
-    else:
-        entita.stato = 'Annullata'
-        db.session.commit()
-        email_ok = invia_email_annullamento_call_sonno(entita)
-        calendar_ok = elimina_evento_calendario_call_sonno(entita)
+    entita.stato = 'Annullato' if tipo == 'Appuntamento' else 'Annullata'
+    batch = agenda_delivery.DeliveryBatch()
+    batch.enqueue(entita, 'cancel', 'delete')
+    db.session.commit()
+    email_ok = _run_agenda_effect(batch, 'cancel')
+    calendar_ok = _run_agenda_effect(batch, 'delete')
     if calendar_ok:
         entita.sincronizzazione = 'non_collegato'
     if hasattr(entita, 'difformita_calendario'):
@@ -11222,54 +10075,60 @@ def accetta_proposta_slot(token):
         abort(400)
     proposta = PropostaSlot.query.filter_by(token=token).first_or_404()
     submitting = request.method == 'POST'
-    entita = slot_booking(proposta.entita_tipo, proposta.entita_id, lock=submitting)
-    if submitting:
-        db.session.refresh(proposta)
+    entita = slot_booking(proposta.entita_tipo, proposta.entita_id, lock=False)
     duration = BLOCCO_CALL_SONNO_MINUTI if proposta.entita_tipo == 'CallSonno' else proposta.durata_minuti
-    # Multiple outstanding links can predate the single-proposal rule.
-    newer = PropostaSlot.query.filter_by(
-        entita_tipo=proposta.entita_tipo, entita_id=proposta.entita_id,
-    ).filter(PropostaSlot.id > proposta.id).first()
-    valida = (can_receive_slot_proposal(entita) and proposta.stato == 'Inviata'
-              and proposta.scade_il > utc_now() and newer is None
-              and slot_proposal_time_is_valid(entita, proposta.data_proposta, proposta.ora_proposta, duration))
+
+    def proposal_available():
+        # Multiple outstanding links can predate the single-proposal rule.
+        newer = PropostaSlot.query.filter_by(
+            entita_tipo=proposta.entita_tipo, entita_id=proposta.entita_id,
+        ).filter(PropostaSlot.id > proposta.id).first()
+        return (can_receive_slot_proposal(entita) and proposta.stato == 'Inviata'
+                and proposta.scade_il > utc_now() and newer is None
+                and slot_proposal_time_is_valid(entita, proposta.data_proposta, proposta.ora_proposta, duration))
+
+    valida = proposal_available()
     if submitting and valida:
         ignore_call = entita.id if proposta.entita_tipo == 'CallSonno' else None
         ignore_appuntamento = entita.id if proposta.entita_tipo == 'Appuntamento' else None
-        occupato = slot_occupato_db(
-            proposta.data_proposta,
-            proposta.ora_proposta,
-            duration,
-            ignore_call_id=ignore_call,
-            ignore_appuntamento_id=ignore_appuntamento,
-            lock=True,
-        ) or intervallo_occupato_da_calendario(
-            proposta.data_proposta,
-            proposta.ora_proposta,
-            duration,
+        expected = agenda_snapshot(entita, proposta)
+        external_conflict = intervallo_occupato_da_calendario(
+            proposta.data_proposta, proposta.ora_proposta, duration,
             ignore_google_event_id=entita.google_event_id,
         )
-        if occupato:
-            proposta.stato = 'Non disponibile'
-            db.session.commit()
-            return render_template('accetta_proposta_slot.html', proposta=proposta, entita=entita, valida=False, occupato=True)
-        claimed = PropostaSlot.query.filter_by(id=proposta.id, stato='Inviata').update(
-            {'stato': 'Accettata', 'accettata_il': utc_now(), 'durata_minuti': duration}
-        )
-        if not claimed:
-            db.session.rollback()
-            return render_template('accetta_proposta_slot.html', proposta=proposta, valida=False)
-        db.session.execute(pending_slot_revocation(entita))
-        entita.data = proposta.data_proposta
-        entita.ora = proposta.ora_proposta
-        if proposta.entita_tipo == 'Appuntamento':
-            entita.duration_minutes = duration
-            entita.stato = 'Confermato'
-            patient, patient_created = _ensure_patient_for_appointment(entita)
-        else:
+
+        def accept():
+            if external_conflict or slot_occupato_db(
+                proposta.data_proposta, proposta.ora_proposta, duration,
+                ignore_call_id=ignore_call, ignore_appuntamento_id=ignore_appuntamento,
+            ):
+                proposta.stato = 'Non disponibile'
+                return None
+            proposta.stato = 'Accettata'
+            proposta.accettata_il = utc_now()
+            proposta.durata_minuti = duration
+            db.session.flush()
+            db.session.execute(pending_slot_revocation(entita))
+            entita.data = proposta.data_proposta
+            entita.ora = proposta.ora_proposta
+            if proposta.entita_tipo == 'Appuntamento':
+                entita.duration_minutes = duration
+                entita.stato = 'Confermato'
+                return _ensure_patient_for_appointment(entita)
             entita.stato = 'Confermata'
-            patient, patient_created = _ensure_patient_for_sleep_call(entita)
-        db.session.commit()
+            return _ensure_patient_for_sleep_call(entita)
+
+        batch = agenda_delivery.DeliveryBatch()
+        saved, result = _commit_agenda_update(
+            (entita, proposta), expected, proposal_available, accept,
+            batch=batch, actions=lambda result: ('sync', 'confirm') if result is not None else (),
+        )
+        if not saved:
+            return render_template('accetta_proposta_slot.html', proposta=proposta, valida=False), 409
+        if result is None:
+            return render_template('accetta_proposta_slot.html', proposta=proposta, entita=entita,
+                                   valida=False, occupato=True)
+        patient, patient_created = result
         _audit_automatic_patient_link(
             proposta.entita_tipo,
             entita.id,
@@ -11277,11 +10136,8 @@ def accetta_proposta_slot(token):
             patient_created,
             'creazione_anagrafica_da_conferma',
         )
-        _sincronizza_entita_admin(proposta.entita_tipo, entita)
-        if proposta.entita_tipo == 'Appuntamento':
-            invia_email_conferma(entita)
-        else:
-            invia_email_conferma_call_sonno(entita)
+        _run_agenda_effect(batch, 'sync')
+        _run_agenda_effect(batch, 'confirm')
         return render_template('accetta_proposta_slot.html', proposta=proposta, entita=entita, valida=False, accettata=True)
     return render_template('accetta_proposta_slot.html', proposta=proposta, entita=entita, valida=valida, duration=duration)
 
@@ -11349,9 +10205,21 @@ def conferma_call_sonno_admin(id):
     call = db.get_or_404(CallSonno, id)
     if call.stato == 'Annullata':
         abort(400)
-    call.stato = 'Confermata'
-    patient, patient_created = _ensure_patient_for_sleep_call(call)
-    db.session.commit()
+    expected_snapshot = agenda_snapshot(call)
+
+    def apply_change():
+        call.stato = 'Confermata'
+        return _ensure_patient_for_sleep_call(call)
+
+    batch = agenda_delivery.DeliveryBatch()
+    saved, result = _commit_agenda_update(
+        (call,), expected_snapshot, lambda: call.stato != 'Annullata', apply_change,
+        batch=batch, actions=('confirm', 'sync'),
+    )
+    if not saved:
+        flash('La call è cambiata. Ricarica e riprova.', 'error')
+        return redirect(url_for('admin') + '#admin-call-sonno')
+    patient, patient_created = result
     _audit_automatic_patient_link(
         'CallSonno',
         call.id,
@@ -11359,8 +10227,8 @@ def conferma_call_sonno_admin(id):
         patient_created,
         'creazione_anagrafica_da_conferma',
     )
-    email_inviata = invia_email_conferma_call_sonno(call)
-    calendar_aggiornato = crea_o_aggiorna_evento_calendario_call_sonno(call)
+    email_inviata = _run_agenda_effect(batch, 'confirm')
+    calendar_aggiornato = _run_agenda_effect(batch, 'sync')
     if not email_inviata and not calendar_aggiornato:
         flash(
             'Call confermata, ma email e Calendar non sono stati aggiornati. '
@@ -11386,10 +10254,20 @@ def annulla_call_sonno_admin(id):
     if not _csrf_admin_valido():
         abort(400)
     call = db.get_or_404(CallSonno, id)
-    call.stato = 'Annullata'
-    db.session.commit()
-    email_inviata = invia_email_annullamento_call_sonno(call)
-    calendar_aggiornato = elimina_evento_calendario_call_sonno(call)
+    expected_snapshot = agenda_snapshot(call)
+
+    def apply_change():
+        call.stato = 'Annullata'
+
+    batch = agenda_delivery.DeliveryBatch()
+    saved, _ = _commit_agenda_update((call,), expected_snapshot, lambda: True, apply_change,
+        batch=batch, actions=('cancel', 'delete'),
+    )
+    if not saved:
+        flash('La call è cambiata. Ricarica e riprova.', 'error')
+        return redirect(url_for('admin') + '#admin-call-sonno')
+    email_inviata = _run_agenda_effect(batch, 'cancel')
+    calendar_aggiornato = _run_agenda_effect(batch, 'delete')
     if not email_inviata and not calendar_aggiornato:
         flash(
             'Call annullata, ma email e Calendar non sono stati aggiornati. '
@@ -11414,8 +10292,7 @@ def annulla_call_sonno_admin(id):
 def modifica_call_sonno_admin(id):
     call = db.get_or_404(CallSonno, id)
     if request.method == 'POST':
-        token = session.pop('_csrf_token', None)
-        if not token or token != request.form.get('_csrf_token'):
+        if not validate_csrf_token(consume=True):
             flash('Richiesta non valida. Riprova.', 'error')
             return render_template('modifica_call_sonno.html', call=call, orari_call=ORARI_CALL_SONNO)
         nuova_data = request.form.get('data', '').strip()
@@ -11428,13 +10305,13 @@ def modifica_call_sonno_admin(id):
             giorno is not None and giorno >= local_today() and _giorno_lavorativo_call(giorno)
             and nuova_ora in ORARI_CALL_SONNO
         )
+        expected_snapshot = agenda_snapshot(call)
         occupato = valido and (
             slot_occupato_db(
                 nuova_data,
                 nuova_ora,
                 BLOCCO_CALL_SONNO_MINUTI,
                 call.id,
-                lock=True,
             )
             or intervallo_occupato_da_calendario(
                 nuova_data,
@@ -11446,11 +10323,23 @@ def modifica_call_sonno_admin(id):
         if not valido or occupato:
             flash('Data o orario non disponibile. Verifica gli impegni e riprova.', 'error')
             return render_template('modifica_call_sonno.html', call=call, orari_call=ORARI_CALL_SONNO)
-        call.data = nuova_data
-        call.ora = nuova_ora
-        call.stato = 'Confermata'
-        patient, patient_created = _ensure_patient_for_sleep_call(call)
-        db.session.commit()
+        def apply_change():
+            call.data = nuova_data
+            call.ora = nuova_ora
+            call.stato = 'Confermata'
+            return _ensure_patient_for_sleep_call(call)
+
+        batch = agenda_delivery.DeliveryBatch()
+        saved, result = _commit_agenda_update(
+            (call,), expected_snapshot,
+            lambda: not slot_occupato_db(nuova_data, nuova_ora, BLOCCO_CALL_SONNO_MINUTI, call.id),
+            apply_change,
+            batch=batch, actions=('move', 'sync'),
+        )
+        if not saved:
+            flash('Agenda cambiata. Ricarica la pratica e riprova.', 'error')
+            return redirect(url_for('admin') + '#admin-call-sonno')
+        patient, patient_created = result
         _audit_automatic_patient_link(
             'CallSonno',
             call.id,
@@ -11458,8 +10347,8 @@ def modifica_call_sonno_admin(id):
             patient_created,
             'creazione_anagrafica_da_conferma',
         )
-        email_inviata = invia_email_conferma_call_sonno(call, modificata=True)
-        calendar_aggiornato = crea_o_aggiorna_evento_calendario_call_sonno(call)
+        email_inviata = _run_agenda_effect(batch, 'move')
+        calendar_aggiornato = _run_agenda_effect(batch, 'sync')
         if not email_inviata and not calendar_aggiornato:
             flash(
                 'Nuovo orario salvato, ma email e Calendar non sono stati aggiornati. '
@@ -11523,9 +10412,17 @@ def invia_questionario_sonno_admin(id):
 def gestisci_offerta_sonno_admin(id):
     if not _csrf_admin_valido():
         abort(400)
-    call = db.get_or_404(CallSonno, id)
+    # Creating an offer marks the call completed. Never reclaim a slot
+    # already freed by cancellation while another booking is being saved.
+    lock_agenda_writer(db.session, Appuntamento.__table__)
+    call = db.get_or_404(CallSonno, id, populate_existing=True, with_for_update=True)
     action = request.form.get('azione', '').strip()
     detail_url = _url_dettaglio_admin('CallSonno', call.id)
+    if action != 'revoca' and (
+        call.stato == 'Annullata' or call.archiviata_il or call.dati_anonimizzati_il
+    ):
+        db.session.rollback()
+        abort(409, description='Non puoi inviare una proposta per una call annullata o archiviata.')
 
     if call.pagamento_confermato_il:
         flash('Non puoi modificare la proposta dopo la conferma del pagamento.', 'error')
@@ -11712,12 +10609,13 @@ def aggiorna_stato(id, stato):
         abort(400)
     # Il token resta riutilizzabile nella stessa pagina admin, dove sono
     # disponibili più azioni POST prima del successivo caricamento.
-    token = request.form.get('_csrf_token')
-    if not token or token != session.get('_csrf_token'):
+    if not validate_csrf_token():
         flash('Richiesta non valida. Riprova.', 'error')
         return redirect(url_for('admin', filtro=request.form.get('filtro', 'in_attesa')))
     appuntamento = db.get_or_404(Appuntamento, id)
 
+    expected_snapshot = agenda_snapshot(appuntamento)
+    duration_minutes = appuntamento.duration_minutes or DURATA_SLOT_MINUTI
     if stato == 'Confermato':
         duration_minutes = parse_appointment_duration(
             request.form.get('duration_minutes')
@@ -11743,7 +10641,6 @@ def aggiorna_stato(id, stato):
             appuntamento.ora,
             duration_minutes,
             ignore_appuntamento_id=appuntamento.id,
-            lock=True,
         )
         unavailable_in_calendar = intervallo_occupato_da_calendario(
             appuntamento.data,
@@ -11758,14 +10655,32 @@ def aggiorna_stato(id, stato):
                 'error',
             )
             return redirect(url_for('admin', filtro=request.form.get('filtro', 'in_attesa')))
-        appuntamento.duration_minutes = duration_minutes
 
-    patient = None
-    patient_created = False
-    appuntamento.stato = stato
-    if stato == 'Confermato':
-        patient, patient_created = _ensure_patient_for_appointment(appuntamento)
-    db.session.commit()
+    def is_allowed():
+        needs_check = stato == 'Confermato' or (
+            appuntamento.stato == 'Annullato' and stato != 'Annullato'
+        )
+        return not needs_check or not slot_occupato_db(
+            appuntamento.data, appuntamento.ora, duration_minutes,
+            ignore_appuntamento_id=appuntamento.id,
+        )
+
+    def apply_change():
+        appuntamento.stato = stato
+        if stato == 'Confermato':
+            appuntamento.duration_minutes = duration_minutes
+            return _ensure_patient_for_appointment(appuntamento)
+        return None, False
+
+    batch = agenda_delivery.DeliveryBatch()
+    saved, result = _commit_agenda_update(
+        (appuntamento,), expected_snapshot, is_allowed, apply_change,
+        batch=batch, actions={'Confermato': ('confirm', 'sync'), 'Annullato': ('cancel', 'delete')}.get(stato, ()),
+    )
+    if not saved:
+        flash('Agenda cambiata o intervallo occupato. Ricarica e riprova.', 'error')
+        return redirect(url_for('admin', filtro=request.form.get('filtro', 'in_attesa')))
+    patient, patient_created = result
     registra_modifica('cambio_stato', 'Appuntamento', appuntamento.id, {'stato': stato})
     if patient:
         _audit_automatic_patient_link(
@@ -11776,8 +10691,8 @@ def aggiorna_stato(id, stato):
             'creazione_anagrafica_da_conferma',
         )
     if stato == 'Confermato':
-        email_inviata = invia_email_conferma(appuntamento)
-        calendar_aggiornato = crea_o_aggiorna_evento_calendario(appuntamento)
+        email_inviata = _run_agenda_effect(batch, 'confirm')
+        calendar_aggiornato = _run_agenda_effect(batch, 'sync')
         if not email_inviata and not calendar_aggiornato:
             flash(
                 'Appuntamento confermato, ma email e Google Calendar non sono stati aggiornati. '
@@ -11793,8 +10708,8 @@ def aggiorna_stato(id, stato):
                 'error',
             )
     elif stato == 'Annullato':
-        email_inviata = invia_email_annullamento(appuntamento)
-        calendar_aggiornato = elimina_evento_calendario(appuntamento)
+        email_inviata = _run_agenda_effect(batch, 'cancel')
+        calendar_aggiornato = _run_agenda_effect(batch, 'delete')
         if not email_inviata and not calendar_aggiornato:
             flash(
                 'Appuntamento annullato, ma email e Google Calendar non sono stati aggiornati. '
@@ -11818,8 +10733,7 @@ def modifica_appuntamento(id):
     appuntamento = db.get_or_404(Appuntamento, id)
     if request.method == 'POST':
         # Protezione CSRF
-        token = session.pop('_csrf_token', None)
-        if not token or token != request.form.get('_csrf_token'):
+        if not validate_csrf_token(consume=True):
             flash('Richiesta non valida. Riprova.', 'error')
             return render_template('modifica_appuntamento.html', a=appuntamento)
 
@@ -11851,12 +10765,12 @@ def modifica_appuntamento(id):
             )
             return render_template('modifica_appuntamento.html', a=appuntamento)
 
+        expected_snapshot = agenda_snapshot(appuntamento)
         gia_occupato_db = slot_occupato_db(
             nuova_data,
             nuova_ora,
             duration_minutes,
             ignore_appuntamento_id=appuntamento.id,
-            lock=True,
         )
         gia_occupato_calendario = intervallo_occupato_da_calendario(
             nuova_data,
@@ -11873,12 +10787,27 @@ def modifica_appuntamento(id):
             return render_template('modifica_appuntamento.html', a=appuntamento)
 
         was_pending = appuntamento.stato == 'In attesa'
-        appuntamento.data = nuova_data
-        appuntamento.ora = nuova_ora
-        appuntamento.duration_minutes = duration_minutes
-        appuntamento.stato = 'Confermato'
-        patient, patient_created = _ensure_patient_for_appointment(appuntamento)
-        db.session.commit()
+
+        def apply_change():
+            appuntamento.data = nuova_data
+            appuntamento.ora = nuova_ora
+            appuntamento.duration_minutes = duration_minutes
+            appuntamento.stato = 'Confermato'
+            return _ensure_patient_for_appointment(appuntamento)
+
+        batch = agenda_delivery.DeliveryBatch()
+        saved, result = _commit_agenda_update(
+            (appuntamento,), expected_snapshot,
+            lambda: not slot_occupato_db(
+                nuova_data, nuova_ora, duration_minutes, ignore_appuntamento_id=appuntamento.id,
+            ),
+            apply_change,
+            batch=batch, actions=('confirm' if was_pending else 'move', 'sync'),
+        )
+        if not saved:
+            flash('Agenda cambiata. Ricarica la pratica e riprova.', 'error')
+            return redirect(url_for('admin', filtro='in_attesa'))
+        patient, patient_created = result
         _audit_automatic_patient_link(
             'Appuntamento',
             appuntamento.id,
@@ -11886,11 +10815,8 @@ def modifica_appuntamento(id):
             patient_created,
             'creazione_anagrafica_da_conferma',
         )
-        if was_pending:
-            email_inviata = invia_email_conferma(appuntamento)
-        else:
-            email_inviata = invia_email_spostamento(appuntamento)
-        calendar_aggiornato = crea_o_aggiorna_evento_calendario(appuntamento)
+        email_inviata = _run_agenda_effect(batch, 'confirm' if was_pending else 'move')
+        calendar_aggiornato = _run_agenda_effect(batch, 'sync')
         if not email_inviata and not calendar_aggiornato:
             flash(
                 'Appuntamento modificato, ma email e Google Calendar non sono stati aggiornati. '
@@ -12146,6 +11072,9 @@ def create_birth_series():
     except ValueError as error:
         flash(str(error), 'error')
         return redirect(url_for('admin') + '#admin-nuovo-corso')
+    lock_agenda_writer(db.session, Appuntamento.__table__)
+    for meeting in meetings:
+        check_admin_schedule(meeting)
     db.session.add(series)
     db.session.commit()
     synced = [crea_o_aggiorna_evento_calendario_incontro(meeting) for meeting in meetings]
@@ -12247,8 +11176,7 @@ def download_academy_pdf(id, registration_id=None):
 @login_required
 def aggiungi_corso():
     # Protezione CSRF
-    token = session.pop('_csrf_token', None)
-    if not token or token != request.form.get('_csrf_token'):
+    if not validate_csrf_token(consume=True):
         flash('Richiesta non valida. Riprova.', 'error')
         return redirect(url_for('admin') + '#admin-nuovo-corso')
     tipo_corso = request.form.get('tipo', '').strip()
@@ -12286,6 +11214,8 @@ def aggiungi_corso():
         capienza_massima=catalog.CAPACITY.get('svezzamento' if weaning else tipo_corso, request.form.get('capienza_massima', type=int)) if not showcase_enabled() else request.form.get('capienza_massima', type=int),
         stato=request.form.get('stato', 'Aperto') if request.form.get('stato') in STATI_CORSO_VALIDI else 'Aperto',
     )
+    lock_agenda_writer(db.session, Appuntamento.__table__)
+    check_admin_schedule(corso)
     db.session.add(corso)
     db.session.commit()
     if not crea_o_aggiorna_evento_calendario_corso(corso):
@@ -12298,8 +11228,7 @@ def aggiungi_corso():
 @app.route('/admin/percorso-accompagnamento/aggiungi', methods=['POST'])
 @login_required
 def aggiungi_percorso_accompagnamento():
-    token = session.pop('_csrf_token', None)
-    if not token or token != request.form.get('_csrf_token'):
+    if not validate_csrf_token(consume=True):
         flash('Richiesta non valida. Riprova.', 'error')
         return redirect(url_for('admin') + '#admin-percorsi-accompagnamento')
 
@@ -12355,11 +11284,11 @@ def update_birth_course_pricing(id):
 @app.route('/admin/percorso-accompagnamento/<int:id>/incontro/aggiungi', methods=['POST'])
 @login_required
 def aggiungi_incontro_accompagnamento(id):
-    token = session.pop('_csrf_token', None)
-    if not token or token != request.form.get('_csrf_token'):
+    if not validate_csrf_token(consume=True):
         flash('Richiesta non valida. Riprova.', 'error')
         return redirect(url_for('admin') + '#admin-percorsi-accompagnamento')
 
+    lock_agenda_writer(db.session, Appuntamento.__table__)
     percorso = db.get_or_404(PercorsoAccompagnamento, id)
     numero = request.form.get('numero', type=int)
     data = request.form.get('data', '').strip()
@@ -12397,6 +11326,7 @@ def aggiungi_incontro_accompagnamento(id):
         luogo=request.form.get('luogo') if is_series else 'Studio infermieristico',
         note=request.form.get('note', '').strip(),
     )
+    check_admin_schedule(incontro)
     db.session.add(incontro)
     db.session.flush()
     for iscrizione in _iscrizioni_percorso(percorso):
@@ -12413,6 +11343,7 @@ def aggiungi_incontro_accompagnamento(id):
 def modifica_incontro_accompagnamento(id):
     if not _csrf_admin_valido():
         abort(400)
+    lock_agenda_writer(db.session, Appuntamento.__table__)
     incontro = db.get_or_404(IncontroAccompagnamento, id)
     destinatari = [i for i in _iscrizioni_percorso(incontro.percorso) if i.email]
     if destinatari and request.form.get('conferma_notifiche') != '1':
@@ -12437,6 +11368,7 @@ def modifica_incontro_accompagnamento(id):
         db.session.rollback()
         flash('Data, tema e professionista sono obbligatori.', 'error')
         return redirect(url_for('admin') + '#admin-percorsi-accompagnamento')
+    check_admin_schedule(incontro)
     db.session.commit()
     crea_o_aggiorna_evento_calendario_incontro(incontro)
     registra_modifica('modifica', 'IncontroAccompagnamento', incontro.id, {'prima': precedente, 'dopo': {'data': incontro.data, 'ora': incontro.ora, 'tema': incontro.tema, 'professionista': incontro.professionista}})
@@ -12473,6 +11405,7 @@ def modifica_incontro_accompagnamento(id):
 def archivia_incontro_accompagnamento(id):
     if not _csrf_admin_valido():
         abort(400)
+    lock_agenda_writer(db.session, Appuntamento.__table__)
     incontro = db.get_or_404(IncontroAccompagnamento, id)
     incontro.archiviato_il = utc_now()
     db.session.commit()
@@ -12485,8 +11418,7 @@ def archivia_incontro_accompagnamento(id):
 @app.route('/admin/percorso-accompagnamento/<int:id>/presenze', methods=['POST'])
 @login_required
 def aggiorna_presenze_accompagnamento(id):
-    token = session.pop('_csrf_token', None)
-    if not token or token != request.form.get('_csrf_token'):
+    if not validate_csrf_token(consume=True):
         flash('Richiesta non valida. Riprova.', 'error')
         return redirect(url_for('admin') + '#admin-percorsi-accompagnamento')
 
@@ -12827,11 +11759,11 @@ def aggiungi_iscrizione_corso_manuale():
 @app.route('/admin/corso/elimina/<int:id>', methods=['POST'])
 @login_required
 def elimina_corso(id):
-    token = request.form.get('_csrf_token')
-    if not token or token != session.get('_csrf_token'):
+    if not validate_csrf_token():
         flash('Richiesta non valida. Riprova.', 'error')
         return redirect(url_for('admin'))
 
+    lock_agenda_writer(db.session, Appuntamento.__table__)
     corso = db.get_or_404(Corso, id)
 
     if corso.archiviato_il is not None:
@@ -12867,6 +11799,7 @@ def elimina_corso(id):
 def modifica_corso_admin(id):
     if not _csrf_admin_valido():
         abort(400)
+    lock_agenda_writer(db.session, Appuntamento.__table__)
     corso = db.get_or_404(Corso, id)
     if corso.tipo == 'bls-d' and 'academy_type' in request.form and not showcase_enabled():
         try:
@@ -12917,6 +11850,10 @@ def modifica_corso_admin(id):
         corso.archiviato_il = utc_now()
     elif precedente['stato'] == 'Annullato' and corso.stato != 'Annullato':
         corso.archiviato_il = None
+    if precedente['stato'] == 'Annullato' or any(
+        precedente[key] != getattr(corso, key) for key in ('data', 'ora', 'durata_ore')
+    ):
+        check_admin_schedule(corso)
     dopo = {campo: getattr(corso, campo) for campo in precedente}
     etichetta_edizione = _etichetta_data_corso(corso)
     modifiche_organizzative = any(precedente[campo] != dopo[campo] for campo in ['titolo', 'data', 'ora', 'luogo'])
@@ -12996,6 +11933,8 @@ def duplica_corso_admin(id):
         capienza_massima=origine.capienza_massima,
         stato='Aperto',
     )
+    lock_agenda_writer(db.session, Appuntamento.__table__)
+    check_admin_schedule(duplicato)
     db.session.add(duplicato)
     db.session.commit()
     crea_o_aggiorna_evento_calendario_corso(duplicato)
@@ -13009,6 +11948,7 @@ def duplica_corso_admin(id):
 def unisci_corso_admin(id):
     if not _csrf_admin_valido():
         abort(400)
+    lock_agenda_writer(db.session, Appuntamento.__table__)
     destination_id = request.form.get('corso_destinazione_id', type=int)
     courses = Corso.query.filter(Corso.id.in_([id, destination_id])).order_by(Corso.id).with_for_update().all()
     origine = next((course for course in courses if course.id == id), None)
@@ -13401,8 +12341,7 @@ def revoke_course_lab_updates(id):
 def aggiorna_stato_iscrizione_corso(id, stato):
     if stato not in STATI_ISCRIZIONE_VALIDI:
         abort(400)
-    token = request.form.get('_csrf_token')
-    if not token or token != session.get('_csrf_token'):
+    if not validate_csrf_token():
         flash('Richiesta non valida. Riprova.', 'error')
         return redirect(url_for('admin'))
     iscrizione, courses = lock_course_registration(id)
@@ -13558,5 +12497,35 @@ course_recovery_service = course_recovery.install(app, globals())
 
 # ─── AVVIO ───
 
+# Register native public Blueprints before the scheduler starts. The content
+# values and clock are provided by this legacy composition root.
+register_public_pages(app, PublicPageData(
+    today=lambda: local_today(),
+    faq_items=FAQ_ITEMS,
+    service_categories=PRESTAZIONI_CATEGORIE,
+    bookable_services=SERVIZI_PRENOTABILI,
+    map_embed_src=STUDIO_MAP_EMBED_SRC,
+    map_link=STUDIO_MAP_LINK,
+))
+register_booking_confirmations(app)
+
+# Start only after the complete route and hook registry is assembled.
+start_scheduler_if_enabled(
+    scheduler,
+    {
+        'ricordi_24h_job': esegui_ricordi_24h_con_contesto,
+        'promemoria_call_sonno_job': esegui_promemoria_call_sonno_con_contesto,
+        'promemoria_richieste_job': esegui_promemoria_richieste_con_contesto,
+        'riconciliazione_calendar_job': esegui_riconciliazione_con_contesto,
+        'manutenzione_admin_job': esegui_manutenzione_admin_con_contesto,
+        'course_questionnaire_reminders': run_questionnaire_reminders,
+        'recover_agenda_deliveries': recover_agenda_deliveries,
+        'complete_appointments_job': run_appointment_completion,
+    },
+    testing=bool(app.config.get('TESTING')),
+    debug=app.debug,
+    environ=os.environ,
+)
+
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(debug=app.debug)

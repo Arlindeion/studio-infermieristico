@@ -541,7 +541,7 @@ def test_archived_relationship_cannot_keep_active_flags():
 
 
 def test_named_fks_and_indexes_match_between_orm_source_and_migration_source():
-    app_source = (PROJECT_ROOT / 'app.py').read_text()
+    app_source = '\n'.join(path.read_text() for path in (PROJECT_ROOT / 'studio_models').glob('*.py'))
     migration_source = A1_MIGRATION.read_text()
     names = {
         'fk_appuntamento_persona_v2',

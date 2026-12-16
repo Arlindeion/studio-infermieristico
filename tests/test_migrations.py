@@ -12,6 +12,7 @@ from patient_cutover_preflight import build_patient_cutover_preflight
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_TABLES = {
+    'agenda_delivery',
     'admin',
     'alembic_version',
     'appuntamento',
@@ -46,7 +47,7 @@ EXPECTED_TABLES = {
     'patient_contact_review',
 }
 
-LATEST_REVISION = 'c516c0a12001'
+LATEST_REVISION = 'd716c0a12001'
 PATIENT_CUTOVER_REVISION = 'd4a7c2e9f610'
 
 
@@ -589,3 +590,25 @@ def test_course_operations_additive_migrations_roundtrip(tmp_path):
         assert not {'course_receipt', 'course_recovery_invitation'} & tables
     _run_flask(env, 'db', 'upgrade')
     _run_flask(env, 'db', 'check')
+
+
+def test_agenda_downgrade_protects_unresolved_deliveries(tmp_path):
+    database_path = tmp_path / 'agenda_downgrade.sqlite'
+    env = _migration_env(database_path)
+    _run_flask(env, 'db', 'upgrade')
+    with sqlite3.connect(database_path) as connection:
+        connection.execute("""
+            INSERT INTO agenda_delivery
+                (batch, entity, entity_id, action, fingerprint, state, attempts, created_at, available_at)
+            VALUES ('sample', 'CallSonno', 1, 'sync', 'test', 'review', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        """)
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        _run_flask(env, 'db', 'downgrade', 'c516c0a12001')
+    assert 'notifiche agenda ancora aperte' in error.value.stderr
+    with sqlite3.connect(database_path) as connection:
+        assert connection.execute('SELECT state FROM agenda_delivery').fetchone() == ('review',)
+        connection.execute("UPDATE agenda_delivery SET state='resolved'")
+    _run_flask(env, 'db', 'downgrade', 'c516c0a12001')
+    assert 'agenda_delivery' not in _table_names(database_path)
+    _run_flask(env, 'db', 'upgrade')
+    assert 'agenda_delivery' in _table_names(database_path)

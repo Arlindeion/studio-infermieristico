@@ -62,10 +62,18 @@ def install(app, env):
             if env['same_course_activity'](source, c) and (c.data, c.ora or '', c.id) >
             (source.data, source.ora or '', source.id)), None)
 
+    def holds_by_course(course_ids):
+        if not course_ids:
+            return {}
+        totals = db.select(Invitation.edition_id, db.func.sum(Invitation.seats)).where(
+            Invitation.edition_id.in_(course_ids), Invitation.sent_at.isnot(None),
+            Invitation.hold_until > now(), Invitation.completed_registration_id.is_(None),
+            Invitation.send_status != 'Rinunciato',
+        ).group_by(Invitation.edition_id)
+        return dict(db.session.execute(totals).all())
+
     def holds(course_id):
-        return sum(i.seats for i in Invitation.query.filter(Invitation.edition_id == course_id,
-            Invitation.sent_at.isnot(None), Invitation.hold_until > now(),
-            Invitation.completed_registration_id.is_(None), Invitation.send_status != 'Rinunciato').all())
+        return holds_by_course([course_id]).get(course_id, 0)
 
     def lock_for_decline(registration_id):
         # A first invitation may be created while we wait for the source lock.
@@ -270,5 +278,5 @@ def install(app, env):
         response.headers.update({'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store'})
         return response
 
-    return dict(holds=holds, send_invitation=send_invitation, complete_recovery=complete_recovery,
+    return dict(holds=holds, holds_by_course=holds_by_course, send_invitation=send_invitation, complete_recovery=complete_recovery,
                 lock_for_decline=lock_for_decline, release_declined_hold=release_declined_hold)

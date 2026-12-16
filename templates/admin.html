@@ -514,6 +514,11 @@
             <div><p class="admin-eyebrow">Ricerca esterna</p><h3>Eventi Calendar</h3></div>
             <span class="admin-total">{{ calendar_search_state.total }}</span>
         </div>
+        <form method="post" action="{{ url_for('record_global_calendar_diagnostics') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="q" value="{{ ricerca }}">
+            <button type="submit" class="btn-azione blu">Registra verifica Calendar</button>
+        </form>
         {% if calendar_search_state.unavailable %}
         <p class="nota" role="status">Google Calendar non è disponibile. I risultati locali restano completi; riprova la ricerca tra poco.</p>
         {% else %}

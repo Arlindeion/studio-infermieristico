@@ -204,6 +204,51 @@ def test_area_admin_non_viene_memorizzata_ne_indicizzata(app, client, monkeypatc
     assert 'X-Robots-Tag' not in pagina_pubblica.headers
 
 
+def test_login_missing_fields_is_handled(client):
+    response = client.post('/admin/login', data={'_csrf_token': _csrf_prenota(client)})
+    assert response.status_code == 200
+    assert 'Username o password errati.' in response.text
+    with client.session_transaction() as state:
+        assert '_user_id' not in state
+
+
+def test_login_clears_anonymous_state_and_normalizes_next(client):
+    import secrets
+    from werkzeug.security import generate_password_hash
+
+    password = secrets.token_urlsafe(24)
+    with flask_app.app_context():
+        db.session.add(Admin(username='session-test', password=generate_password_hash(password)))
+        db.session.commit()
+    token = _csrf_prenota(client)
+    with client.session_transaction() as state:
+        state['anonymous_marker'] = 'synthetic'
+    response = client.post('/admin/login?next=https://localhost/admin', data={
+        '_csrf_token': token, 'username': 'session-test', 'password': password,
+    })
+    assert response.status_code == 302
+    assert response.headers['Location'] == '/admin'
+    with client.session_transaction() as state:
+        assert '_user_id' in state
+        assert 'anonymous_marker' not in state
+        assert '_csrf_token' not in state
+        assert state.permanent
+
+
+def test_staging_rejects_non_ascii_wrong_credentials(app, client, monkeypatch):
+    monkeypatch.setitem(app.config, 'APP_ENV', 'staging')
+    monkeypatch.setitem(app.config, 'STAGING_AUTH_USERNAME', 'tester')
+    monkeypatch.setitem(app.config, 'STAGING_AUTH_PASSWORD', 'synthetic-staging-value')
+    response = client.get('/', headers=_basic_auth_header('tester', 'è'))
+    assert response.status_code == 401
+
+
+def test_user_loader_rejects_malformed_id(app):
+    with app.app_context():
+        for value in ('invalid', '0', '-1', '999999999999999999999'):
+            assert app_module.load_user(value) is None
+
+
 def test_logout_admin_rejects_get_and_missing_or_invalid_csrf(client):
     token = _login_admin(client)
     assert client.get('/admin/logout').status_code == 405
@@ -222,6 +267,10 @@ def test_private_token_pages_disable_caching_and_referrers(client):
         '/offerta-sonno/unknown-token',
         '/proposta-slot/unknown-token',
         '/lista-attesa/unknown-token',
+        '/open-day/cancel/unknown-token',
+        '/recupero-corso/unknown-token',
+        '/payments/nexi/result/unknown-token',
+        '/payments/paypal/sandbox/checkout/unknown-token',
     ):
         response = client.get(path)
         assert response.headers['Cache-Control'] == 'no-store, private, max-age=0'
@@ -673,6 +722,41 @@ def _dati_call_sonno(client, data=None, ora='09:00'):
     }
 
 
+@pytest.mark.parametrize('kind', ['appointment', 'call'])
+def test_public_booking_rechecks_slot_before_commit(client, kind):
+    if kind == 'call':
+        path = '/prenota-call-sonno'
+        data = _dati_call_sonno(client)
+    else:
+        path = '/prenota'
+        data = {
+            **BILLING_FORM,
+            'nome': 'Synthetic Test', 'telefono': '333 0000000',
+            'email': 'fixture@example.invalid', 'servizio': 'Medicazione semplice',
+            'data': _prossimo_giorno_con_weekday(1).strftime('%Y-%m-%d'),
+            'ora': '10:00', 'consenso_privacy': 'on',
+            '_csrf_token': _csrf_prenota(client),
+        }
+    # Simulate another writer occupying the interval after the advisory UI
+    # check, but before the final check performed under the database lock.
+    with (
+        patch.object(app_module, 'slot_occupato_db', side_effect=[False, True]) as check,
+        patch.object(app_module, 'invia_email_nuova_prenotazione') as appointment_email,
+        patch.object(app_module, 'invia_email_ricezione_call_sonno') as call_email,
+        patch.object(app_module, 'invia_email_alert_call_sonno') as call_alert,
+        patch.object(app_module, 'crea_o_aggiorna_evento_calendario_call_sonno') as calendar_write,
+    ):
+        response = client.post(path, data=data)
+    assert response.status_code == 200
+    assert 'Questo orario non è più disponibile' in response.text
+    assert check.call_count == 2
+    for secondary_effect in (appointment_email, call_email, call_alert, calendar_write):
+        secondary_effect.assert_not_called()
+    with flask_app.app_context():
+        assert Appuntamento.query.count() == 0
+        assert CallSonno.query.count() == 0
+
+
 def test_prenotazione_call_sonno_blocca_subito_lo_slot(client, monkeypatch):
     dati = _dati_call_sonno(client)
     lock_calls = []
@@ -758,7 +842,10 @@ def test_errori_email_e_calendar_non_perdono_la_call_sonno(client):
         call = CallSonno.query.one()
         assert call.stato == 'In attesa'
         eventi = RegistroEvento.query.filter_by(entita_tipo='CallSonno', entita_id=call.id).all()
-        assert {evento.categoria for evento in eventi} == {'email', 'google_calendar'}
+        assert {evento.categoria for evento in eventi} == {'email', 'google_calendar', 'agenda_delivery'}
+        reviews = [evento.dettagli_dict() for evento in eventi if evento.categoria == 'agenda_delivery']
+        assert sorted(item['action'] for item in reviews) == ['alert', 'receipt', 'sync']
+        assert len({item['delivery_id'] for item in reviews}) == 3
         assert sum(evento.categoria == 'email' for evento in eventi) == 2
         assert all(evento.esito in {'errore', 'avviso'} for evento in eventi)
 
@@ -1018,16 +1105,17 @@ def test_database_vuoto_non_crea_admin_predefinito(app):
 
 
 def test_bootstrap_admin_richiede_credenziali_esplicite_e_salva_hash(app, monkeypatch):
+    password = secrets.token_urlsafe(24)
     monkeypatch.setitem(app.config, 'ADMIN_BOOTSTRAP_USERNAME', 'selene-admin')
-    monkeypatch.setitem(app.config, 'ADMIN_BOOTSTRAP_PASSWORD', 'frase-segreta-lunga-2026')
+    monkeypatch.setitem(app.config, 'ADMIN_BOOTSTRAP_PASSWORD', password)
 
     with app.app_context():
         inizializza_database()
         admin = Admin.query.one()
 
         assert admin.username == 'selene-admin'
-        assert admin.password != 'frase-segreta-lunga-2026'
-        assert check_password_hash(admin.password, 'frase-segreta-lunga-2026')
+        assert admin.password != password
+        assert check_password_hash(admin.password, password)
 
 
 def test_bootstrap_admin_rifiuta_password_corta(app):
@@ -1049,7 +1137,7 @@ def test_produzione_rifiuta_database_senza_admin(app, monkeypatch):
     monkeypatch.setitem(app.config, 'ADMIN_BOOTSTRAP_PASSWORD', None)
 
     with app.app_context(), pytest.raises(RuntimeError, match='Database senza amministratore'):
-        inizializza_database()
+        app_module.inizializza_amministratore()
 
 
 def test_produzione_rifiuta_credenziale_legacy(app, monkeypatch):
@@ -1062,20 +1150,21 @@ def test_produzione_rifiuta_credenziale_legacy(app, monkeypatch):
 
     monkeypatch.setattr(app_module, 'config_name', 'production')
     with app.app_context(), pytest.raises(RuntimeError, match='legacy'):
-        inizializza_database()
+        app_module.inizializza_amministratore()
 
 
 def test_comando_create_admin_crea_un_account_sicuro(app, runner):
+    password = secrets.token_urlsafe(24)
     result = runner.invoke(
         args=['create-admin'],
-        input='selene-admin\nfrase-segreta-lunga-2026\nfrase-segreta-lunga-2026\n',
+        input=f'selene-admin\n{password}\n{password}\n',
     )
 
     assert result.exit_code == 0
     with app.app_context():
         admin = Admin.query.one()
         assert admin.username == 'selene-admin'
-        assert check_password_hash(admin.password, 'frase-segreta-lunga-2026')
+        assert check_password_hash(admin.password, password)
 
 def test_create_appointment(app):
     """Testare la creazione di un appuntamento."""
@@ -4236,7 +4325,7 @@ def test_prenotazione_rifiutata_se_occupata_su_calendario(
         'consenso_privacy': 'on', '_csrf_token': token
     })
     assert 'non è più disponibile' in resp.text
-    assert lock_calls == [('2099-08-11', '10:00', app_module.DURATA_SLOT_MINUTI)]
+    assert lock_calls == []  # Calendar rejected the request before the write transaction.
     with flask_app.app_context():
         assert Appuntamento.query.count() == 0
 
@@ -8317,3 +8406,56 @@ def test_admin_edition_count_and_reset_follow_visible_editions(client):
         assert 'href="/admin?course_section=editions#admin-corsi"' in response.text
         client.get('/admin?course_section=editions')
         assert contexts[-1]['course_section_counts']['editions'] == 2
+
+
+def test_admin_post_routes_require_authentication_and_reject_invalid_csrf(
+    client, app, database_writes,
+):
+    routes = [
+        rule for rule in app.url_map.iter_rules()
+        if 'POST' in rule.methods and rule.rule.startswith('/admin/') and rule.endpoint != 'login'
+    ]
+    paths = [rule.build(dict.fromkeys(rule.arguments, 1))[1] for rule in routes]
+    assert '/admin/logout' in paths
+    for path in paths:
+        response = client.post(path)
+        assert response.status_code == 302 and '/admin/login' in response.location, path
+
+    _login_admin(client)
+    database_writes.clear()
+    for path in paths:
+        for data in ({}, {'_csrf_token': 'invalid'}):
+            response = client.post(path, data=data)
+            # Two edit forms look up their synthetic, absent record before validation.
+            assert response.status_code in {302, 400, 404}, path
+            assert '/admin/login' not in (response.location or ''), path
+            assert not database_writes, path
+
+
+@pytest.mark.parametrize('path', ['/admin/aggiorna/1/Annullato', '/admin/corso/elimina/1'])
+def test_legacy_admin_query_token_cannot_authorize_changes(client, database_writes, path):
+    csrf = _login_admin(client)
+    database_writes.clear()
+    response = client.get(path, query_string={'token': csrf})
+    assert response.status_code == 405
+    response = client.post(path, query_string={'token': csrf})
+    assert response.status_code in {302, 400}
+    assert not database_writes
+
+
+@pytest.mark.parametrize('action', ['crea', 'rigenera', 'reinvia'])
+def test_sleep_offer_never_reactivates_cancelled_call(client, action):
+    call = CallSonno(nome='Test', telefono='0000000000', email='test@example.invalid',
+                     eta_bambino_mesi=7, difficolta_principale='Test', consenso_privacy=True,
+                     data='2030-01-03', ora='09:00', stato='Annullata')
+    db.session.add(call)
+    db.session.commit()
+    csrf = _login_admin(client)
+    with patch.object(app_module, 'invia_email_offerta_sonno') as send:
+        response = client.post(f'/admin/call-sonno/{call.id}/offerta', data={
+            '_csrf_token': csrf, 'azione': action, 'proposta_tipo': 'percorso',
+        })
+    assert response.status_code == 409
+    send.assert_not_called()
+    db.session.refresh(call)
+    assert call.stato == 'Annullata' and call.proposta_token is None

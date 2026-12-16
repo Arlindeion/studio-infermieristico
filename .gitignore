@@ -26,3 +26,13 @@ SCStudioBackup/
 # Artefatti operativi PAZ-A2 (pseudonimi e riservati)
 paz-a2-plan*.json
 paz-a2-report*.json
+
+# Local quality reports: never commit raw scanner output.
+.coverage
+.coverage.*
+!.coveragerc
+coverage.json
+coverage.xml
+htmlcov/
+.ruff_cache/
+.quality-reports/

@@ -1,0 +1,6 @@
+# CI/development only. Not installed by the production build.
+pytest==9.0.2
+coverage==7.18.0
+ruff==0.17.7
+bandit==1.9.4
+pip-audit==2.10.1

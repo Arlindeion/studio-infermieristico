@@ -2,6 +2,8 @@ name: Pre-release validation
 
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -14,27 +16,40 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.14'
           cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-ci.txt
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pytest
+          python -m pip install -r requirements.txt -r requirements-ci.txt
 
       - name: Check Python syntax
-        run: python -m compileall -q app.py config.py patient_backfill.py patient_cutover_preflight.py patient_data.py patient_service.py scripts tests
+        shell: bash
+        run: git ls-files -z -- '*.py' | xargs -0 python -m compileall -q
 
       - name: Run Python tests (isolated SQLite)
         env:
           FLASK_ENV: testing
           DISABLE_SCHEDULER: 'true'
           PYTHON_DOTENV_DISABLED: '1'
-        run: python -m pytest -q
+        run: python -m coverage run -m pytest -q
+
+      - name: Record line and branch coverage (baseline)
+        run: |
+          python -m coverage report
+          python -m coverage json -o "$RUNNER_TEMP/coverage.json"
+          python scripts/ci_quality.py coverage "$RUNNER_TEMP/coverage.json"
+          python scripts/release_gate.py coverage "$RUNNER_TEMP/coverage.json"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -64,6 +79,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -82,7 +99,15 @@ jobs:
           PAZ_A1_POSTGRES_URL: postgresql+psycopg://qa:disposable-ci-only@127.0.0.1:5432/studio_test
           PAZ_A2_TEST_DATABASE_URL: postgresql+psycopg://qa:disposable-ci-only@127.0.0.1:5432/studio_test
           BOOKING_TEST_DATABASE_URL: postgresql+psycopg://qa:disposable-ci-only@127.0.0.1:5432/studio_test
-        run: python -m pytest -q tests/test_patient_a1_postgres.py tests/test_patient_a2_postgres.py tests/test_booking_postgres.py
+          AGENDA_TEST_DATABASE_URL: postgresql+psycopg://qa:disposable-ci-only@127.0.0.1:5432/studio_test
+        run: |
+          python -m pytest -q tests/test_patient_a1_postgres.py tests/test_patient_a2_postgres.py --junitxml="$RUNNER_TEMP/patients-pg.xml"
+          python scripts/release_gate.py patients-postgres "$RUNNER_TEMP/patients-pg.xml"
+          python -m pytest -q tests/test_booking_postgres.py tests/test_course_receipts_postgres.py \
+            tests/test_course_recovery_postgres.py tests/test_weaning_families_postgres.py --junitxml="$RUNNER_TEMP/booking-pg.xml"
+          python scripts/release_gate.py booking-postgres "$RUNNER_TEMP/booking-pg.xml"
+          python -m pytest -q tests/test_agenda_reservation.py -k postgresql --junitxml="$RUNNER_TEMP/agenda-pg.xml"
+          python scripts/release_gate.py agenda-postgres "$RUNNER_TEMP/agenda-pg.xml"
 
   windows-backup-monitor:
     runs-on: windows-latest
@@ -90,6 +115,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5

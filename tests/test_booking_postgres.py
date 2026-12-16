@@ -46,6 +46,12 @@ def run_probe():
         with site.app.app_context():
             assert site.db.engine.dialect.name == 'postgresql'
             site.db.create_all()
+        from werkzeug.security import generate_password_hash
+        with site.app.app_context():
+            operator = site.Admin(username='agenda-qa', password=generate_password_hash('synthetic-only'))
+            site.db.session.add(operator)
+            site.db.session.commit()
+            operator_id = operator.id
         original_lock = site.lock_booking_interval
         for pair in [('appointment', 'appointment'), ('call', 'call'), ('appointment', 'call')]:
             barrier = threading.Barrier(2)
@@ -108,10 +114,69 @@ def run_probe():
                 assert sum('non è più disponibile' in response.text for response in responses) == 1
             with site.app.app_context():
                 assert site.Appuntamento.query.count() + site.CallSonno.query.count() == 1
+                expected = 3 if site.CallSonno.query.count() else 1
+                assert site.AgendaDelivery.query.count() == expected
+                assert not site.AgendaDelivery.query.filter_by(state='pending').count()
+                site.db.session.query(site.AgendaDelivery).delete()
                 site.db.session.query(site.EmailOperativa).delete()
                 site.db.session.query(site.RegistroEvento).delete()
                 site.db.session.query(site.Appuntamento).delete()
                 site.db.session.query(site.CallSonno).delete()
+                site.db.session.commit()
+        # Force the public booking to hold its shared lock before a real
+        # administrative writer starts. Its conflict check must see the commit.
+        for kind, activity in [('appointment', 'block'), ('call', 'course'), ('appointment', 'series')]:
+            acquired = threading.Event()
+            release = threading.Event()
+
+            def hold_booking(*args):
+                original_lock(*args)
+                acquired.set()
+                assert release.wait(10)
+
+            def admin_request():
+                client = site.app.test_client()
+                with client.session_transaction() as session:
+                    session.update(_user_id=str(operator_id), _fresh=True, _csrf_token='synthetic-token')
+                data = dict(titolo='Test', data='2028-04-18', ora='09:00', _csrf_token='synthetic-token')
+                if activity == 'block':
+                    return client.post('/admin/blocco/aggiungi', data=data)
+                if activity == 'course':
+                    data.update(tipo='disostruzione-pediatrica', durata_ore='2')
+                else:
+                    data.update(tipo='birth-series', meeting_date=data['data'], meeting_start='09:00',
+                                meeting_end='10:00', meeting_place='Test', meeting_topic='Test')
+                return client.post('/admin/corso/aggiungi', data=data)
+
+            with (patch.object(site, 'lock_booking_interval', hold_booking),
+                  patch.object(site.mail, 'send'),
+                  patch.object(site, '_ottieni_servizio_calendario', return_value=None),
+                  ThreadPoolExecutor(max_workers=2) as pool):
+                public = pool.submit(request, kind)
+                try:
+                    assert acquired.wait(5)
+                    admin_write = pool.submit(admin_request)
+                    deadline = time.monotonic() + 4
+                    while time.monotonic() < deadline and not admin_write.done():
+                        with engine.connect() as connection:
+                            if connection.scalar(text(
+                                "SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND NOT granted"
+                            )):
+                                break
+                        time.sleep(.02)
+                    else:
+                        raise AssertionError(f'No waiting writer for {activity}')
+                finally:
+                    release.set()
+                assert public.result().status_code == 302
+                assert admin_write.result().status_code == 409
+            with site.app.app_context():
+                assert site.Appuntamento.query.count() + site.CallSonno.query.count() == 1
+                assert not any(model.query.count() for model in (
+                    site.BloccoAgenda, site.Corso, site.IncontroAccompagnamento, site.PercorsoAccompagnamento))
+                for model in (site.AgendaDelivery, site.EmailOperativa, site.RegistroEvento,
+                              site.Appuntamento, site.CallSonno):
+                    model.query.delete()
                 site.db.session.commit()
         from tests.test_course_operations import test_open_day_confirmation_persists_after_public_request
         for smtp_failure in (False, True):
@@ -122,7 +187,6 @@ def run_probe():
                     test_open_day_confirmation_persists_after_public_request(
                         site.app.test_client(), monkeypatch, smtp_failure)
         # Public booking and manual waitlist confirmation compete for one family seat.
-        from werkzeug.security import generate_password_hash
         with site.app.app_context():
             site.db.drop_all()
             site.db.create_all()
@@ -187,7 +251,6 @@ def run_probe():
         # A merge and a state change must acquire course/registration locks in
         # the same order. Pause the status request after its first actual lock,
         # let the merge wait, then release it; registration-first order deadlocks.
-        from werkzeug.security import generate_password_hash
         with site.app.app_context():
             site.db.drop_all()
             site.db.create_all()

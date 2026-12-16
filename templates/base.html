@@ -32,7 +32,7 @@
     {% block head_extra %}{% endblock %}
     <link rel="preload" href="{{ url_for('static', filename='fonts/atkinson-hyperlegible/AtkinsonHyperlegible-Regular.woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="{{ url_for('static', filename='fonts/bricolage-grotesque/BricolageGrotesque-ExtraBold.woff2') }}" as="font" type="font/woff2" crossorigin>
-    {% set page_endpoint = request.endpoint or '' %}
+    {% set page_endpoint = legacy_endpoint(request.endpoint) or '' %}
     {% set admin_endpoints = ['course_recovery_admin', 'admin', 'dettaglio_admin', 'dettaglio_paziente_admin', 'modifica_appuntamento', 'modifica_call_sonno_admin', 'visualizza_questionario_sonno_admin', 'aggiorna_stato_iscrizione_corso', 'aggiungi_iscrizione_corso_manuale', 'unisci_corso_admin', 'sposta_iscrizione_corso_admin'] %}
     {% set admin_area = page_endpoint in admin_endpoints %}
     {% set narrative_endpoints = ['chi_siamo', 'faq', 'iscrizione_corsi', 'iscrizione_corso', 'prima_della_nascita', 'consulenze_online', 'prestazioni', 'privacy', 'condizioni_iscrizione_corsi', 'activity_course_terms', 'condizioni_consulenza_sonno', 'da_dove_parto'] %}
@@ -100,9 +100,9 @@
     }
     </script>
 </head>
-<body data-public-site-mode="{{ 'showcase' if showcase_mode else 'full' }}" class="page-{{ (request.endpoint or 'pagina') | replace('_', '-') }}{% if internal_page_mode %} internal-page internal-page--{{ internal_page_mode }}{% endif %}{% if admin_area %} is-admin-area{% endif %}"{% if internal_page_mode %} data-internal-page="{{ internal_page_mode }}"{% endif %}>
+<body data-public-site-mode="{{ 'showcase' if showcase_mode else 'full' }}" class="page-{{ (legacy_endpoint(request.endpoint) or 'pagina') | replace('_', '-') }}{% if internal_page_mode %} internal-page internal-page--{{ internal_page_mode }}{% endif %}{% if admin_area %} is-admin-area{% endif %}"{% if internal_page_mode %} data-internal-page="{{ internal_page_mode }}"{% endif %}>
 
-{% set current_endpoint = request.endpoint or '' %}
+{% set current_endpoint = legacy_endpoint(request.endpoint) or '' %}
 {% set courses_active = current_endpoint in ['iscrizione_corsi', 'iscrizione_corso', 'prima_della_nascita', 'condizioni_iscrizione_corsi', 'activity_course_terms', 'conferma_iscrizione_corso', 'course_interest', 'course_interest_confirmation', 'richiesta_azienda', 'richiesta_azienda_conferma'] %}
     {% set sleep_active = current_endpoint in ['consulenze_online', 'prenota_call_sonno', 'conferma_call_sonno', 'offerta_sonno', 'questionario_sonno', 'condizioni_consulenza_sonno'] %}
 {% set nursing_active = current_endpoint in ['prestazioni', 'prenota', 'modifica_appuntamento', 'conferma'] %}
@@ -279,7 +279,7 @@
 
 <script src="{{ url_for('static', filename='js/menu-mobile.js') }}"></script>
 <script src="{{ url_for('static', filename='js/conversion-tracking.js') }}?v=1.3" defer></script>
-{% if internal_page_mode and (request.endpoint or '') not in ['privacy', 'condizioni_iscrizione_corsi', 'activity_course_terms', 'condizioni_consulenza_sonno'] %}
+{% if internal_page_mode and (legacy_endpoint(request.endpoint) or '') not in ['privacy', 'condizioni_iscrizione_corsi', 'activity_course_terms', 'condizioni_consulenza_sonno'] %}
 <script src="{{ url_for('static', filename='js/internal-page-motion.js') }}?v=1.1" defer></script>
 {% endif %}
 {% if page_endpoint == 'prestazioni' %}
@@ -323,7 +323,7 @@
         <p class="site-footer-legal">© 2026 S.C. Studio Infermieristico · Selene Campetta, infermiera iscritta all'Albo OPI di Pescara</p>
     </footer>
 
-{% set endpoint = request.endpoint or '' %}
+{% set endpoint = legacy_endpoint(request.endpoint) or '' %}
 <!-- BARRA STICKY MOBILE -->
 {% set sticky_enabled = endpoint in ['prestazioni', 'iscrizione_corso', 'iscrizione_corsi', 'consulenze_online', 'prima_della_nascita'] %}
 {% set sticky_href = '/prenota' %}

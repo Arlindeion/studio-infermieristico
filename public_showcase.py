@@ -5,6 +5,8 @@ from datetime import timedelta
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
 from flask_mail import Message
 
+from endpoint_contract import legacy_endpoint
+
 
 def showcase_enabled():
     return current_app.config.get('PUBLIC_SITE_MODE') == 'showcase'
@@ -28,7 +30,7 @@ def register_public_showcase(app, db, mail, email_model, now, retention_days,
     def protect_showcase():
         if not showcase_enabled():
             return None
-        endpoint = request.endpoint
+        endpoint = legacy_endpoint(request.endpoint)
         if (endpoint is None or endpoint in public_endpoints
                 or request.path == '/admin' or request.path.startswith('/admin/')):
             return None

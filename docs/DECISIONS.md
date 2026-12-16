@@ -1352,3 +1352,28 @@ dell’acconto in caso di una seconda disdetta, anche tempestiva. Non va scritto
 che l’acconto scompare automaticamente dopo sette giorni mentre il link continua
 a consentirne il recupero. La formulazione approvata distingue riserva e
 disponibilità successiva; non costituisce una garanzia sull’esito di contestazioni.
+
+## D-160 — Manutenzione dell’agenda e consultazione amministrativa
+
+16 dicembre 2026. Scelta tecnica locale del ramo completo, in attesa di rilascio.
+
+La consultazione della dashboard non deve chiudere appuntamenti né avviare
+la riconciliazione Calendar. Il job di chiusura esegue il controllo ogni
+cinque minuti e registra la transizione a nome del sistema. Con scheduler
+disabilitato serve il [comando esplicito](READ_ONLY_ADMIN.md). Le verifiche
+Calendar che registrano anomalie richiedono un’azione amministrativa protetta.
+
+Il [protocollo dell’agenda](AGENDA_RESERVATION.md) coordina le scritture
+locali. Un nuovo impegno amministrativo che si sovrappone a un appuntamento
+individuale o a una call viene respinto. Le attività di gruppo possono
+restare parallele fra loro. La regola va verificata con lo studio prima del
+rilascio, in particolare per impegni gestiti da professionisti diversi.
+
+## D-161 — Recupero delle notifiche di appuntamenti e call
+
+16 dicembre 2026. Scelta tecnica locale del ramo completo da verificare
+prima del rilascio. Registriamo le azioni richieste nella transazione della
+pratica. Il primo tentativo resta immediato dopo il commit. Se manca la
+conferma dell’esito, lo studio verifica la pratica prima di ripetere
+l’operazione. Le sole ripetizioni automatiche di invii già tentati riguardano
+il rifiuto iniziale della connessione SMTP. Vedere [protocollo e limiti](AGENDA_TRANSACTIONS.md).

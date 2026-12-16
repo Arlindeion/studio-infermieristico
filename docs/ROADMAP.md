@@ -1,5 +1,37 @@
 # Roadmap di sviluppo e pubblicazione
 
+## Refactoring 0001–0012 — collaudo locale del 16 dicembre 2026
+
+Serie adattata al ramo completo a partire da `3918807`. Nessun rilascio
+o cambio sul sito pubblico. [Valutazione e limiti](REFACTOR_ACCEPTANCE.md),
+[scelte tecniche](DECISIONS.md#d-160--manutenzione-dellagenda-e-consultazione-amministrativa)
+e [verifiche operative](OPERATIONS.md#verifiche-tecniche-del-refactoring-del-16-dicembre-2026).
+
+- Python 3.14 con coverage e integrazioni simulate, **1.487 test superati**
+  senza esclusioni o salti nella suite raccolta. JavaScript **84 superati**.
+  I 33 casi dei tre controlli PostgreSQL sono inclusi nel totale Python.
+- Copertura complessiva dell’81,39% delle righe e del 72,13% dei rami.
+  Tutti gli undici moduli controllati superano i minimi del 90% e del 75%.
+  Restano da raggiungere gli obiettivi globali dell’85% e del 75%.
+- Ruff ha superato i controlli bloccanti. La verifica estesa segnala 3.749
+  rilievi da classificare. Bandit segnala 47 rilievi bassi, due medi e
+  nessuno alto. I due medi riguardano il conteggio su tabelle interne
+  del preflight e la lettura XML di report pytest generati nello stesso job.
+- Dopo gli aggiornamenti di Werkzeug e Pillow, pip-audit non ha segnalato
+  vulnerabilità note nelle 47 dipendenze risolte. Gitleaks non ha segnalato
+  corrispondenze nella copia del candidato. La [scansione storica locale](REFACTOR_ACCEPTANCE.md#verifiche-p0-successive-alla-serie)
+  ha individuato un vecchio token CSRF di sessione in un log e occorrenze nei
+  test. Copie esterne, permessi, file esclusi e CI remota restano da verificare.
+- La [coda delle notifiche](AGENDA_TRANSACTIONS.md) è implementata localmente
+  per appuntamenti e call. Verificati recupero dopo interruzione, presa in
+  carico concorrente ed esiti incerti. Per il rilascio serve la
+  [migrazione d716c0a12001](OPERATIONS.md#recupero-delle-notifiche-agenda).
+  Restano fuori corsi e promemoria. Non è stato eseguito alcun invio reale.
+- La [panoramica corsi](ADMIN_DASHBOARD.md) include i posti riservati D-159
+  con due query totali per 1, 10 o 40 edizioni. Le prove locali non
+  certificano il punteggio 9/10 o la disponibilità al rilascio.
+
+
 - 16 dicembre 2026. Allineati localmente i testi del percorso nascita a 9+1 e nominate Libreria Origami e Farmacia Russo. [Logo Origami da aggiungere](CONTENT_AND_ASSETS.md#collaborazioni-del-percorso-nascita--16-dicembre-2026). Verificati testi, modalità vetrina e layout a 1440/390 px.
 
 ## Gestione corsi e inviti di recupero — implementati localmente il 16 dicembre 2026

@@ -23,6 +23,9 @@ Per distinguere la vetrina pubblicata dal sito completo in collaudo, partire dal
 11. [`META_SONNO_CAMPAIGN.md`](META_SONNO_CAMPAIGN.md) — piano esecutivo, script e misurazione del primo test Meta.
 12. [`OPERATIONS.md`](OPERATIONS.md) — avvio, deploy, migrazioni, integrazioni e controlli operativi, senza credenziali.
 
+Per i controlli automatici di qualità e sicurezza: [QUALITY_CI.md](QUALITY_CI.md).
+Per il collaudo cumulativo delle patch e i rischi residui: [REFACTOR_ACCEPTANCE.md](REFACTOR_ACCEPTANCE.md).
+
 ## Fonti di verità
 
 - `AGENTS.md`: regole tecniche, di prodotto, design e sicurezza.
