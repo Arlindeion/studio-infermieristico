@@ -457,3 +457,11 @@ Il testo sotto il campo email open day distingue conferma automatica e lista d�
 ## Collaborazioni del percorso nascita · 16 dicembre 2026
 
 Nel sito completo il percorso è presentato come 9+1 incontri. Libreria Origami partecipa a uno dei nove incontri; il decimo si svolge presso Farmacia Russo. Il logo Farmacia Russo è già disponibile e in uso. Il logo Libreria Origami resta da fornire e aggiungere accanto a quello della farmacia, nella sezione delle collaborazioni.
+
+## Allineamento dei testi dei corsi · 17 dicembre 2026
+
+Verificati schede, catalogo, moduli, condizioni per attività, riepiloghi ed email del sito completo rispetto a D-145–D-147, D-151, D-157 e D-159. La lista d’attesa descrive il contatto personale di Selene; la prenotazione a pagamento è confermata dopo la verifica Nexi e l’open day conferma automaticamente il posto famiglia disponibile. BLS-D ammette prenotazioni per più persone con dati individuali.
+
+Capienze pubbliche, quote e acconti restano definiti in `course_catalog.py`. I testi riportano capienze, saldi singolo/coppia, termini del questionario e funzionamento dell’invito di recupero, compreso il primo invio riuscito e il recupero unico. Le conferme amministrative con quota registrata indicano il saldo residuo; lo svezzamento conserva il riepilogo della composizione attuale. Le copie delle condizioni già accettate e il testo delle pratiche storiche restano legati alla rispettiva versione.
+
+Per gli altri laboratori configurabili, le istruzioni amministrative distinguono i campi per edizione dal listino dei corsi. Il motivo di eccezione di capienza segue le regole del corso, con gli otto bambini dello svezzamento e i posti famiglia dell’open day come limiti dedicati. Programma e testi editoriali di Baby First Aid restano da finalizzare con Selene come già previsto; il listino e le regole economiche sono confermati.

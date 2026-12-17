@@ -83,6 +83,7 @@
     {% endif %}
 
     {% if not showcase_mode and corso.price_description %}<p>{{ corso.price_description }} <a href="{{ course_terms_url('svezzamento' if corso.weaning_only else corso_tipo) }}">Termini e condizioni del corso</a></p>{% endif %}
+    {% if not showcase_mode and corso.capacity_description %}<p>{{ corso.capacity_description }}</p>{% endif %}
     {% if corso_tipo == 'bls-d' %}
     <div class="course-facts blsd-facts" aria-label="Informazioni essenziali sul corso BLSD">
         <article>
@@ -106,8 +107,8 @@
     <div class="blsd-choice-panel" aria-labelledby="modalita-blsd">
         <article class="blsd-choice-card">
             <span>Privati</span>
-            <h3>{{ 'Interesse individuale' if showcase_mode else 'Iscrizione individuale' }}</h3>
-            <p>{{ 'Lascia i recapiti per ricevere informazioni sul corso, senza riservare un posto.' if showcase_mode else 'Scegli una data aperta in studio e invia la richiesta dal modulo.' }}</p>
+            <h3>{{ 'Interesse individuale' if showcase_mode else 'Iscrizione per una o più persone' }}</h3>
+            <p>{{ 'Lascia i recapiti per ricevere informazioni sul corso, senza riservare un posto.' if showcase_mode else 'Scegli una data e indica i dati di ogni partecipante. Un unico acconto Nexi di 30 € a persona conferma tutti i posti disponibili; il saldo è di 35 € a persona il giorno del corso.' }}</p>
             <a href="#{{ form_anchor_id }}" class="link-azione">Vai al modulo</a>
         </article>
         <article class="blsd-choice-card blsd-choice-card-azienda">

@@ -213,7 +213,7 @@ def current_course_document(course_type):
     if not showcase_enabled() and course_type == 'accompagnamento-nascita':
         return dict(key=course_type, version=catalog.VERSION, updated_label=catalog.UPDATED_LABEL, slug=None,
                     title='Condizioni dell’open day nascita', sections=(('Open day gratuito', (
-                    'La richiesta riguarda soltanto la data dell’open day scelta. Lo Studio conferma il posto via email. L’iscrizione al percorso completo avviene direttamente con lo Studio.',)),))
+                    'La prenotazione gratuita riguarda soltanto la data dell’open day scelta. Una prenotazione occupa un posto famiglia, anche con un accompagnatore. Se ci sono posti, ricevi subito la conferma via email; quando la data è piena puoi entrare in lista d’attesa e Selene ti contatta personalmente. Ricevi un promemoria 24 ore prima dell’open day. Le email includono il link per annullare la prenotazione e i contatti dello Studio. L’iscrizione al percorso completo 9+1 e il pagamento delle quote si gestiscono direttamente con lo Studio.',)),))
     if not showcase_enabled() and course_type == 'laboratorio-infanzia':
         return dict(key=course_type, slug='laboratori', title='Condizioni di iscrizione ai laboratori',
                     version=catalog.VERSION, updated_label=catalog.UPDATED_LABEL, sections=(('Iscrizione al laboratorio', (
@@ -4754,6 +4754,14 @@ def invia_email_conferma_iscrizione_corso(iscrizione):
             + (extra.get('condizioni_corso_testo') or 'Per le condizioni della tua iscrizione contatta lo Studio.')
             + '\n\n'
         )
+    if not payment_details and extra.get('offer_quote') and not extra.get('weaning_family'):
+        offer = extra['offer_quote']
+        payment_details = (
+            f'Quota della prenotazione: {format_euro(offer["total_cents"])}.\n'
+            f'Saldo residuo: {format_euro(extra.get("balance_cents", offer["balance_cents"]))}.\n\n'
+        )
+    elif quote and 'balance_cents' in extra and extra['balance_cents'] != quote['balance_cents'] and not extra.get('weaning_family'):
+        payment_details += f'Saldo residuo attuale: {format_euro(extra["balance_cents"])}.\n\n'
     if iscrizione.corso_tipo == 'bls-d':
         payment_details += PHOTO_PROMPT + '\n\n'
         if iscrizione.corso and iscrizione.corso.data in (local_today().isoformat(), (local_today() + timedelta(days=1)).isoformat()):
@@ -6149,6 +6157,7 @@ def _corso_iscrivibile_con_date(corso_tipo):
             if option['weaning'] and option['posti_disponibili']
         ]
     corso['price_description'] = catalog.PRICES.get('svezzamento' if corso['weaning_only'] else corso_tipo)
+    corso['capacity_description'] = catalog.CAPACITY_TEXT.get('svezzamento' if corso['weaning_only'] else corso_tipo)
     if corso_tipo in ('baby-first-aid', 'bls-d', 'incontro-sonno'):
         maximum = 2 if corso_tipo == 'incontro-sonno' else catalog.CAPACITY[corso_tipo]
         corso['group_quotes'] = [catalog.catalog_quote(corso_tipo, n) for n in range(1, maximum + 1)]

@@ -13,21 +13,28 @@ NAMES = {
 }
 CAPACITY = {'disostruzione-pediatrica': 20, 'bls-d': 6, 'svezzamento': 8, 'baby-first-aid': 20, 'incontro-sonno': 6}
 NOTICE = 'Per un corso di lunedì, avvisa entro le 18:00 del venerdì precedente. Negli altri giorni avvisa almeno 24 ore prima. Se la scadenza cade in un festivo, avvisa entro le 18:00 dell’ultimo giorno lavorativo precedente.'
-RECOVERY = 'Con il preavviso richiesto, l’acconto vale per l’edizione immediatamente successiva proposta dallo Studio. Se rinunci alla data di recupero o non partecipi, perdi l’acconto. Fuori termine o in caso di mancata presentazione perdi l’acconto.'
+RECOVERY = 'Con il preavviso richiesto, l’acconto vale per l’edizione immediatamente successiva proposta dallo Studio. Se rinunci alla data di recupero o non partecipi, perdi l’acconto. Fuori termine o in caso di mancata presentazione perdi l’acconto. Il saldo della data a cui rinunci o non partecipi non è più dovuto; se recuperi, il saldo previsto si versa il giorno della nuova edizione.'
 PRICES = {
-    'disostruzione-pediatrica': 'Una persona paga 34 €, con 17 € di acconto. Due persone insieme pagano 60 €, con 30 € di acconto.',
+    'disostruzione-pediatrica': 'Una persona paga 34 €, con 17 € di acconto e 17 € di saldo. Due persone insieme pagano 60 €, con 30 € di acconto e 30 € di saldo.',
     'bls-d': 'Ogni partecipante paga 65 €, con 30 € di acconto e 35 € di saldo. Una prenotazione di gruppo richiede i dati di tutti e un unico pagamento degli acconti.',
     'svezzamento': 'Un adulto e un bambino: 25 €, acconto 12 €. Due adulti e un bambino: 35 €, acconto 17 €. Un adulto e due bambini: 40 €, acconto 20 €. Due adulti e due bambini: 50 €, acconto 25 €. Il saldo si versa in presenza. Massimo otto bambini; gli adulti non consumano posti.',
     'baby-first-aid': 'Ogni adulto paga 20 €, con 10 € di acconto e 10 € di saldo. Per più adulti gli acconti si versano insieme.',
-    'incontro-sonno': 'Una persona paga 20 €, con 10 € di acconto. Una coppia paga 35 €, con 15 € di acconto. Ogni prenotazione corrisponde a un questionario.',
+    'incontro-sonno': 'Una persona paga 20 €, con 10 € di acconto e 10 € di saldo. Una coppia paga 35 €, con 15 € di acconto e 20 € di saldo. Ogni prenotazione corrisponde a un questionario.',
+}
+CAPACITY_TEXT = {
+    'disostruzione-pediatrica': 'Con 18 persone già prenotate il corso è ancora aperto. L’ultima prenotazione singola o di coppia porta il totale a 19 o 20 persone e chiude le iscrizioni online.',
+    'bls-d': 'Massimo sei partecipanti per le iscrizioni online. Ogni adulto occupa un posto e compila i propri dati per il modulo Academy.',
+    'svezzamento': 'Massimo otto bambini per edizione, anche per gli inserimenti dello studio. Gli adulti non consumano posti. Una famiglia con due bambini occupa due posti.',
+    'baby-first-aid': 'Massimo venti adulti per le iscrizioni online. Ogni adulto occupa un posto, anche nelle prenotazioni di gruppo.',
+    'incontro-sonno': 'Massimo sei prenotazioni, ciascuna con un questionario. Una persona o una coppia occupano un solo posto.',
 }
 POLICIES = {
     'disostruzione-pediatrica': (NOTICE, RECOVERY, 'Se una persona della coppia rinuncia in tempo, la prenotazione si divide in due quote singole. Ciascuno conserva 15 € di acconto e salda 19 € nel giorno in cui partecipa. Se la rinuncia è fuori termine o la persona è assente, chi partecipa salda 15 € e chi manca perde i propri 15 € di acconto.'),
     'bls-d': (NOTICE, RECOVERY, 'Il recupero riguarda individualmente il partecipante che rinuncia.'),
     'svezzamento': ('Per un laboratorio di lunedì avvisa entro sabato alle 12:00. Negli altri giorni avvisa almeno 48 ore prima dell’inizio.', RECOVERY,
         'Se diminuiscono gli adulti o i bambini, si ricalcolano quota e acconto della famiglia rimasta. L’eccedenza di acconto già versata diventa credito per l’edizione immediatamente successiva con il preavviso richiesto; fuori termine o in caso di mancata presentazione si perde. La rinuncia completa segue le condizioni di recupero, senza rimborsi automatici per le riduzioni.'),
-    'baby-first-aid': ('Per un corso di lunedì avvisa entro venerdì alle 18:00. Negli altri giorni avvisa almeno 48 ore prima dell’inizio.', 'Con il preavviso richiesto, lo Studio rimborsa 10 € per ogni adulto che rinuncia. Le altre iscrizioni restano confermate. Fuori termine o in caso di mancata presentazione si perde l’acconto.'),
-    'incontro-sonno': (NOTICE, 'La scadenza del questionario è comunicata per ciascuna edizione. Se lo restituisci entro la scadenza, Selene inizia a lavorare sulle risposte. Da quel momento, se rinunci, perdi l’acconto anche quando avvisi in tempo. Se il questionario manca o arriva tardi, il posto resta confermato e le tue domande non saranno trattate in quella edizione. In questo caso si applica la seguente regola di recupero.', RECOVERY),
+    'baby-first-aid': ('Per un corso di lunedì avvisa entro venerdì alle 18:00. Negli altri giorni avvisa almeno 48 ore prima dell’inizio.', 'Con il preavviso richiesto, lo Studio rimborsa 10 € per ogni adulto che rinuncia. Le altre iscrizioni restano confermate. Fuori termine o in caso di mancata presentazione si perde l’acconto. Il saldo della persona che rinuncia o non si presenta non è più dovuto.'),
+    'incontro-sonno': (NOTICE, 'La scadenza del questionario è comunicata per ciascuna edizione. Il termine proposto è tre giorni prima alle 18:00, modificabile da Selene. Per un incontro di sabato il termine proposto è mercoledì alle 18:00. Se lo restituisci entro la scadenza, Selene inizia a lavorare sulle risposte. Da quel momento, se rinunci, perdi l’acconto anche quando avvisi in tempo. Se il questionario manca o arriva tardi, il posto resta confermato e le tue domande non saranno trattate in quella edizione. In questo caso si applica la seguente regola di recupero.', RECOVERY),
 }
 
 
@@ -67,7 +74,7 @@ def terms_document(kind):
     return dict(key=kind, slug=slug, title='Condizioni di iscrizione · ' + NAMES[kind],
                 version=RECOVERY_VERSION if kind != 'baby-first-aid' else VERSION,
                 updated_label='16 dicembre 2026' if kind != 'baby-first-aid' else UPDATED_LABEL, sections=(
-                    ('Quota e conferma', (PRICES[kind], 'Il posto è confermato dopo la verifica del pagamento Nexi. Il saldo si versa il giorno del corso.')),
-                    ('Rinuncia e recupero', POLICIES[kind] + (() if kind == 'baby-first-aid' else ('Il posto è riservato per sette giorni dall’invio dell’invito. Trascorso tale termine, la riserva decade. Il recupero dell’acconto rimane possibile esclusivamente nell’edizione proposta e nei limiti dei posti ancora disponibili. Il link non garantisce la disponibilità oltre la scadenza; se il corso risulta pieno, l’acconto non è trasferibile a ulteriori edizioni. È ammesso un solo recupero: una seconda disdetta comporta la perdita definitiva dell’acconto anche con preavviso rispettato.',))),
+                    ('Quota e conferma', (PRICES[kind], CAPACITY_TEXT[kind], 'Il posto è confermato dopo la verifica del pagamento Nexi. Il saldo si versa il giorno del corso.')),
+                    ('Rinuncia e recupero', POLICIES[kind] + (() if kind == 'baby-first-aid' else ('Per la rinuncia completa avente diritto al recupero, lo Studio invia la conferma della disdetta e propone l’iscrizione all’edizione immediatamente successiva con un invito personale. La disdetta non produce una nuova iscrizione automatica. L’invito permette di confermare la stessa composizione e gli importi originari, senza un nuovo pagamento Nexi. Il posto è riservato per sette giorni dal primo invio riuscito dell’invito. Trascorso tale termine, la riserva decade. Il recupero dell’acconto rimane possibile esclusivamente nell’edizione proposta e nei limiti dei posti ancora disponibili. Il link non garantisce la disponibilità oltre la scadenza; se il corso risulta pieno, l’acconto non è trasferibile a ulteriori edizioni. È ammesso un solo recupero: una seconda disdetta comporta la perdita definitiva dell’acconto anche con preavviso rispettato.',))),
                     ('Contatti e annullamento dello Studio', ('Comunica la rinuncia a info@scstudioinfermieristico.it o al 380 631 7175. Se lo Studio annulla l’edizione, o propone una nuova sede o data che non accetti, hai diritto al rimborso integrale dell’acconto. Restano salvi i diritti inderogabili del consumatore.',)),
                 ))

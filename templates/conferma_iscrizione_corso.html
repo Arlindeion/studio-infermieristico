@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block titolo %}Richiesta corso inviata | S.C. Studio Infermieristico{% endblock %}
-{% block meta_description %}La richiesta di iscrizione al corso è stata ricevuta ed è in attesa di conferma.{% endblock %}
+{% block titolo %}{{ 'Richiesta in lista d’attesa' if lista_attesa else ('Prenotazione open day confermata' if request.args.get('open_day') == '1' else 'Richiesta corso inviata') }} | S.C. Studio Infermieristico{% endblock %}
+{% block meta_description %}{% if lista_attesa %}Richiesta inserita in lista d’attesa per la data scelta. Selene ti contatta personalmente se si libera un posto.{% elif request.args.get('open_day') == '1' %}Prenotazione open day confermata. Riceverai i dettagli e il promemoria via email.{% else %}La richiesta di iscrizione al corso è stata ricevuta ed è in attesa di conferma.{% endif %}{% endblock %}
 {% block head_extra %}<meta name="robots" content="noindex,nofollow">{% endblock %}
 
 {% block contenuto %}
@@ -12,7 +12,7 @@
         <p>La data scelta ha raggiunto la capienza prevista. La tua richiesta è stata inserita in lista d’attesa.</p>
         <div class="confirmation-pending-notice">
             <strong>Il posto non è confermato.</strong>
-            {% if request.args.get('open_day') == '1' %}<span>Selene ti contatterà personalmente se si libera un posto. Riceverai la conferma via email dopo la verifica.</span>{% else %}<span>Se si libera un posto riceverai un invito con 24 ore per accettare. Dopo l’accettazione, lo studio verificherà la richiesta e ti invierà la conferma definitiva.</span>{% endif %}
+            <span>Selene ti contatterà personalmente se si libera un posto per questa data. Dopo aver concordato la partecipazione, lo studio ti invierà la conferma via email.</span>
         </div>
         {% elif request.args.get('open_day') == '1' %}
         <h1>Prenotazione open day confermata</h1>

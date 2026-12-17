@@ -1,5 +1,9 @@
 # Roadmap di sviluppo e pubblicazione
 
+## Allineamento testi corsi · 17 dicembre 2026
+
+Completato nel sito completo il controllo di schede, catalogo, condizioni, moduli, riepiloghi ed email rispetto al listino e alle rinunce approvate. Corretti attesa telefonica, conferma automatica, prenotazioni BLS-D di gruppo, capienze, saldi e istruzioni di recupero. [Dettagli dei contenuti](CONTENT_AND_ASSETS.md#allineamento-dei-testi-dei-corsi--17-dicembre-2026). Verifiche locali con integrazioni simulate: 1.453 test Python passati, 38 saltati; 84 JavaScript passati; 115 regressioni mirate passate e controllo browser a 1440/390 px. Diff-check superato. Correzioni locali, rilascio da pianificare.
+
 ## Refactoring 0001–0012 — collaudo locale del 16 dicembre 2026
 
 Serie adattata al ramo completo a partire da `3918807`. Nessun rilascio

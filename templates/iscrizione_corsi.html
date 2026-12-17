@@ -68,7 +68,7 @@
                 <div class="course-meta" aria-label="Dettagli corso BLSD">
                     <span>5 ore</span>
                     <span>Prove pratiche</span>
-                    <span>Iscrizione individuale</span>
+                    <span>{{ 'Iscrizione individuale' if showcase_mode else 'Prenotazione per una o più persone' }}</span>
                 </div>
             </div>
             <a href="/iscrizione-corsi/blsd" class="link-azione" data-conversion="course_directory_blsd">Scopri il corso</a>
@@ -127,8 +127,8 @@
         <h3>Dopo l'invio della richiesta</h3>
         <div class="course-flow-grid">
             <p><strong>1. Ricezione</strong> La richiesta viene registrata.</p>
-            <p><strong>2. Verifica</strong> Controllo la data, i posti disponibili e le informazioni necessarie.</p>
-            <p><strong>3. Conferma</strong> {{ 'Ti contatto per informazioni: nessuna iscrizione viene confermata dal modulo.' if showcase_mode else 'Ti contatto per confermare la partecipazione o proporti la prossima data utile.' }}</p>
+            <p><strong>2. {{ 'Verifica' if showcase_mode else 'Posti e pagamento' }}</strong> {{ 'Controllo la data, i posti disponibili e le informazioni necessarie.' if showcase_mode else 'Per i corsi a pagamento, il modulo mostra totale, acconto Nexi e saldo prima di procedere.' }}</p>
+            <p><strong>3. Conferma</strong> {{ 'Ti contatto per informazioni: nessuna iscrizione viene confermata dal modulo.' if showcase_mode else 'Il posto è confermato dopo il pagamento verificato. L’open day gratuito è confermato subito se ci sono posti. Per la lista d’attesa Selene ti contatta personalmente.' }}</p>
         </div>
     </div>
 

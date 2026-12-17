@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block titolo %}Condizioni di iscrizione ai corsi — S.C. Studio Infermieristico{% endblock %}
-{% block meta_description %}Iscrizione, acconto Nexi del 50%, saldo, rinunce e mancata presentazione al corso di disostruzione. Condizioni degli altri corsi dello studio.{% endblock %}
+{% block meta_description %}{% if showcase_mode %}Iscrizione, acconto Nexi del 50%, saldo, rinunce e mancata presentazione al corso di disostruzione. Condizioni degli altri corsi dello studio.{% else %}Condizioni dei corsi dello studio: quote, acconti Nexi, saldi in presenza, preavviso, rimborsi Baby First Aid e recuperi tramite invito.{% endif %}{% endblock %}
 {% block contenuto %}
 <section class="pagina-interna">
     <h1>Condizioni di iscrizione ai corsi</h1>
-    {% if not showcase_mode %}<p class="sottotitolo">Scegli l’attività per consultare quote, acconti e condizioni di partecipazione. L’open day nascita è gratuito. Lo Studio conferma il posto via email.</p>{% else %}
+    {% if not showcase_mode %}<p class="sottotitolo">Scegli l’attività per consultare quote, acconti e condizioni di partecipazione. L’open day nascita è gratuito e conferma automaticamente un posto famiglia se disponibile; a capienza raggiunta puoi entrare in lista d’attesa per quella data.</p>{% else %}
     <p class="sottotitolo">Disostruzione pediatrica con acconto online: conferma dopo il pagamento del 50% e saldo il giorno del corso. Gli altri corsi mantengono le modalità indicate nel proprio modulo.</p>{% endif %}
     <p><strong>Ultimo aggiornamento: {{ terms_updated_label }}</strong> · Versione {{ terms_version }}</p>
     {% include '_activity_terms_links.html' %}

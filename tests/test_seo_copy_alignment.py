@@ -78,3 +78,60 @@ def test_historical_payment_terms_survive_section_reordering_without_changing_cu
             assert 'approvazione di PayPal' in current['paragraphs_after'][1]
         else:
             assert previous == current
+
+
+def test_course_pages_and_terms_match_current_capacity_and_money(client):
+    expected = [
+        ('disostruzione-pediatrica', 'disostruzione', ['34 €', '17 €', '60 €', '30 €', '19 o 20', 'salda 19 €', 'salda 15 €']),
+        ('blsd', 'blsd', ['65 €', '30 €', '35 €', 'sei partecipanti']),
+        ('svezzamento', 'svezzamento', ['25 €', '12 €', '35 €', '17 €', '40 €', '20 €', '50 €', 'otto bambini']),
+        ('baby-first-aid', 'baby-first-aid', ['20 €', '10 €', 'venti adulti', 'venerdì alle 18:00', '48 ore']),
+        ('incontro-sonno', 'incontro-sonno', ['20 €', '10 €', '35 €', '15 €', 'sei prenotazioni', 'mercoledì alle 18:00']),
+    ]
+    for course, terms, fragments in expected:
+        page = client.get('/iscrizione-corsi/' + course)
+        conditions = client.get('/condizioni-' + terms)
+        assert page.status_code == conditions.status_code == 200
+        for fragment in fragments:
+            assert fragment in conditions.text, (course, fragment)
+            if fragment[0].isdigit() and fragment.endswith(' €'):
+                assert fragment in page.text, (course, fragment)
+        assert catalog.CAPACITY_TEXT['bls-d' if course == 'blsd' else course] in page.text
+        if course != 'baby-first-aid':
+            assert 'primo invio riuscito' in conditions.text
+            assert 'seconda disdetta' in conditions.text
+            assert 'sette giorni' in conditions.text
+        else:
+            assert 'sette giorni' not in conditions.text
+            assert 'rimborsa 10 €' in conditions.text
+
+
+def test_course_waitlist_describes_manual_contact_without_deadline(client):
+    page = client.get('/iscrizione-corsi/conferma?lista_attesa=1')
+    assert page.status_code == 200
+    assert 'Selene ti contatterà personalmente' in page.text
+    assert '24 ore per accettare' not in page.text
+    assert 'riceverai un invito' not in page.text
+
+
+def test_catalog_describes_group_blsd_and_verified_payment(client):
+    page = client.get('/corsi').text
+    assert 'Prenotazione per una o più persone' in page
+    assert 'Il posto è confermato dopo il pagamento verificato' in page
+    assert 'open day gratuito è confermato subito' in page
+
+
+def test_manual_confirmation_shows_recorded_balance(client, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    sender = Mock(return_value=True)
+    monkeypatch.setattr(site, '_invia_email_partecipante_corso', sender)
+    item = SimpleNamespace(tipo_richiesta='iscrizione_effettiva', percorso_accompagnamento=None,
+        corso=None, data_corso='Edizione sintetica', corso_tipo='baby-first-aid',
+        corso_titolo='Baby First Aid', nome='Persona sintetica', partecipazione='Iscrizione individuale',
+        extra_dict=lambda: {'offer_quote': {'total_cents': 2000, 'balance_cents': 1000}, 'balance_cents': 0})
+    assert site.invia_email_conferma_iscrizione_corso(item) is True
+    body = sender.call_args.args[2]
+    assert 'Quota della prenotazione:' in body and '20' in body
+    assert 'Saldo residuo: 0' in body
+    assert 'Pagamento verificato' not in body
