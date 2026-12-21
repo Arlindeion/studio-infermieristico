@@ -64,6 +64,13 @@ Le versioni dirette degli strumenti CI sono fissate; il lock transitivo e gli
 hash delle dipendenze restano da consolidare.
 
 Gitleaks usa l'immagine ufficiale fissata a digest (workflow quality-security).
+Il pin deve riferirsi al manifest eseguibile `linux/amd64` del runner, non a una
+voce `unknown/unknown` di tipo `attestation-manifest`. Il digest precedente
+`e4037a…` era un’attestazione: il pull falliva con «mismatched image rootfs and
+manifest layers» prima della scansione. Il pin della stessa versione v8.30.1
+ora usa il manifest `b109bc…`, verificato nell’indice del registry ufficiale.
+Per aggiornamenti confrontare piattaforma e tipo del descriptor con la
+[pagina ufficiale del pacchetto](https://github.com/gitleaks/gitleaks/pkgs/container/gitleaks).
 Per una scansione locale impostare `GITLEAKS_IMAGE` con il valore del workflow ed
 eseguire `bash scripts/ci_secret_scan.sh current` (snapshot di HEAD, non file
 locali non versionati). Per la cronologia eseguire `bash scripts/ci_secret_scan.sh
