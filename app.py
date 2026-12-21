@@ -7311,7 +7311,7 @@ def offerta_sonno(token):
                 'value': formula,
                 'label': FORMULE_SONNO[formula],
                 'price': PREZZI_SONNO_CENTESIMI[formula],
-                'paypal_available': _paypal_link_sonno(formula) is not None,
+                'paypal_available': False,
             }
             for formula in formulas
         ]
@@ -7401,8 +7401,8 @@ def offerta_sonno(token):
             errors.append('Il pagamento PayPal di prova non è disponibile.')
         elif payment_method == 'nexi_sandbox' and not payment_sandbox['ready']():
             errors.append('Il pagamento di prova non è disponibile.')
-        elif payment_method == 'paypal' and (formula not in formulas or not _paypal_link_sonno(formula)):
-            errors.append('Il pagamento PayPal non è ancora disponibile per questa formula.')
+        elif payment_method == 'paypal':
+            errors.append('Il pagamento PayPal non è ancora disponibile.')
         elif payment_method == 'bonifico' and not _bonifico_sonno_configurato():
             errors.append('Il pagamento tramite bonifico non è ancora disponibile.')
         if errors:
