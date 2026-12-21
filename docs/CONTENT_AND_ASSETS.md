@@ -465,9 +465,11 @@ Nel sito completo il percorso è presentato come 9+1 incontri. Libreria Origami 
 
 > A Pescara, Giulia e Nicola scelgono libri e albi illustrati per bambini di ogni età e di tutti i colori. Nella loro libreria indipendente si legge ad alta voce, si gioca e ci si prende il tempo di guardare le figure insieme. Credono nel potere della fantasia e nelle storie da condividere, fin dai primi mesi.
 
-Nella homepage del sito completo, sotto la firma dei cinque professionisti sanitari, Piccola Libreria Origami ha una menzione distinta «Una presenza speciale», con lo stesso logo cliccabile e il titolo «Le prime storie, con Piccola Libreria Origami». Testo rivisto con humanizer:
+Nella homepage del sito completo, sotto la firma dei cinque professionisti sanitari, Piccola Libreria Origami ha una menzione distinta «Una presenza speciale», con lo stesso logo cliccabile e il titolo «Le prime storie, con Piccola Libreria Origami». Il testo approvato si rivolge ai genitori in attesa e riprende il tema del tempo lento dal [manifesto di Origami](https://piccolalibreriaorigami.it/chi-siamo/).
 
-> Con Giulia e Nicola c’è spazio anche per le prime storie da condividere. Leggere insieme fin dai primi mesi sostiene il linguaggio e il legame con il bambino, attraverso la voce e il tempo che gli dedichi.
+> Quale sarà la prima storia che leggerete al vostro bambino? Forse si nasconde tra le pagine di uno degli albi illustrati che sfoglieremo con Giulia e Nicola della Piccola Libreria Origami.
+>
+> Nel nostro percorso di accompagnamento alla nascita ci prendiamo il tempo per scoprire la bellezza di leggere insieme fin dai primi mesi, lasciandoci guidare dalla curiosità di chi sta per arrivare.
 
 Fonti redazionali, conservate nella documentazione senza collegamento in homepage: [Nati per Leggere, Dieci buoni motivi](https://www.natiperleggere.it/dieci-buoni-motivi.html), per il sostegno della lettura condivisa allo sviluppo linguistico e alla relazione, e [Ospedale Pediatrico Bambino Gesù, Da 1 a 3 mesi: il gioco, come aiutare lo sviluppo della mente](https://www.ospedalebambinogesu.it/da-1-a-3-mesi-il-gioco-come-aiutare-lo-sviluppo-della-mente-80016/), per il riferimento ai primi mesi. Le fonti non indicano affiliazioni alla libreria o allo studio.
 

@@ -849,13 +849,18 @@ section[data-home-scene] {
 .home-birth-origami h3 {
     font-size: 1.05rem;
     margin: 0.2rem 0 0.35rem;
+    text-wrap: balance;
 }
 
-.home-birth-origami p:last-child {
+.home-birth-origami h3 ~ p {
     color: var(--verde-scuro);
     font-size: 0.85rem;
     line-height: 1.5;
     margin: 0;
+}
+
+.home-birth-origami p + p {
+    margin-top: 0.5rem;
 }
 
 /* Scena 6: metodo e prova */
@@ -1757,6 +1762,10 @@ section[data-home-scene] {
 
     .home-birth-shell {
         row-gap: 1rem;
+    }
+
+    .home-birth-shell:has(.home-birth-origami) .home-birth-actions span {
+        flex: 1 1 10rem;
     }
 
     .home-course-families {
