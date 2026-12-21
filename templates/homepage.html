@@ -221,6 +221,18 @@
                 <li><strong>Osteopata</strong><span>Corpo e adattamenti</span></li>
                 <li><strong>Nutrizionista</strong><span>Prima e dopo la nascita</span></li>
             </ul>
+            {% if not showcase_mode %}
+            <aside class="home-birth-origami" aria-labelledby="home-origami-title">
+                <a class="home-birth-origami__logo" href="https://piccolalibreriaorigami.it/" target="_blank" rel="noopener noreferrer" aria-label="Visita il sito della Piccola Libreria Origami (si apre in una nuova scheda)">
+                    <img src="{{ url_for('static', filename='img/logo-piccola-libreria-origami.png') }}" alt="Piccola Libreria Origami" width="500" height="500" loading="lazy">
+                </a>
+                <div>
+                    <p class="home-birth-origami__label">Una presenza speciale</p>
+                    <h3 id="home-origami-title">Le prime storie, con Piccola Libreria Origami</h3>
+                    <p>Con Giulia e Nicola c’è spazio anche per le prime storie da condividere. Leggere insieme fin dai primi mesi sostiene il linguaggio e il legame con il bambino, attraverso la voce e il tempo che gli dedichi.</p>
+                </div>
+            </aside>
+            {% endif %}
         </div>
     </div>
 </section>

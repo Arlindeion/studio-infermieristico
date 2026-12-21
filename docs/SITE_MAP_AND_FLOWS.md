@@ -183,7 +183,7 @@ Campagna/condivisione
 - `Percorso sonno personalizzato`: tre call da 60-75 minuti e diario quando più aspetti si influenzano; durata prevista 60 giorni e chiusura entro 75.
 - `Percorso sonno con affiancamento`: stesso percorso con WhatsApp per 60 giorni, massimo tre confronti raggruppati a settimana dal lunedì al venerdì e risposta entro il giorno lavorativo successivo.
 - I prezzi di lancio 75 €, 200 € e 320 € sono visibili prima della prenotazione; la call aiuta a scegliere, non nasconde il costo.
-- Il pagamento integrale avviene dopo la call gratuita tramite proposta privata valida sette giorni e bonifico bancario con conferma manuale dello Studio. PayPal e ogni relativa rateizzazione sono sospesi fino a nuovo ordine (D-123), anche se esistono link legacy configurati.
+- Il pagamento avviene dopo la call gratuita tramite proposta privata valida sette giorni. I metodi approvati del sito completo sono quelli di D-156: Nexi per la mirata, Nexi o PayPal per i percorsi quando configurati e collaudati; la vetrina non abilita acquisti. La presenza di link legacy non attiva da sola un gateway.
 - Selene mantiene la decisione finale sull'appropriatezza del servizio prima dell'invio del collegamento di pagamento.
 - Una persona diversa dal genitore può regalare il servizio, ma non accetta il contratto al posto della famiglia. Prima dell'avvio firma un genitore o tutore, dichiarando responsabilità genitoriale o tutela e, se la responsabilità è condivisa, informazione e consenso dell'altro genitore; in caso di affido esclusivo dichiara l'esistenza del relativo provvedimento.
 - La prima data pubblica selezionabile è il giorno disponibile successivo; le call sono disponibili dal lunedì al sabato negli spazi liberi.
@@ -202,7 +202,7 @@ Campagna/condivisione
 - Consulenza mirata: 75 € con pagamento integrale.
 - Percorso personalizzato: 200 € con pagamento integrale.
 - Percorso con affiancamento: 320 € con pagamento integrale, di cui 200 € per il percorso e 120 € per il supporto WhatsApp.
-- Prima del pagamento vengono raccolte due dichiarazioni distinte: accettazione obbligatoria delle condizioni versionate e richiesta facoltativa di iniziare prima dei 14 giorni. Senza la seconda dichiarazione il questionario parte comunque subito, ma analisi e lavoro professionale restano sospesi; un recesso entro quel termine comporta rimborso integrale.
+- Prima del pagamento viene raccolta l’accettazione generale delle condizioni versionate. All’invio del questionario, entro i 14 giorni, la famiglia sceglie tra avvio anticipato e attesa della scadenza, senza opzioni preselezionate e con privacy separata. Dopo la scadenza non serve una richiesta anticipata. Copie di contratto e dichiarazione, PDF e ricevuta seguono [SLEEP_TERMS.md](SLEEP_TERMS.md). L’attesa mantiene il rimborso integrale entro il termine; l’avvio consentito porta il diario in lavorazione, senza equiparare il questionario alla completa esecuzione del percorso (D-167).
 - Cancellazione o riprogrammazione gratuita entro la scadenza: per una call del lunedì entro venerdì alle 18; per martedì-sabato almeno 24 ore prima; se la scadenza cade in un festivo, entro le 18 dell'ultimo giorno lavorativo precedente.
 - Cancellazione tardiva: penale del 50%. Riprogrammazione tardiva: penale del 50%. No-show: perdita dell'intera quota relativa all'appuntamento.
 - È concesso un solo spostamento; un ulteriore spostamento comporta la perdita della quota, salvo indisponibilità di Selene.

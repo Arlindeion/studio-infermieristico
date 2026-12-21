@@ -93,15 +93,36 @@
         <a href="/iscrizione-corsi/accompagnamento-nascita" class="btn" data-conversion="accompagnamento_open_day_finale">Scopri il prossimo open day</a>
     </section>
 
-    <aside class="birth-course__partner" aria-labelledby="birth-course-partner-title">
+    <aside class="birth-course__partner{% if not showcase_mode %} birth-course__partner--multiple{% endif %}" aria-labelledby="birth-course-partner-title">
         <div class="birth-course__partner-copy">
             <p class="eyebrow">Collaborazione territoriale</p>
             <h2 id="birth-course-partner-title">In collaborazione con {{ 'Farmacia Russo' if showcase_mode else 'Libreria Origami e Farmacia Russo' }}</h2>
             <p>{% if showcase_mode %}La Farmacia Russo collabora alla realizzazione del corso.{% else %}Libreria Origami partecipa a uno dei nove incontri del percorso. Farmacia Russo ospita il decimo appuntamento in farmacia.{% endif %}</p>
         </div>
+        {% if not showcase_mode %}
+        <article class="birth-course__partner-row" aria-labelledby="birth-origami-title">
+            <div class="birth-course__partner-copy">
+                <h3 id="birth-origami-title">Piccola Libreria Origami</h3>
+                <p>A Pescara, Giulia e Nicola scelgono libri e albi illustrati per bambini di ogni età e di tutti i colori. Nella loro libreria indipendente si legge ad alta voce, si gioca e ci si prende il tempo di guardare le figure insieme. Credono nel potere della fantasia e nelle storie da condividere, fin dai primi mesi.</p>
+            </div>
+            <a href="https://piccolalibreriaorigami.it/" class="birth-course__partner-link birth-course__partner-link--origami" target="_blank" rel="noopener noreferrer" aria-label="Visita il sito della Piccola Libreria Origami (si apre in una nuova scheda)">
+                <img src="{{ url_for('static', filename='img/logo-piccola-libreria-origami.png') }}" alt="Piccola Libreria Origami" width="500" height="500" loading="lazy">
+            </a>
+        </article>
+        <article class="birth-course__partner-row" aria-labelledby="birth-pharmacy-title">
+            <div class="birth-course__partner-copy">
+                <h3 id="birth-pharmacy-title">Farmacia Russo</h3>
+                <p>Dal 1987, la Farmacia Russo è una farmacia di famiglia che mette al centro la persona, con attenzione all’accoglienza e al consiglio. Accanto ai servizi della farmacia, dedica un reparto all’infanzia. Qui si svolge il decimo incontro del percorso.</p>
+            </div>
+            <a href="https://farmaciarussodomenico.it/" class="birth-course__partner-link" target="_blank" rel="noopener noreferrer" aria-label="Visita il sito della Farmacia Russo">
+                <img src="{{ url_for('static', filename='img/logo-farmacia-russo.png') }}" alt="Farmacia Russo" width="360" height="100" loading="lazy">
+            </a>
+        </article>
+        {% else %}
         <a href="https://farmaciarussodomenico.it/" class="birth-course__partner-link" target="_blank" rel="noopener noreferrer" aria-label="Visita il sito della Farmacia Russo">
             <img src="{{ url_for('static', filename='img/logo-farmacia-russo.png') }}" alt="Farmacia Russo" width="360" height="100" loading="lazy">
         </a>
+        {% endif %}
     </aside>
 </section>
 {% endblock %}

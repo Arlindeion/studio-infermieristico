@@ -3,7 +3,7 @@ name: Pre-release validation
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, codex/sito-completo]
   workflow_dispatch:
 
 permissions:
@@ -44,7 +44,7 @@ jobs:
           PYTHON_DOTENV_DISABLED: '1'
         run: python -m coverage run -m pytest -q
 
-      - name: Record line and branch coverage (baseline)
+      - name: Enforce global and module coverage floors
         run: |
           python -m coverage report
           python -m coverage json -o "$RUNNER_TEMP/coverage.json"

@@ -43,6 +43,8 @@ from application_factory import create_core_app
 from application_extensions import exempt_from_application_limit
 from scheduler_lifecycle import start_scheduler_if_enabled
 from studio_models import (
+    SleepContractRecord,
+    SleepWithdrawal,
     AgendaDelivery,
     CourseRecoveryInvitation as CourseRecoveryInvitation,
     CourseReceipt,
@@ -111,7 +113,11 @@ from patient_cutover_preflight import (
     build_patient_cutover_preflight,
 )
 from agenda_reservation import agenda_snapshot, commit_agenda_change
+import scheduled_delivery
+import course_calendar
+from course_calendar import CalendarChange
 import agenda_delivery
+from course_delivery import CourseNotifications, send_course_action
 from patient_service import (
     AmbiguousPatientMatchError,
     find_active_patient_by_tax_code,
@@ -133,12 +139,19 @@ from admin_dashboard import (
 )
 from admin_dashboard_queries import load_appointments
 from sleep_terms import (
+    SLEEP_START_OPTIONS,
+    SLEEP_START_DECLARATION,
     SLEEP_TERMS_SECTIONS,
     sections_for_version,
     SLEEP_TERMS_UPDATED_LABEL,
     SLEEP_TERMS_VERSION,
 )
 from payment_sandbox import register_payment_sandbox
+from sleep_withdrawal import register_sleep_withdrawal
+from sleep_contracts import (
+    early_start_choice_required, freeze_purchase, freeze_start_choice,
+    latest_start_record, purchase_record, start_choice_receipt,
+)
 import course_catalog as catalog
 from nexi_checkout import register_nexi_checkout, nexi_only_mode, checkout_ready, quote_for_edition, read_edition_pricing
 from paypal_sleep_sandbox import register_paypal_sleep_sandbox
@@ -385,6 +398,7 @@ TIPI_PROPOSTA_SONNO = {
 STATI_PAGAMENTO_SONNO = ['Non avviato', 'In attesa', 'Confermato', 'Rimborsato parziale', 'Rimborsato']
 FASI_PERCORSO_SONNO = {
     'non_avviato': ('Lavoro non iniziato', 20000),
+    'diario_in_lavorazione': ('Questionario ricevuto, diario in lavorazione', 15000),
     'diario_preparato': ('Diario elaborato, prima call non svolta', 15000),
     'prima_call': ('Prima call svolta e diario consegnato', 10000),
     'seconda_call': ('Prima e seconda call svolte', 5000),
@@ -1346,10 +1360,10 @@ def _corpo_evento_da_corso(corso):
             'studioSource': 'sito-admin',
             'studioEntity': 'Corso',
             'studioEntityId': str(corso.id),
+            'studioEntityCreatedAt': course_calendar.generation(corso),
         }},
     }
-    if corso.luogo:
-        corpo['location'] = corso.luogo
+    corpo['location'] = corso.luogo or ''
 
     if corso.ora:
         ora, minuto = map(int, corso.ora.split(':'))
@@ -1587,6 +1601,7 @@ def crea_o_aggiorna_evento_calendario_corso(corso):
     calendar_id = app.config.get('GOOGLE_CALENDAR_ID')
     servizio = _ottieni_servizio_calendario()
     if not calendar_id:
+        agenda_delivery.mark_not_submitted()
         corso.sincronizzazione = 'errore'
         logger.warning('>>> Scrittura Google Calendar non configurata: GOOGLE_CALENDAR_ID mancante.')
         registra_evento(
@@ -1598,6 +1613,7 @@ def crea_o_aggiorna_evento_calendario_corso(corso):
         )
         return False
     if servizio is None:
+        agenda_delivery.mark_not_submitted()
         corso.sincronizzazione = 'errore'
         registra_evento(
             'google_calendar',
@@ -1751,6 +1767,7 @@ def elimina_evento_calendario_corso(corso):
     if not corso.google_event_id and not calendar_id:
         return True
     if not calendar_id or servizio is None:
+        agenda_delivery.mark_not_submitted()
         registra_evento(
             'google_calendar',
             'errore',
@@ -1859,6 +1876,7 @@ def _corpo_evento_da_incontro(incontro):
             'studioSource': 'sito-admin',
             'studioEntity': 'IncontroAccompagnamento',
             'studioEntityId': str(incontro.id),
+            'studioEntityCreatedAt': course_calendar.generation(incontro),
         }},
     }
 
@@ -1883,6 +1901,7 @@ def _sincronizza_evento_generico(entita, tipo, corpo):
     calendar_id = app.config.get('GOOGLE_CALENDAR_ID')
     servizio = _ottieni_servizio_calendario()
     if not calendar_id or servizio is None:
+        agenda_delivery.mark_not_submitted()
         entita.sincronizzazione = 'errore'
         db.session.commit()
         registra_evento('google_calendar', 'errore', f'{tipo} salvato, ma Calendar non è disponibile.', tipo, entita.id)
@@ -1929,6 +1948,7 @@ def elimina_evento_calendario_generico(entita, tipo):
     calendar_id = app.config.get('GOOGLE_CALENDAR_ID')
     servizio = _ottieni_servizio_calendario()
     if not calendar_id or servizio is None:
+        agenda_delivery.mark_not_submitted()
         entita.sincronizzazione = 'errore'
         db.session.commit()
         registra_evento('google_calendar', 'errore', f'{tipo} archiviato, ma l’evento Calendar non è stato rimosso.', tipo, entita.id)
@@ -2035,6 +2055,7 @@ def _invia_email_tracciata(msg, entita_tipo=None, entita_id=None, *, commit_befo
     """Invia via SMTP e conserva la copia per il termine della pratica collegata."""
     destinatario = ', '.join(str(destinatario or '') for destinatario in (msg.recipients or []))
     giorni_conservazione = {
+        'SleepWithdrawal': GIORNI_CONSERVAZIONE_PRENOTAZIONI,
         'RichiestaAzienda': GIORNI_CONSERVAZIONE_RICHIESTE,
         'CallSonno': GIORNI_CONSERVAZIONE_CORSI_E_SONNO,
         'IscrizioneCorso': GIORNI_CONSERVAZIONE_CORSI_E_SONNO,
@@ -2147,6 +2168,7 @@ def _anonimizza_appuntamento(appuntamento, adesso):
 
 
 def _anonimizza_call_sonno(call, adesso):
+    SleepContractRecord.query.filter_by(sleep_call_id=call.id).delete(synchronize_session=False)
     call.billing_details = None
     if call.questionario:
         db.session.delete(call.questionario)
@@ -2252,6 +2274,12 @@ def applica_conservazione_privacy(adesso=None):
     riferimento = adesso or utc_now()
     oggi = riferimento.date()
     conteggi = defaultdict(int)
+
+    expired_withdrawals = SleepWithdrawal.query.filter(
+        SleepWithdrawal.submitted_at < riferimento - timedelta(days=GIORNI_CONSERVAZIONE_PRENOTAZIONI),
+    ).delete(synchronize_session=False)
+    if expired_withdrawals:
+        conteggi['recessi_sonno'] = expired_withdrawals
 
     limite_prenotazioni = oggi - timedelta(days=GIORNI_CONSERVAZIONE_PRENOTAZIONI)
     for appuntamento in Appuntamento.query.filter(
@@ -2458,6 +2486,12 @@ def _modelli_sincronizzabili():
 
 
 def _sincronizza_entita_calendar(tipo, entita):
+    if course_calendar.supported(entita):
+        if _open_calendar_actions(tipo, entita.id).first() is not None:
+            return False
+        change = CalendarChange(entita)
+        db.session.commit()
+        return change.send(_send_agenda_action)
     sincronizzatori = {
         'Appuntamento': crea_o_aggiorna_evento_calendario,
         'CallSonno': crea_o_aggiorna_evento_calendario_call_sonno,
@@ -2535,7 +2569,7 @@ def riallinea_calendar_automaticamente():
             risultato['tentati'] += 1
             riuscito = False
             try:
-                if not entita.google_event_id:
+                if not entita.google_event_id and not course_calendar.supported(entita):
                     evento_esistente_id = _recupera_evento_calendar_esistente(
                         tipo,
                         entita.id,
@@ -3635,7 +3669,13 @@ def handle_agenda_busy(_error):
     return message, 503
 
 
-def _send_agenda_action(record, action):
+def _send_agenda_action(record, action, context=None):
+    if course_calendar.supported(record) and action in agenda_delivery.CALENDAR_ACTIONS:
+        return course_calendar.send_action(record, action, context or {}, globals())
+    if action in scheduled_delivery.ACTIONS:
+        return scheduled_delivery.send_action(record, action, context or {}, globals())
+    if isinstance(record, IscrizioneCorso):
+        return send_course_action(record, action, context, globals())
     if action == 'sync':
         return _sincronizza_entita_admin(type(record).__name__, record)
     if isinstance(record, CallSonno):
@@ -4317,8 +4357,8 @@ def invia_email_offerta_sonno(call):
                 f'scegliere la formula disponibile e indicare il metodo di pagamento.\n\n'
                 f'Apri la proposta privata: {link}\n'
                 f'Il collegamento è personale e resta valido fino al {scadenza}.\n\n'
-                f'Prima del pagamento troverai prezzi, condizioni contrattuali e la scelta facoltativa '
-                f'sull’avvio del lavoro prima dei 14 giorni.\n\n'
+                f'Prima del pagamento troverai prezzi e condizioni contrattuali. '
+                f'La scelta sull’avvio prima dei 14 giorni sarà raccolta nel questionario.\n\n'
                 f'S.C. Studio Infermieristico'
             ),
         )
@@ -4341,35 +4381,56 @@ def _testo_legale_semplice(value):
     return unescape(plain).replace('€', 'EUR').replace('–', '-').replace('—', '-')
 
 
-def crea_pdf_condizioni_sonno(call):
+def _render_sleep_contract_pdf(snapshot):
     righe = [
-        f'Versione: {call.condizioni_versione or SLEEP_TERMS_VERSION}',
-        f'Formula: {FORMULE_SONNO.get(call.formula_scelta, call.formula_scelta)}',
-        f'Prezzo: {format_euro(call.prezzo_centesimi).replace("€", "EUR")}',
-        f'Metodo di pagamento: {call.metodo_pagamento or "Non indicato"}',
-        (
-            'Avvio prima dei 14 giorni: richiesto'
-            if call.avvio_anticipato
-            else 'Avvio prima dei 14 giorni: non richiesto'
-        ),
+        f'Versione: {snapshot["version"]}',
+        f'Accettazione: {snapshot["accepted_at"]} UTC',
+        f'Formula: {FORMULE_SONNO.get(snapshot["formula"], snapshot["formula"])}',
+        f'Prezzo: {format_euro(snapshot["amount_cents"]).replace("€", "EUR")}',
+        f'Metodo di pagamento: {snapshot["payment_method"] or "Non indicato"}',
+        f'Avvio prima dei 14 giorni: {snapshot["start_choice"]}',
         '',
         'Le presenti condizioni disciplinano la prenotazione, il pagamento e lo svolgimento dei servizi di consulenza sul sonno proposti da S.C. Studio Infermieristico.',
         '',
     ]
-    for section in sections_for_version(call.condizioni_versione):
+    for section in snapshot['sections']:
         righe.append(section['title'])
         righe.extend(_testo_legale_semplice(item) for item in section.get('paragraphs', []))
         righe.extend(f'- {_testo_legale_semplice(item)}' for item in section.get('items', []))
         righe.extend(_testo_legale_semplice(item) for item in section.get('paragraphs_after', []))
         righe.append('')
-    return _crea_pdf_testuale('Condizioni della consulenza sonno', righe)
+    righe = [riga.replace('’', "'").replace('‘', "'").replace('“', '"').replace('”', '"') for riga in righe]
+    return _crea_pdf_testuale('Condizioni della consulenza sonno', righe, win_ansi=True)
+
+
+def crea_pdf_condizioni_sonno(call):
+    record = purchase_record(call)
+    if record:
+        return record.pdf_content
+    if not call.condizioni_versione:
+        raise ValueError('Versione storica delle condizioni non registrata.')
+    return _render_sleep_contract_pdf({
+        'version': call.condizioni_versione,
+        'accepted_at': call.condizioni_accettate_il.isoformat() if call.condizioni_accettate_il else 'Non registrata',
+        'formula': call.formula_scelta, 'amount_cents': call.prezzo_centesimi,
+        'payment_method': call.metodo_pagamento,
+        'start_choice': 'richiesto' if call.avvio_anticipato else 'non richiesto',
+        'sections': sections_for_version(call.condizioni_versione),
+    })
 
 
 def invia_email_questionario_sonno(call):
     try:
         link = public_url(url_for('questionario_sonno', token=call.token_questionario))
         formula = FORMULE_SONNO.get(call.formula_scelta, 'percorso scelto')
-        if call.avvio_anticipato:
+        record = purchase_record(call)
+        if record and record.snapshot().get('start_choice') == 'Da esprimere nel questionario':
+            avvio = (
+                'Nel questionario sceglierai se richiedere l’avvio prima dei 14 giorni oppure '
+                'attenderne la scadenza. La scelta non è preselezionata e sarà registrata automaticamente. '
+                'Se il periodo è già trascorso, il lavoro potrà iniziare con l’invio del questionario.'
+            )
+        elif call.avvio_anticipato:
             avvio = (
                 'Hai richiesto l’avvio prima dei 14 giorni: il lavoro professionale potrà iniziare '
                 'quando riceverò il questionario compilato.'
@@ -4852,7 +4913,16 @@ def invia_email_annullamento_edizione_corso(iscrizione, corso, etichetta_edizion
     )
 
 
-def _invia_annullamento_corso_ai_confermati(corso, etichetta_edizione):
+def queue_course_cancellation(course, edition):
+    notifications = CourseNotifications()
+    for registration in IscrizioneCorso.query.filter_by(
+        corso_id=course.id, stato='Confermato', archiviata_il=None,
+    ).all():
+        notifications.enqueue(registration, 'edition_cancel', edition=edition)
+    return notifications
+
+
+def _invia_annullamento_corso_ai_confermati(corso, etichetta_edizione, notifications):
     """Invia una sola comunicazione per ogni iscrizione confermata e non archiviata."""
     destinatari = IscrizioneCorso.query.filter(
         IscrizioneCorso.corso_id == corso.id,
@@ -4866,11 +4936,7 @@ def _invia_annullamento_corso_ai_confermati(corso, etichetta_edizione):
         'mancanti': 0,
     }
     for iscrizione in destinatari:
-        risultato = invia_email_annullamento_edizione_corso(
-            iscrizione,
-            corso,
-            etichetta_edizione,
-        )
+        risultato = notifications.send(iscrizione, 'edition_cancel', _send_agenda_action)
         if risultato is True:
             esito['inviate'] += 1
         elif risultato is False:
@@ -5033,22 +5099,19 @@ def invia_email_alert_iscrizione_accompagnamento(iscrizione, percorso):
 
 
 def invia_email_ricordo_24h(appuntamento):
-    """Invia email di promemoria 24 ore prima dell'appuntamento."""
-    if showcase_enabled():
+    if showcase_enabled() or appuntamento.stato != 'Confermato' or appuntamento.archiviato_il:
         return False
-    delivery_key = hashlib.sha256(
-        f'Appuntamento|{appuntamento.id}|{appuntamento.data}|{appuntamento.ora}|{appuntamento.email.lower()}'.encode()
-    ).hexdigest()
-    if db.session.get(CourseReminder, delivery_key):
-        return False
-    db.session.add(CourseReminder(
-        delivery_key=delivery_key, event_date=date.fromisoformat(appuntamento.data),
-    ))
-    try:
-        db.session.flush()
-    except IntegrityError:
-        db.session.rollback()
-        return False
+    start, _ = _intervallo_locale(appuntamento.data, appuntamento.ora, appuntamento.duration_minutes)
+    legacy = hashlib.sha256(f'Appuntamento|{appuntamento.id}|{appuntamento.data}|{appuntamento.ora}|{appuntamento.email.lower()}'.encode()).hexdigest()
+    key = scheduled_delivery.enqueue(appuntamento, 'reminder_appointment', appuntamento.email,
+        start.isoformat(), expires_at=start.astimezone(timezone.utc).replace(tzinfo=None),
+        legacy_key=legacy, event_date=start.date())
+    db.session.commit()
+    return scheduled_delivery.send(key, 'reminder_appointment', _send_agenda_action,
+        now=local_now().astimezone(timezone.utc).replace(tzinfo=None))
+
+
+def send_appointment_reminder_message(appuntamento):
     try:
         logger.info('>>> Invio email ricordo appuntamento %s...', appuntamento.id)
         msg = Message(
@@ -5066,7 +5129,7 @@ def invia_email_ricordo_24h(appuntamento):
                 f'S.C. Studio Infermieristico'
             )
         )
-        _invia_email_tracciata(msg, 'Appuntamento', appuntamento.id, commit_before_send=False)
+        _invia_email_tracciata(msg, 'Appuntamento', appuntamento.id)
         logger.info('>>> Email ricordo 24h inviata con successo!')
         return True
     except Exception as e:
@@ -5116,52 +5179,28 @@ def controlla_e_invia_ricordi_24h():
 
 
 def controlla_e_invia_promemoria_call_sonno(adesso=None):
-    """Invia una sola volta i promemoria 24h e 2h delle call confermate."""
     if showcase_enabled():
         return
     adesso = adesso or local_now()
-    oggi = adesso.date().isoformat()
-    limite = (adesso.date() + timedelta(days=1)).isoformat()
-    calls = CallSonno.query.filter(
-        CallSonno.stato == 'Confermata',
-        CallSonno.archiviata_il.is_(None),
-        CallSonno.data >= oggi,
-        CallSonno.data <= limite,
-    ).all()
-
+    calls = CallSonno.query.filter(CallSonno.stato == 'Confermata', CallSonno.archiviata_il.is_(None),
+        CallSonno.data >= adesso.date().isoformat(),
+        CallSonno.data <= (adesso.date() + timedelta(days=1)).isoformat()).all()
     for call in calls:
         try:
-            inizio, _ = _intervallo_locale(
-                call.data, call.ora, DURATA_CALL_SONNO_MINUTI
-            )
+            start, _ = _intervallo_locale(call.data, call.ora, DURATA_CALL_SONNO_MINUTI)
         except (TypeError, ValueError):
             continue
-        secondi_mancanti = (inizio - adesso).total_seconds()
-        if secondi_mancanti <= 0:
+        remaining = (start - adesso).total_seconds()
+        hours = 2 if 0 < remaining <= 7200 else 24 if 7200 < remaining <= 86400 else None
+        if hours is None or getattr(call, f'promemoria_email_{hours}h_il') is not None:
             continue
-
-        ore_promemoria = None
-        if secondi_mancanti <= 2 * 3600 and call.promemoria_email_2h_il is None:
-            ore_promemoria = 2
-        elif (
-            secondi_mancanti <= 24 * 3600
-            and secondi_mancanti > 2 * 3600
-            and call.promemoria_email_24h_il is None
-        ):
-            ore_promemoria = 24
-
-        if ore_promemoria is None:
-            continue
-
-        if not invia_email_promemoria_call_sonno(call, ore_promemoria):
-            continue
-        timestamp = utc_now()
-        if ore_promemoria == 24:
-            call.promemoria_email_24h_il = timestamp
-        else:
-            call.promemoria_email_2h_il = timestamp
-
+        action = f'reminder_call_{hours}'
+        expires = start if hours == 2 else start - timedelta(hours=2)
+        key = scheduled_delivery.enqueue(call, action, call.email, start.isoformat(),
+            expires_at=expires.astimezone(timezone.utc).replace(tzinfo=None))
         db.session.commit()
+        scheduled_delivery.send(key, action, _send_agenda_action,
+            now=adesso.astimezone(timezone.utc).replace(tzinfo=None))
 
 
 def esegui_ricordi_24h_con_contesto():
@@ -5239,26 +5278,23 @@ def send_questionnaire_reminders():
         Corso.tipo == 'incontro-sonno', Corso.data >= now.date().isoformat(),
         Corso.stato.notin_(['Annullato', 'Concluso']), Corso.archiviato_il.is_(None),
         IscrizioneCorso.stato == 'Confermato', IscrizioneCorso.archiviata_il.is_(None),
-        IscrizioneCorso.dati_anonimizzati_il.is_(None))
+        IscrizioneCorso.dati_anonimizzati_il.is_(None)).all()
     for candidate in registrations:
-        item = IscrizioneCorso.query.filter_by(id=candidate.id).populate_existing().with_for_update().one()
+        item, _ = lock_course_registration(candidate.id)
         info = item.extra_dict()
         deadline = questionnaire_deadline(item.corso)
         created = as_local_time(item.creato_il).replace(tzinfo=None)
-        if (item.stato != 'Confermato' or item.archiviata_il or not item.email or info.get('questionnaire_received') or info.get('questionnaire_reminder')
-                or now < deadline or created > deadline
-                or now >= datetime.fromisoformat(item.corso.data + 'T' + (item.corso.ora or '23:59'))):
-            continue
-        info['questionnaire_reminder'] = now.isoformat()
-        item.dati_extra = json.dumps(info, ensure_ascii=False)
-        msg = Message(subject='Promemoria questionario · Incontro sul sonno infantile', recipients=[item.email],
-                      body='Lo Studio attende ancora il questionario. Il tuo posto resta confermato. Le domande ricevute dopo la scadenza non saranno trattate in questa edizione.')
-        try:
-            _invia_email_tracciata(msg, 'IscrizioneCorso', item.id, commit_before_send=False)
-        except Exception:
+        start = datetime.fromisoformat(item.corso.data + 'T' + (item.corso.ora or '23:59'))
+        if (item.stato != 'Confermato' or item.archiviata_il or not item.email or info.get('questionnaire_received')
+                or info.get('questionnaire_reminder') or now < deadline or created > deadline or now >= start):
             db.session.rollback()
-            registra_evento('email', 'errore', 'Promemoria questionario da ritentare.', 'IscrizioneCorso', item.id)
-    db.session.commit()
+            continue
+        key = scheduled_delivery.enqueue(item, 'reminder_questionnaire', item.email,
+            f'{item.corso_id}/{start.isoformat()}',
+            expires_at=start.replace(tzinfo=FUSO_ORARIO).astimezone(timezone.utc).replace(tzinfo=None))
+        db.session.commit()
+        scheduled_delivery.send(key, 'reminder_questionnaire', _send_agenda_action,
+            now=now.replace(tzinfo=FUSO_ORARIO).astimezone(timezone.utc).replace(tzinfo=None))
 
 
 def open_day_cancellation_url(registration):
@@ -5335,17 +5371,13 @@ def send_open_day_reminders(now):
         if db.session.get(CourseReminder, digest):
             db.session.rollback()
             continue
-        cancel_url = open_day_cancellation_url(registration)
-        db.session.add(CourseReminder(delivery_key=digest, event_date=start.date()))
-        try:
-            db.session.flush()
-            message = Message(subject='Promemoria open day nascita', recipients=[registration.email],
-                body=f'Ti aspettiamo all’open day.\n{_etichetta_data_corso(course)}\n'
-                     f'Per annullare, apri il link e conferma: {cancel_url}\n\n{_firma_email_studio()}')
-            _invia_email_tracciata(message, 'IscrizioneCorso', registration.id, commit_before_send=False)
-        except Exception:
-            db.session.rollback()
-            registra_evento('email', 'errore', 'Promemoria open day non inviato. Nuovo tentativo previsto.', 'IscrizioneCorso', registration_id)
+        open_day_cancellation_url(registration)  # Persist the token with the delivery intent.
+        key = scheduled_delivery.enqueue(registration, 'reminder_open_day', registration.email,
+            start.isoformat(), expires_at=start.astimezone(timezone.utc).replace(tzinfo=None),
+            legacy_key=digest, event_date=start.date())
+        db.session.commit()
+        scheduled_delivery.send(key, 'reminder_open_day', _send_agenda_action,
+            now=now.astimezone(timezone.utc).replace(tzinfo=None))
 
 
 def send_course_reminders(today=None):
@@ -5359,25 +5391,13 @@ def send_course_reminders(today=None):
     CourseReminder.query.filter(CourseReminder.event_date < today).delete()
     db.session.commit()
 
-    def send(kind, entity_id, start_key, email, title, details, practical=False):
-        digest = hashlib.sha256(f'{kind}|{entity_id}|{start_key}|{email.lower()}'.encode()).hexdigest()
-        if db.session.get(CourseReminder, digest):
-            return
-        db.session.add(CourseReminder(delivery_key=digest, event_date=target))
-        try:
-            db.session.flush()
-        except IntegrityError:  # Another worker claimed this recipient.
-            db.session.rollback()
-            return
-        body = f'Ti ricordiamo l’appuntamento per {title}.\n{details}\n'
-        if practical:
-            body += 'Indossa abiti comodi per le manovre e le esercitazioni pratiche.\n'
-        msg = Message(subject=f'Promemoria · {title}', recipients=[email], body=body + '\n' + _firma_email_studio())
-        try:
-            _invia_email_tracciata(msg, kind, entity_id, commit_before_send=False)
-        except Exception:
-            db.session.rollback()
-            registra_evento('email', 'errore', 'Promemoria del corso non inviato. Nuovo tentativo previsto.', kind, entity_id)
+    def send(record, action, start_key, email, legacy):
+        expires = datetime.combine(today + timedelta(days=1), datetime_time.min, tzinfo=FUSO_ORARIO)
+        key = scheduled_delivery.enqueue(record, action, email, start_key,
+            expires_at=expires.astimezone(timezone.utc).replace(tzinfo=None),
+            legacy_key=legacy, event_date=target)
+        db.session.commit()
+        scheduled_delivery.send(key, action, _send_agenda_action)
 
     registrations = IscrizioneCorso.query.join(Corso).filter(
         Corso.data == target.isoformat(), Corso.archiviato_il.is_(None), Corso.stato.notin_(['Annullato', 'Concluso']),
@@ -5388,17 +5408,16 @@ def send_course_reminders(today=None):
         course = registration.corso
         recipients = {email for email in (registration.email, registration.extra_dict().get('second_email')) if email}
         for recipient in recipients:
-            send('IscrizioneCorso', registration.id, f'{course.id}/{course.data}/{course.ora}', recipient,
-                 course.titolo, _etichetta_data_corso(course), course.tipo == 'bls-d')
+            send(registration, 'reminder_course', f'{course.id}/{course.data}/{course.ora}', recipient,
+                 hashlib.sha256(f'IscrizioneCorso|{registration.id}|{course.id}/{course.data}/{course.ora}|{recipient.lower()}'.encode()).hexdigest())
     for meeting in IncontroAccompagnamento.query.join(PercorsoAccompagnamento).filter(
         IncontroAccompagnamento.data == target.isoformat(),
         IncontroAccompagnamento.archiviato_il.is_(None),
         PercorsoAccompagnamento.stato.notin_(['Annullato', 'Concluso']),
     ):
-        details = f'{_formatta_data_corso(meeting.data)} · {meeting.ora or ""}–{meeting.end_time or ""} · {meeting.luogo or ""}'
         for email in meeting.percorso.reminder_emails or []:
-            send('IncontroAccompagnamento', meeting.id, meeting.data, email,
-                 f'{meeting.percorso.titolo} · {meeting.tema}', details)
+            send(meeting, 'reminder_meeting', meeting.data, email,
+                 hashlib.sha256(f'IncontroAccompagnamento|{meeting.id}|{meeting.data}|{email.lower()}'.encode()).hexdigest())
 
 
 def esegui_promemoria_richieste_con_contesto():
@@ -5932,19 +5951,24 @@ def prepare_paid_course_registration(registration, payment):
     registration.dati_extra = json.dumps(extra, ensure_ascii=False)
     registration.stato = 'Confermato'
     registration.scadenza_gestione = None
-    return patient, created, members
+    notifications = CourseNotifications()
+    notifications.enqueue(registration, 'confirm')
+    for member in members:
+        if member.corso_tipo == 'bls-d':
+            notifications.enqueue(member, 'confirm')
+    return patient, created, members, notifications
 
 
 def send_paid_course_confirmation(registration, payment, context):
     """Send once, after commit; delivery errors never undo a paid enrollment."""
-    patient, created, members = context
+    patient, created, members, notifications = context
     _audit_automatic_course_patient_link(
         registration, patient, created, 'creazione_anagrafica_da_acconto',
     )
-    sent = invia_email_conferma_iscrizione_corso(registration)
+    sent = notifications.send(registration, 'confirm', _send_agenda_action)
     for member in members:
         if member.corso_tipo == 'bls-d':
-            invia_email_conferma_iscrizione_corso(member)
+            notifications.send(member, 'confirm', _send_agenda_action)
     extra = registration.extra_dict()
     extra['nexi_payment']['email_status'] = 'sent' if sent is True else 'failed'
     registration.dati_extra = json.dumps(extra, ensure_ascii=False)
@@ -6037,7 +6061,7 @@ def _escape_pdf_text(value):
     return testo.replace('\\', '\\\\').replace('(', '\\(').replace(')', '\\)')
 
 
-def _crea_pdf_testuale(titolo, righe):
+def _crea_pdf_testuale(titolo, righe, *, win_ansi=False):
     righe_pdf = [titolo, '']
     for riga in righe:
         testo = str(riga)
@@ -6050,7 +6074,8 @@ def _crea_pdf_testuale(titolo, righe):
     objects = [
         b'<< /Type /Catalog /Pages 2 0 R >>',
         None,
-        b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        (b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'
+         if win_ansi else b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'),
     ]
     page_ids = []
     for pagina in pagine:
@@ -6358,8 +6383,10 @@ def _handle_course_interest(topic_key=None):
             posti_richiesti=0,
         )
         db.session.add(interest)
+        notifications = CourseNotifications()
+        notifications.enqueue(interest, 'alert')
         db.session.commit()
-        invia_email_alert_nuova_iscrizione(interest)
+        notifications.send(interest, 'alert', _send_agenda_action)
         return redirect(url_for('course_interest_confirmation'))
 
     topic_key = request.args.get('tematica', '').strip()
@@ -6669,6 +6696,11 @@ def iscrizione_corso(corso_tipo):
                     'contatta lo studio per una verifica dell’anagrafica.',
                     'codice_fiscale',
                 )
+        notifications = CourseNotifications()
+        if in_lista_attesa or not (sandbox_payment_requested or corso['nexi_only']):
+            notifications.enqueue(iscrizione, 'alert')
+            if tipo_richiesta == 'open_day' and not in_lista_attesa:
+                notifications.enqueue(iscrizione, 'confirm')
         db.session.commit()
         if patient:
             _audit_automatic_course_patient_link(
@@ -6681,9 +6713,9 @@ def iscrizione_corso(corso_tipo):
             return course_payment_sandbox['start_checkout'](iscrizione)
         if corso['nexi_only'] and not in_lista_attesa:
             return nexi_checkout['start'](iscrizione, 'course')
-        invia_email_alert_nuova_iscrizione(iscrizione)
+        notifications.send(iscrizione, 'alert', _send_agenda_action)
         if tipo_richiesta == 'open_day' and not in_lista_attesa:
-            invia_email_conferma_iscrizione_corso(iscrizione)
+            notifications.send(iscrizione, 'confirm', _send_agenda_action)
         if in_lista_attesa:
             return redirect(url_for('conferma_iscrizione_corso', lista_attesa='1', open_day='1' if tipo_richiesta == 'open_day' else None))
         return redirect(url_for('conferma_iscrizione_corso', corso='blsd' if corso_tipo == 'bls-d' else None, open_day='1' if tipo_richiesta == 'open_day' else None))
@@ -6925,15 +6957,32 @@ def questionario_sonno(token):
     if not call.pagamento_confermato_il and not legacy_invite:
         abort(404)
     if call.questionario:
-        return render_template('questionario_sonno_completato.html', call=call)
+        return render_template('questionario_sonno_completato.html', call=call, start_record=latest_start_record(call))
+
+    def render_questionnaire(values):
+        return render_template(
+            'questionario_sonno.html', call=call, form_data=values, formule_sonno=FORMULE_SONNO,
+            start_choice_required=early_start_choice_required(call),
+            start_options=SLEEP_START_OPTIONS, start_declaration=SLEEP_START_DECLARATION,
+            start_choice_version=SLEEP_TERMS_VERSION,
+        )
 
     if request.method == 'POST':
         if not validate_csrf_token(consume=True):
             flash('Richiesta non valida. Riprova.', 'error')
-            return render_template('questionario_sonno.html', call=call, form_data=request.form, formule_sonno=FORMULE_SONNO)
+            return render_questionnaire(request.form)
         if not request.form.get('consenso_dati_sanitari'):
             flash('Il consenso al trattamento dei dati sanitari è necessario per inviare il questionario.', 'error')
-            return render_template('questionario_sonno.html', call=call, form_data=request.form, formule_sonno=FORMULE_SONNO)
+            return render_questionnaire(request.form)
+
+        choice = request.form.get('start_choice', '')
+        if early_start_choice_required(call):
+            if (choice not in SLEEP_START_OPTIONS
+                    or request.form.get('start_choice_version') != SLEEP_TERMS_VERSION):
+                flash('Scegli se richiedere l’avvio anticipato o attendere la scadenza dei 14 giorni.', 'error')
+                return render_questionnaire(request.form), 400
+        else:
+            choice = 'elapsed' if call.pagamento_confermato_il else 'legacy'
 
         campi = [
             'nome_bambino', 'data_nascita', 'nascita', 'eta_corretta', 'gestione_sonno',
@@ -6950,27 +6999,60 @@ def questionario_sonno(token):
                        'durata_difficolta', 'cambiamento_desiderato']
         if any(not risposte[campo] for campo in obbligatori):
             flash('Completa tutti i campi contrassegnati come obbligatori.', 'error')
-            return render_template('questionario_sonno.html', call=call, form_data=request.form, formule_sonno=FORMULE_SONNO)
+            return render_questionnaire(request.form)
+
+        submitted_at = utc_now()
+        freeze_start_choice(call, choice, submitted_at)
+        if choice != 'legacy':
+            call.avvio_anticipato = choice == 'early'
+            call.avvio_anticipato_accettato_il = submitted_at if choice == 'early' else None
+        if (choice in {'early', 'elapsed'} and call.formula_scelta in {'percorso', 'affiancamento'}
+                and call.fase_percorso in {None, 'non_avviato'}):
+            call.fase_percorso = 'diario_in_lavorazione'
 
         db.session.add(QuestionarioSonno(
             call_sonno=call,
             risposte=json.dumps(risposte, ensure_ascii=False),
             consenso_dati_sanitari=True,
             consenso_marketing=bool(request.form.get('consenso_marketing')),
+            compilato_il=submitted_at,
         ))
         db.session.add(AttivitaAdmin(
             titolo=f'Leggere il questionario di {call.nome}',
-            scadenza=local_now_naive(),
+            scadenza=as_local_time(_data_avvio_lavoro_sonno(call) or submitted_at).replace(tzinfo=None),
             entita_tipo='CallSonno',
             entita_id=call.id,
             note='Questionario compilato: apri la pratica e seleziona “Leggi questionario”.',
         ))
-        db.session.commit()
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            if call.questionario:
+                return redirect(url_for('questionario_sonno', token=token))
+            raise
         invia_email_alert_questionario_sonno_compilato(call)
         registra_evento('questionario_sonno', 'successo', 'Questionario sonno compilato.', 'CallSonno', call.id)
         return redirect(url_for('questionario_sonno', token=token))
 
-    return render_template('questionario_sonno.html', call=call, form_data={}, formule_sonno=FORMULE_SONNO)
+    return render_questionnaire({})
+
+
+@app.route('/questionario-sonno/<token>/ricevuta-avvio')
+def sleep_start_receipt(token):
+    if not re.fullmatch(r'[A-Za-z0-9_-]{32,96}', token):
+        abort(404)
+    call = CallSonno.query.filter_by(token_questionario=token).first_or_404()
+    record = latest_start_record(call)
+    if not record or not call.questionario:
+        abort(404)
+    response = make_response(start_choice_receipt(record))
+    response.headers['Content-Type'] = 'text/plain; charset=utf-8'
+    response.headers['Content-Disposition'] = 'attachment; filename="ricevuta-avvio-consulenza-sonno.txt"'
+    response.headers['Cache-Control'] = 'no-store, private'
+    response.headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    return response
 
 
 def _panoramica_corsi(corsi):
@@ -7174,6 +7256,12 @@ def activity_course_terms(activity):
     return render_template('activity_course_terms.html', document=document)
 
 
+register_sleep_withdrawal(
+    app, validate_csrf_token, limiter.limit,
+    lambda *args: _invia_email_tracciata(*args),
+    lambda *args: registra_evento(*args),
+)
+
 payment_sandbox = register_payment_sandbox(
     app, db, CallSonno, SandboxPaymentAttempt,
     lambda call: invia_email_questionario_sonno(call),
@@ -7288,6 +7376,8 @@ def offerta_sonno(token):
             errors.append('Seleziona una delle formule proposte.')
         if not _checkbox_checked('condizioni_sonno'):
             errors.append('Devi dichiarare di aver letto e accettato le Condizioni della consulenza sonno.')
+        if request.form.get('terms_version') != SLEEP_TERMS_VERSION:
+            errors.append('Le condizioni sono state aggiornate: leggi la versione mostrata e conferma nuovamente.')
         billing = None
         if nexi_only_mode():
             if payment_method != 'nexi' or not checkout_ready():
@@ -7321,17 +7411,17 @@ def offerta_sonno(token):
             return render_offer(request.form, 400)
 
         accepted_at = utc_now()
-        early_start = _checkbox_checked('avvio_anticipato')
         call.formula_scelta = formula
         call.prezzo_centesimi = PREZZI_SONNO_CENTESIMI[formula]
         call.metodo_pagamento = payment_method
         call.stato_pagamento = 'In attesa'
         call.condizioni_versione = SLEEP_TERMS_VERSION
         call.condizioni_accettate_il = accepted_at
-        call.avvio_anticipato = early_start
-        call.avvio_anticipato_accettato_il = accepted_at if early_start else None
+        call.avvio_anticipato = False
+        call.avvio_anticipato_accettato_il = None
         if billing is not None:
             call.billing_details = billing
+        freeze_purchase(call, _render_sleep_contract_pdf)
         db.session.commit()
         registra_evento(
             'pagamento_sonno',
@@ -8562,8 +8652,9 @@ def crea_corso_da_richiesta_azienda(id):
     richiesta.stato = 'Confermata'
     richiesta.scadenza_gestione = None
     _sostituisci_attivita_azienda(richiesta)
+    calendar_change = CalendarChange(corso)
     db.session.commit()
-    calendar_ok = crea_o_aggiorna_evento_calendario_corso(corso)
+    calendar_ok = calendar_change.send(_send_agenda_action)
     registra_modifica('conversione_in_corso', 'RichiestaAzienda', richiesta.id, {'corso_id': corso.id})
     flash(
         'Corso riservato creato e collegato.' if calendar_ok else 'Corso riservato creato; Calendar richiede verifica.',
@@ -9636,12 +9727,21 @@ def risolvi_errore_admin(id):
     evento.risolto_il = utc_now()
     evento.nota_risoluzione = nota
     if evento.categoria == 'agenda_delivery':
-        AgendaDelivery.query.filter_by(
+        action = request.form.get('delivery_action', 'resolve')
+        if action not in {'resolve', 'retry'}:
+            abort(400)
+        changes = {'state': 'pending', 'available_at': utc_now()} if action == 'retry' else {'state': 'resolved'}
+        changed = AgendaDelivery.query.filter_by(
             id=evento.dettagli_dict().get('delivery_id'), entity=evento.entita_tipo,
             entity_id=evento.entita_id, state='review',
-        ).update({'state': 'resolved'})
+        ).update(changes)
+        if action == 'retry' and not changed:
+            db.session.rollback()
+            abort(409, description='Invio già gestito. Ricarica il registro.')
     db.session.commit()
     registra_modifica('risoluzione_errore', 'RegistroEvento', evento.id)
+    if evento.categoria == 'agenda_delivery' and request.form.get('delivery_action') == 'retry':
+        flash('Nuovo tentativo richiesto. Le operazioni non più valide non saranno eseguite.', 'success')
     return redirect(url_for('admin') + '#admin-errori')
 
 
@@ -9725,7 +9825,12 @@ def forza_calendar_admin(tipo, entita_id):
             else 'Ripristino Calendar non riuscito; il dato locale resta invariato e verrà ritentato.'
         )
     else:
-        riuscito = _sincronizza_entita_admin(tipo, entita)
+        if course_calendar.supported(entita):
+            change = CalendarChange(entita, force=True)
+            db.session.commit()
+            riuscito = change.send(_send_agenda_action)
+        else:
+            riuscito = _sincronizza_entita_admin(tipo, entita)
         if riuscito:
             _chiudi_anomalie_sync(
                 tipo,
@@ -9745,8 +9850,9 @@ def _ripristina_evento_calendar(tipo, entita):
     entita.sincronizzazione = 'da_sincronizzare'
     if hasattr(entita, 'difformita_calendario'):
         entita.difformita_calendario = None
+    change = CalendarChange(entita, force=True) if course_calendar.supported(entita) else None
     db.session.commit()
-    riuscito = _sincronizza_entita_admin(tipo, entita)
+    riuscito = change.send(_send_agenda_action) if change else _sincronizza_entita_admin(tipo, entita)
     if riuscito:
         _chiudi_anomalie_sync(
             tipo,
@@ -10200,8 +10306,10 @@ def accetta_invito_lista_attesa(token):
         iscrizione.stato = 'Nuova'
         iscrizione.posti = iscrizione.posti_richiesti or 1
         iscrizione.scadenza_gestione = prossima_scadenza_lavorativa()
+        notifications = CourseNotifications()
+        notifications.enqueue(iscrizione, 'alert')
         db.session.commit()
-        invia_email_alert_nuova_iscrizione(iscrizione)
+        notifications.send(iscrizione, 'alert', _send_agenda_action)
         return render_template('accetta_lista_attesa.html', iscrizione=iscrizione, corso=corso, valida=False, accettata=True)
     return render_template('accetta_lista_attesa.html', iscrizione=iscrizione, corso=corso, valida=valida)
 
@@ -10499,6 +10607,27 @@ def gestisci_offerta_sonno_admin(id):
     else:
         flash('Proposta generata e salvata, ma l’email non è partita. Puoi reinviarla.', 'error')
     return redirect(detail_url)
+
+
+@app.route('/admin/call-sonno/<int:call_id>/copie/<int:record_id>')
+@login_required
+def sleep_contract_download(call_id, record_id):
+    record = SleepContractRecord.query.filter_by(id=record_id, sleep_call_id=call_id).first_or_404()
+    if record.pdf_content:
+        response = make_response(record.pdf_content)
+        response.headers['Content-Type'] = 'application/pdf'
+        filename = 'condizioni-accettate.pdf'
+    elif record.kind == 'start_choice':
+        response = make_response(start_choice_receipt(record))
+        response.headers['Content-Type'] = 'text/plain; charset=utf-8'
+        filename = 'ricevuta-avvio.txt'
+    else:
+        abort(404)
+    response.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+    response.headers['Cache-Control'] = 'no-store, private'
+    response.headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    return response
 
 
 @app.route('/admin/call-sonno/<int:id>/conferma-pagamento', methods=['POST'])
@@ -10966,37 +11095,18 @@ def update_open_day_outcome(id):
             state['status'] = 'waiting_calendar'
             state.setdefault('enrollment_email', 'pending')
     store(item, state)
+    deliveries = []
+    for kind, action in (('enrollment_email', 'birth_enrollment'), ('calendar_email', 'birth_calendar')):
+        if state.get(kind) == 'pending':
+            key = scheduled_delivery.enqueue(item, action, item.email,
+                str(state.get('series_id') if kind == 'calendar_email' else 'waiting_calendar'))
+            deliveries.append((key, action))
     db.session.commit()
-    # Persist the enrollment first, then serialize each delivery with the shared registration lock.
     failed = False
-    for kind in ('enrollment_email', 'calendar_email'):
-        item, _ = lock_course_registration(id)
-        state = evidence(item)
-        if state.get(kind) != 'pending':
-            db.session.rollback()
-            continue
-        body = 'La tua adesione al percorso nascita è confermata. Le date saranno comunicate appena disponibili.'
-        if kind == 'calendar_email':
-            series = PercorsoAccompagnamento.query.filter_by(id=state['series_id']).populate_existing().with_for_update().first()
-            if (not series or not eligible_series(series, _incontri_percorso(series), local_today().isoformat())
-                    or item.email.strip().lower() not in [address.lower() for address in series.reminder_emails or []]):
-                db.session.rollback()
-                failed = True
-                continue
-            body = 'La tua adesione al percorso nascita è confermata.\n' + '\n'.join(
-                f'{meeting.numero}. {meeting.data} {meeting.ora or ""} · {meeting.tema} · {meeting.luogo or ""}'
-                for meeting in _incontri_percorso(series))
-        state[kind] = 'sent'
-        store(item, state)
-        try:
-            _invia_email_tracciata(Message(subject='Conferma adesione percorso nascita',
-                recipients=[item.email], body=body + '\n\n' + _firma_email_studio()),
-                'IscrizioneCorso', id, commit_before_send=False)
-        except Exception:
-            db.session.rollback()
-            registra_evento('email', 'errore', 'Adesione salvata; comunicazione percorso nascita da reinviare.', 'IscrizioneCorso', id)
+    for key, action in deliveries:
+        if key is not None and not scheduled_delivery.send(key, action, _send_agenda_action):
             failed = True
-    flash('Adesione salvata; email da reinviare ripetendo il salvataggio.' if failed else 'Presenza ed esito salvati.',
+    flash('Adesione salvata; verifica la comunicazione nel registro eventi.' if failed else 'Presenza ed esito salvati.',
           'warning' if failed else 'success')
     return redirect(url_for('admin', course_section='open-days', _anchor='admin-corsi'))
 
@@ -11085,8 +11195,9 @@ def create_birth_series():
     for meeting in meetings:
         check_admin_schedule(meeting)
     db.session.add(series)
+    calendar_changes = [CalendarChange(meeting) for meeting in meetings]
     db.session.commit()
-    synced = [crea_o_aggiorna_evento_calendario_incontro(meeting) for meeting in meetings]
+    synced = [change.send(_send_agenda_action) for change in calendar_changes]
     if not all(synced):
         flash('Percorso salvato. Controlla nel registro la sincronizzazione degli incontri.', 'error')
     else:
@@ -11226,8 +11337,9 @@ def aggiungi_corso():
     lock_agenda_writer(db.session, Appuntamento.__table__)
     check_admin_schedule(corso)
     db.session.add(corso)
+    calendar_change = CalendarChange(corso)
     db.session.commit()
-    if not crea_o_aggiorna_evento_calendario_corso(corso):
+    if not calendar_change.send(_send_agenda_action):
         flash('Corso salvato, ma Google Calendar non è stato aggiornato. Controlla il registro eventi.', 'error')
     if not showcase_enabled():
         return redirect(url_for('course_recovery_admin'))
@@ -11340,8 +11452,9 @@ def aggiungi_incontro_accompagnamento(id):
     db.session.flush()
     for iscrizione in _iscrizioni_percorso(percorso):
         db.session.add(PresenzaAccompagnamento(iscrizione=iscrizione, incontro=incontro))
+    calendar_change = CalendarChange(incontro)
     db.session.commit()
-    sincronizzato = crea_o_aggiorna_evento_calendario_incontro(incontro)
+    sincronizzato = calendar_change.send(_send_agenda_action)
     registra_modifica('creazione', 'IncontroAccompagnamento', incontro.id)
     flash('Incontro aggiunto e sincronizzato.' if sincronizzato else 'Incontro aggiunto; sincronizzazione Calendar da verificare.', 'success' if sincronizzato else 'error')
     return redirect(url_for('admin') + '#admin-percorsi-accompagnamento')
@@ -11378,33 +11491,27 @@ def modifica_incontro_accompagnamento(id):
         flash('Data, tema e professionista sono obbligatori.', 'error')
         return redirect(url_for('admin') + '#admin-percorsi-accompagnamento')
     check_admin_schedule(incontro)
-    db.session.commit()
-    crea_o_aggiorna_evento_calendario_incontro(incontro)
-    registra_modifica('modifica', 'IncontroAccompagnamento', incontro.id, {'prima': precedente, 'dopo': {'data': incontro.data, 'ora': incontro.ora, 'tema': incontro.tema, 'professionista': incontro.professionista}})
+    deliveries = []
+    occurrence = secrets.token_hex(16)
+    recipients = set()
+    for iscrizione in destinatari:
+        recipients.add(iscrizione.email.strip().lower())
+        key = scheduled_delivery.enqueue(incontro, 'birth_meeting_update', iscrizione.email, occurrence,
+                                          registration_id=iscrizione.id)
+        deliveries.append(key)
     if incontro.percorso.reminder_emails is not None and request.form.get('notify') == 'yes':
-        failed = 0
         for email in incontro.percorso.reminder_emails:
-            msg = Message(subject=f'Aggiornamento incontro · {incontro.percorso.titolo}', recipients=[email],
-                          body=f'{incontro.tema} · {_formatta_data_corso(incontro.data)} · {incontro.ora}–{incontro.end_time} · {incontro.luogo}')
-            try:
-                _invia_email_tracciata(msg, 'IncontroAccompagnamento', incontro.id)
-            except Exception:
-                failed += 1
-                registra_evento('email', 'errore', 'Avviso modifica incontro non inviato.', 'IncontroAccompagnamento', incontro.id)
-        if failed:
-            flash(f'Incontro salvato. Avvisi non inviati: {failed}.', 'error')
-    if destinatari:
-        for iscrizione in destinatari:
-            msg = Message(
-                subject=f'Aggiornamento incontro · {incontro.percorso.titolo}',
-                recipients=[iscrizione.email],
-                body=(f'Buongiorno {iscrizione.nome},\n\nl’incontro {incontro.numero} è stato aggiornato: '
-                      f'{incontro.data} alle {incontro.ora or "orario da definire"}, tema “{incontro.tema}”.\n\nStudio infermieristico'),
-            )
-            try:
-                _invia_email_tracciata(msg, 'IscrizioneCorso', iscrizione.id)
-            except Exception:
-                registra_evento('email', 'errore', 'Aggiornamento incontro non inviato a un partecipante.', 'IscrizioneCorso', iscrizione.id)
+            if email.strip().lower() not in recipients:
+                recipients.add(email.strip().lower())
+                deliveries.append(scheduled_delivery.enqueue(incontro, 'birth_meeting_update', email, occurrence))
+    calendar_change = CalendarChange(incontro)
+    db.session.commit()
+    calendar_change.send(_send_agenda_action)
+    registra_modifica('modifica', 'IncontroAccompagnamento', incontro.id,
+        {'prima': precedente, 'dopo': {'data': incontro.data, 'ora': incontro.ora, 'tema': incontro.tema, 'professionista': incontro.professionista}})
+    failed = sum(not scheduled_delivery.send(key, 'birth_meeting_update', _send_agenda_action) for key in deliveries)
+    if failed:
+        flash(f'Incontro salvato. Avvisi da verificare: {failed}.', 'error')
     flash('Incontro aggiornato.', 'success')
     return redirect(url_for('admin') + '#admin-percorsi-accompagnamento')
 
@@ -11417,8 +11524,9 @@ def archivia_incontro_accompagnamento(id):
     lock_agenda_writer(db.session, Appuntamento.__table__)
     incontro = db.get_or_404(IncontroAccompagnamento, id)
     incontro.archiviato_il = utc_now()
+    calendar_change = CalendarChange(incontro)
     db.session.commit()
-    elimina_evento_calendario_generico(incontro, 'IncontroAccompagnamento')
+    calendar_change.send(_send_agenda_action)
     registra_modifica('archiviazione', 'IncontroAccompagnamento', incontro.id)
     flash('Incontro archiviato; lo storico delle presenze resta conservato.', 'success')
     return redirect(url_for('admin') + '#admin-percorsi-accompagnamento')
@@ -11751,9 +11859,12 @@ def aggiungi_iscrizione_corso_manuale():
             abort(400)
         record_callback(callback, 'Iscritto', registration_id=iscrizione.id)
     _sync_patient_privacy_consent(persona, 'IscrizioneCorso', iscrizione)
+    notifications = CourseNotifications()
+    if stato == 'Confermato' and tipo_richiesta != 'ricontatto':
+        notifications.enqueue(iscrizione, 'confirm')
     db.session.commit()
     if stato == 'Confermato' and tipo_richiesta != 'ricontatto':
-        email_inviata = invia_email_conferma_iscrizione_corso(iscrizione)
+        email_inviata = notifications.send(iscrizione, 'confirm', _send_agenda_action)
         if email_inviata is True:
             flash('Iscritto aggiunto, salvato in rubrica ed email di conferma inviata.', 'success')
         elif email_inviata is None:
@@ -11786,9 +11897,11 @@ def elimina_corso(id):
     # o l'invio delle email dovessero successivamente fallire.
     corso.archiviato_il = utc_now()
     corso.stato = 'Annullato'
+    notifications = queue_course_cancellation(corso, etichetta_edizione)
+    calendar_change = CalendarChange(corso)
     db.session.commit()
 
-    calendar_ok = elimina_evento_calendario_corso(corso)
+    calendar_ok = calendar_change.send(_send_agenda_action)
 
     registra_modifica(
         'archiviazione',
@@ -11797,7 +11910,7 @@ def elimina_corso(id):
         {'stato': 'Annullato'}
     )
 
-    esito_email = _invia_annullamento_corso_ai_confermati(corso, etichetta_edizione)
+    esito_email = _invia_annullamento_corso_ai_confermati(corso, etichetta_edizione, notifications)
     _flash_annullamento_corso('Edizione archiviata', esito_email, calendar_ok)
 
     return redirect(url_for('admin') + '#admin-corsi')
@@ -11879,35 +11992,21 @@ def modifica_corso_admin(id):
         and bool(destinatari)
         and request.form.get('conferma_notifiche') == '1'
     )
+    notifications = queue_course_cancellation(corso, etichetta_edizione) if annullamento_edizione else CourseNotifications()
+    if invia_aggiornamento:
+        for iscrizione in destinatari:
+            notifications.enqueue(iscrizione, 'course_update')
+    calendar_change = CalendarChange(corso)
     db.session.commit()
-    calendar_ok = (
-        elimina_evento_calendario_corso(corso)
-        if corso.stato == 'Annullato'
-        else crea_o_aggiorna_evento_calendario_corso(corso)
-    )
+    calendar_ok = calendar_change.send(_send_agenda_action)
     registra_modifica('modifica', 'Corso', corso.id, {'prima': precedente, 'dopo': dopo})
     if annullamento_edizione:
-        esito_email = _invia_annullamento_corso_ai_confermati(corso, etichetta_edizione)
+        esito_email = _invia_annullamento_corso_ai_confermati(corso, etichetta_edizione, notifications)
         _flash_annullamento_corso('Corso annullato', esito_email, calendar_ok)
         return redirect(url_for('admin') + '#admin-corsi')
     if invia_aggiornamento:
         for iscrizione in destinatari:
-            msg = Message(
-                subject=f'Aggiornamento · {corso.titolo}',
-                recipients=[iscrizione.email],
-                body=(
-                    f'Buongiorno {iscrizione.nome},\n\n'
-                    f'sono stati aggiornati i dettagli dell’edizione di {corso.titolo}.\n\n'
-                    f'Data e luogo: {_etichetta_data_corso(corso)}\n\n'
-                    'Per chiarimenti o per comunicare una variazione, puoi contattare '
-                    'lo studio ai seguenti recapiti:\n\n'
-                    f'{_firma_email_studio()}'
-                ),
-            )
-            try:
-                _invia_email_tracciata(msg, 'IscrizioneCorso', iscrizione.id)
-            except Exception:
-                registra_evento('email', 'errore', 'Aggiornamento corso non inviato a un partecipante.', 'IscrizioneCorso', iscrizione.id)
+            notifications.send(iscrizione, 'course_update', _send_agenda_action)
     if modifiche_organizzative and destinatari and not invia_aggiornamento:
         messaggio = 'Corso aggiornato; nessuna email inviata ai partecipanti.'
     else:
@@ -11945,8 +12044,9 @@ def duplica_corso_admin(id):
     lock_agenda_writer(db.session, Appuntamento.__table__)
     check_admin_schedule(duplicato)
     db.session.add(duplicato)
+    calendar_change = CalendarChange(duplicato)
     db.session.commit()
-    crea_o_aggiorna_evento_calendario_corso(duplicato)
+    calendar_change.send(_send_agenda_action)
     registra_modifica('duplicazione', 'Corso', duplicato.id, {'origine_id': origine.id})
     flash('Nuova edizione duplicata senza iscritti.', 'success')
     return redirect(url_for('admin', corso_id=duplicato.id) + '#admin-corsi')
@@ -11988,8 +12088,9 @@ def unisci_corso_admin(id):
         iscrizione.data_corso = _etichetta_data_corso(destinazione)
     origine.archiviato_il = utc_now()
     origine.stato = 'Annullato'
+    calendar_change = CalendarChange(origine)
     db.session.commit()
-    elimina_evento_calendario_corso(origine)
+    calendar_change.send(_send_agenda_action)
     registra_modifica('fusione_edizioni', 'Corso', destinazione.id, {'origine_id': origine.id, 'iscrizioni_spostate': len(iscrizioni)})
     flash(f'Edizioni unite: spostate {len(iscrizioni)} iscrizioni.', 'success')
     return redirect(url_for('admin', corso_id=destinazione.id) + '#admin-corsi')
@@ -12209,12 +12310,12 @@ def manage_course_fee(id):
     else:
         abort(400)
     item.dati_extra = json.dumps(extra, ensure_ascii=False)
+    notifications = CourseNotifications()
+    if action == 'cancel' and course_recovery.applies(extra):
+        notifications.enqueue(item, 'withdrawal')
     db.session.commit()
     if action == 'cancel' and course_recovery.applies(extra):
-        body = 'La rinuncia è registrata.'
-        if extra.get('recovery_pending'):
-            body += ' Seguirà un invito personale alla prima edizione successiva disponibile, senza nuova iscrizione automatica.'
-        _invia_email_partecipante_corso(item, 'Conferma della disdetta', body + '\n' + _firma_email_studio(), 'Conferma disdetta non inviata.')
+        notifications.send(item, 'withdrawal', _send_agenda_action)
     if action in {'cancel', 'reduce_weaning'}:
         _segnala_prossimo_lista_attesa(item.corso)
     if action in {'reduce_weaning', 'apply_weaning_credit', 'decline_weaning_credit'}:
@@ -12275,6 +12376,9 @@ def sposta_iscrizione_corso_admin(id):
     iscrizione.corso_tipo = destinazione.tipo or iscrizione.corso_tipo
     iscrizione.corso_titolo = destinazione.titolo
     iscrizione.data_corso = _etichetta_data_corso(destinazione)
+    notifications = CourseNotifications()
+    if request.form.get('send_email') != 'no':
+        notifications.enqueue(iscrizione, 'course_move', previous_edition=edizione_precedente)
     db.session.commit()
     registra_modifica('spostamento_edizione', 'IscrizioneCorso', iscrizione.id, {'origine_id': origine_id, 'destinazione_id': destinazione.id})
     if origine_id:
@@ -12285,10 +12389,7 @@ def sposta_iscrizione_corso_admin(id):
         flash('Partecipante spostato.', 'success')
         return redirect(_url_dettaglio_admin('IscrizioneCorso', iscrizione.id))
     in_lista_attesa = iscrizione.stato in STATI_LISTA_ATTESA
-    email_inviata = None if in_lista_attesa else invia_email_spostamento_iscrizione_corso(
-        iscrizione,
-        edizione_precedente,
-    )
+    email_inviata = None if in_lista_attesa else notifications.send(iscrizione, 'course_move', _send_agenda_action)
     if in_lista_attesa:
         flash('Persona spostata; nessuna email inviata perché è in lista d’attesa. Contattala telefonicamente.', 'success')
     elif email_inviata is True:
@@ -12433,6 +12534,14 @@ def aggiorna_stato_iscrizione_corso(id, stato):
     if stato == 'Confermato' and extra.get('guests'):
         group_members = confirm_group_members(iscrizione, extra)
         iscrizione.dati_extra = json.dumps(extra, ensure_ascii=False)
+    notifications = CourseNotifications()
+    if stato == 'Confermato':
+        notifications.enqueue(iscrizione, 'confirm')
+        for member in group_members:
+            if member.corso_tipo == 'bls-d':
+                notifications.enqueue(member, 'confirm')
+    elif stato == 'Annullato' and stato_precedente not in STATI_LISTA_ATTESA:
+        notifications.enqueue(iscrizione, 'course_cancel', previous_status=stato_precedente)
     db.session.commit()
     registra_modifica('cambio_stato', 'IscrizioneCorso', iscrizione.id, {'da': stato_precedente, 'a': stato})
     if patient:
@@ -12448,15 +12557,12 @@ def aggiorna_stato_iscrizione_corso(id, stato):
         )
     email_inviata = None
     if stato == 'Confermato':
-        email_inviata = invia_email_conferma_iscrizione_corso(iscrizione)
+        email_inviata = notifications.send(iscrizione, 'confirm', _send_agenda_action)
         for member in group_members:
             if member.corso_tipo == 'bls-d':
-                invia_email_conferma_iscrizione_corso(member)
+                notifications.send(member, 'confirm', _send_agenda_action)
     elif stato == 'Annullato' and stato_precedente not in STATI_LISTA_ATTESA:
-        email_inviata = invia_email_annullamento_iscrizione_corso(
-            iscrizione,
-            stato_precedente,
-        )
+        email_inviata = notifications.send(iscrizione, 'course_cancel', _send_agenda_action)
     if stato == 'Annullato' and iscrizione.corso:
         _segnala_prossimo_lista_attesa(iscrizione.corso)
     if stato in {'Confermato', 'Annullato'}:

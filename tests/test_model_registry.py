@@ -19,6 +19,8 @@ import studio_models
 
 
 TABLES = {
+    'sleep_withdrawal',
+    'sleep_contract_record',
     'agenda_delivery',
     'course_receipt', 'course_recovery_invitation', 'course_reminder',
     'patient_contact_review', 'nexi_payment_attempt',
@@ -64,7 +66,7 @@ def test_model_import_does_not_import_legacy_web_app():
         [sys.executable, '-c',
          'import sys; import studio_models; '
          'assert "app" not in sys.modules; '
-         'assert len(studio_models.db.metadata.tables) == 35'],
+         'assert len(studio_models.db.metadata.tables) == 37'],
         cwd=root, env={**os.environ, 'FLASK_ENV': 'testing', 'DISABLE_SCHEDULER': 'true'},
         capture_output=True, text=True, timeout=30, check=False,
     )
@@ -76,7 +78,7 @@ def test_single_registry_and_table_names(model_app):
     assert set(db.metadata.tables) == TABLES
     assert set(inspect(db.engine).get_table_names()) == TABLES
     mapped = list(db.Model.registry.mappers)
-    assert len(mapped) == 35
+    assert len(mapped) == 37
     assert {mapper.class_ for mapper in mapped} == {
         getattr(studio_models, name) for name in studio_models.__all__
         if isinstance(getattr(studio_models, name), type)

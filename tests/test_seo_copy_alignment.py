@@ -10,7 +10,7 @@ def test_sleep_copy_matches_paypal_scope_without_internal_installments(client):
     assert 'per fasi concordate' not in page
     assert 'PayPal' in page and 'approvazione di PayPal' in page
     terms = client.get('/condizioni-consulenza-sonno').text
-    assert '12 dicembre 2026' in terms and 'PayPal' in terms
+    assert site.SLEEP_TERMS_UPDATED_LABEL in terms and 'PayPal' in terms
     assert 'PayPal, bonifico e pagamenti rateizzati non sono proposti' not in terms
     assert 'Consulenza mirata' in terms and 'solo Nexi' in terms
 
@@ -53,12 +53,14 @@ def test_domiciliary_care_faq_points_to_manual_contact(client):
 def test_previous_sleep_terms_remain_in_regenerated_pdf(monkeypatch):
     from types import SimpleNamespace
     capture = {}
-    def capture_pdf(title, lines):
+    def capture_pdf(title, lines, **_kwargs):
         capture['text'] = '\n'.join(lines)
         return b'pdf'
     monkeypatch.setattr(site, '_crea_pdf_testuale', capture_pdf)
+    monkeypatch.setattr(site, 'purchase_record', lambda _call: None)
     call = SimpleNamespace(condizioni_versione='2026-11-19', formula_scelta='mirata',
-        prezzo_centesimi=7500, metodo_pagamento='nexi', avvio_anticipato=False)
+        prezzo_centesimi=7500, metodo_pagamento='nexi', avvio_anticipato=False,
+        condizioni_accettate_il=None)
     site.crea_pdf_condizioni_sonno(call)
     assert 'Versione: 2026-11-19' in capture['text']
     assert 'PayPal, bonifico e pagamenti rateizzati non sono proposti' in capture['text']
@@ -66,18 +68,15 @@ def test_previous_sleep_terms_remain_in_regenerated_pdf(monkeypatch):
 
 def test_historical_payment_terms_survive_section_reordering_without_changing_current_terms(monkeypatch):
     import sleep_terms
+    original = sleep_terms.sections_for_version('2026-11-19')
     sections = list(reversed(sleep_terms.SLEEP_TERMS_SECTIONS))
     monkeypatch.setattr(sleep_terms, 'SLEEP_TERMS_SECTIONS', sections)
 
     historical = sleep_terms.sections_for_version('2026-11-19')
-    payment = next(section for section in historical if section.get('key') == 'payment')
+    payment = next(section for section in historical if section['title'].startswith('3.'))
     assert 'PayPal, bonifico e pagamenti rateizzati non sono proposti' in payment['paragraphs_after'][1]
-    assert [section['title'] for section in historical] == [section['title'] for section in sections]
-    for current, previous in zip(sections, historical):
-        if current.get('key') == 'payment':
-            assert 'approvazione di PayPal' in current['paragraphs_after'][1]
-        else:
-            assert previous == current
+    assert historical == original
+    assert sleep_terms.SLEEP_TERMS_SECTIONS == sections
 
 
 def test_course_pages_and_terms_match_current_capacity_and_money(client):

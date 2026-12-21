@@ -1,5 +1,69 @@
 # Operatività tecnica
 
+## Condizioni sonno e copie accettate — 21 dicembre 2026
+
+Prima del rilascio del nuovo flusso applicare la migrazione `b126c0a12001`,
+successiva a `a026c0a12001`, secondo le consuete protezioni operative. Non
+retrodatare né ricostruire snapshot individuali di pratiche reali precedenti.
+Per aggiornamenti futuri di testo, dichiarazioni, archivio e PDF applicare
+[SLEEP_TERMS.md](SLEEP_TERMS.md), fonte competente del vincolo sulle copie.
+Questa implementazione locale non ha migrato dati operativi né attivato gateway.
+
+## Importazione anagrafiche CSV — 17 dicembre 2026
+
+Su richiesta esplicita, importate tutte le 367 righe dei quattro export forniti
+dal committente nei database Mac e Render tramite ORM, senza avviare
+l'applicazione o chiamare email e Calendar. Verifica dopo il commit, su nuova
+sessione: 367 anagrafiche attive e da verificare, 367 note con i campi originali
+e 216 recapiti telefonici utilizzabili per ciascun ambiente. Le 7 coppie con
+nome o telefono coincidente restano separate; anche le due righe identiche
+sono state acquisite per la successiva revisione richiesta dal committente.
+131 righe non hanno contatti e 20 presentano contatti ambigui o non validi,
+conservati nelle note senza attribuirli automaticamente al paziente.
+
+Il nome completo è conservato senza dedurre la separazione nome/cognome;
+l'età non è stata trasformata in data di nascita. Medico, associazioni e
+ultima attività restano dati di origine nelle note, senza creare pratiche o
+consensi. Le note generali del paziente non sono ancora visualizzate dalla
+scheda attuale: il dettaglio resta nel database e nei CSV originali.
+
+Sul Mac il database era ancora alla revisione `d91e6b4f2a30`: dopo un backup
+con permessi riservati sono state applicate le migrazioni esistenti fino a
+`d716c0a12001`, con contesto Flask isolato privo di integrazioni. Controllo
+finale SQLite: integrità valida, nessuna violazione delle chiavi esterne.
+Nessuna migrazione Render o distribuzione. Riepilogo privato delle anomalie,
+identificativi e backup locali in `instance/patient-import-20261217/`, esclusa
+da Git; nessun dato identificativo riportato nella documentazione.
+
+## Pulizia dati di collaudo — 17 dicembre 2026
+
+Eseguita su richiesta esplicita del committente su entrambi i database, con
+conferma separata dei record privi di etichetta test. Operazioni SQLAlchemy ORM
+dirette, senza avviare l'applicazione, inviare email o chiamare Calendar.
+
+- Mac: rimossi i tre appuntamenti presenti e i collegamenti operativi
+  pertinenti (quattro attività, quindici note e una email registrata).
+  Corsi, iscrizioni, call e incontri erano già assenti. Backup SQLite precedente
+  alla pulizia conservato in `instance/cleanup-backups/`, escluso da Git e con
+  accesso limitato al proprietario; integrità verificata. Dopo la pulizia:
+  `integrity_check=ok`, nessuna violazione delle chiavi esterne.
+- Render: rimossi cinque corsi, un percorso nascita con dieci incontri,
+  sei richieste/iscrizioni, quattro appuntamenti e sette call sonno; rimossi
+  anche tre questionari, un tentativo di pagamento sandbox e i collegamenti
+  operativi pertinenti (tre attività, una nota, tre collegamenti persona e
+  cinquantanove email registrate). Nessun tentativo Nexi production coinvolto.
+  Prima dell'operazione è stata completata l'esportazione logica Render del
+  17 dicembre alle 09:00 UTC, disponibile in Recovery per almeno sette giorni;
+  verificata anche la disponibilità del ripristino degli ultimi tre giorni.
+  Nessun ripristino di produzione eseguito.
+
+La transazione Render ha verificato che tutti i record estranei ai bersagli
+restassero invariati, inclusi anagrafiche e registri storici. Una nuova
+connessione dopo il commit ha confermato zero corsi, percorsi, incontri,
+iscrizioni, appuntamenti, call e questionari. Nessun deploy, modifica alle
+integrazioni o intervento sul Calendar operativo. I backup e lo storico non
+sono stati ripuliti dei dati sintetici.
+
 ## Svezzamento familiare — 13 dicembre 2026
 
 Sul ramo completo, composizione corrente, storico delle riduzioni e utilizzo
@@ -2144,3 +2208,35 @@ Il downgrade si interrompe con invii in attesa, in corso o da verificare.
 Non eliminare le righe per aggirarlo. Prima di ruotare la chiave applicativa
 verificare le azioni pendenti perché l’impronta dipende dalla chiave.
 Per i limiti vedere [transazioni agenda](AGENDA_TRANSACTIONS.md).
+
+### Recupero delle notifiche dei corsi
+
+L’estensione richiede `e816c0a12001` dopo `d716c0a12001`. Aggiunge il contesto
+tecnico degli invii e l’istante di riserva dei posti per gli inviti D-159.
+Seguire backup, preflight, upgrade e db check prima di un rilascio autorizzato.
+Il job `recover_agenda_deliveries` esistente recupera anche questi invii,
+soltanto nel sito completo. Con scheduler disattivato manca il recupero
+periodico. Il downgrade è bloccato da invii dei corsi aperti o da riserve
+attive con invio incerto. [Procedura, flussi coperti e limiti](COURSE_NOTIFICATIONS.md).
+
+### Recupero di promemoria e comunicazioni del percorso nascita
+
+Prima del rilascio del ramo completo applicare `f916c0a12001` dopo
+`e816c0a12001`, con backup, preflight e confronto dello schema. Il job
+`recover_agenda_deliveries` esistente recupera anche questi invii. Mantenere
+lo scheduler attivo nel sito completo. Le finestre e la procedura di verifica
+sono nella [fonte competente](COURSE_NOTIFICATIONS.md#promemoria-e-comunicazioni-del-percorso-nascita).
+
+Il downgrade è bloccato dalla presenza di notifiche con il tipo di entità
+esteso. Il collaudo ha usato SQLite e PostgreSQL temporanei, con servizi
+simulati e un server SMTP di loopback per le prove già presenti. Nessuna
+migrazione o chiamata a integrazioni operative fa parte di questo intervento.
+
+### Sincronizzazioni Calendar persistenti di corsi e incontri
+
+Il ramo completo registra le operazioni nella coda prima del commit principale.
+Non occorre una revisione ulteriore rispetto a `f916c0a12001`. Prima del rilascio
+verificare la catena già richiesta, i collegamenti storici e il job periodico
+secondo la [procedura dedicata](COURSE_CALENDAR.md). Gli esiti incerti richiedono
+verifica sulla voce della coda. Non cancellare evidenze per sbloccare gli invii.
+Il collaudo autonomo resta su servizi simulati e non autorizza chiamate live.

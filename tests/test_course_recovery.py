@@ -47,17 +47,27 @@ def complete(client, invitation):
         telefono='3330000000', email='new@example.invalid'))
 
 
-def test_failed_send_retry_holds_and_completion(client, gateway, monkeypatch):
+def test_uncertain_send_holds_until_review_and_preserves_original_deadline(client, gateway, monkeypatch):
     source, target = pending(client, gateway)
     original = source.dati_extra
     sender = Mock(side_effect=RuntimeError('synthetic'))
     monkeypatch.setattr(site.mail, 'send', sender)
     assert send(client, source).status_code == 302
     invitation = site.CourseRecoveryInvitation.query.one()
-    assert invitation.sent_at is None and site._posti_attivi_corso(target.id) == 0
+    assert invitation.sent_at is None and site._posti_attivi_corso(target.id) == 1
+    assert invitation.reserved_at and invitation.send_status == 'Da verificare'
+    original_deadline = invitation.hold_until
     assert source.extra_dict()['recovery_pending']
     sender.side_effect = None
     assert send(client, source).status_code == 302
+    assert sender.call_count == 1
+    review = next(event for event in site.RegistroEvento.query.filter_by(categoria='agenda_delivery')
+                  if event.dettagli_dict().get('action') == 'recovery_invite')
+    client.post(f'/admin/errore/{review.id}/risolvi', data={
+        '_csrf_token': _csrf_admin(client), 'nota_risoluzione': 'Verificato invio non avvenuto',
+    })
+    assert send(client, source).status_code == 302
+    assert invitation.hold_until == original_deadline
     assert invitation.sent_at and site._posti_attivi_corso(target.id) == 1
     expiry = invitation.hold_until
     assert send(client, source).status_code == 302
@@ -251,3 +261,63 @@ def test_recovery_admin_uses_admin_shell_assets(client):
     assert 'css/admin.css' in page.text
     assert 'is-admin-area' in page.text
     assert 'data-admin-shell-link="corsi"' in page.text
+
+
+def test_uncertain_invite_released_only_by_explicit_verified_action(client, gateway, monkeypatch):
+    source, target = pending(client, gateway)
+    monkeypatch.setattr(site.mail, 'send', Mock(side_effect=TimeoutError('synthetic')))
+    send(client, source)
+    invitation = site.CourseRecoveryInvitation.query.one()
+    assert site._posti_attivi_corso(target.id) == 1
+    action = dict(action='release_hold', registration_id=source.id)
+    assert client.post('/admin/recuperi', data=action).status_code == 400
+    action['_csrf_token'] = _csrf_admin(client)
+    assert client.post('/admin/recuperi', data=action).status_code == 302
+    assert site._posti_attivi_corso(target.id) == 0
+    assert invitation.send_status == 'Riserva liberata'
+    row = site.AgendaDelivery.query.filter_by(action='recovery_invite').one()
+    assert row.state == 'resolved'
+    assert send(client, source).status_code == 409
+
+
+def test_crash_before_invitation_send_preserves_hold_and_can_recover(client, gateway, monkeypatch):
+    from course_delivery import CourseNotifications
+    from datetime import timedelta
+    source, target = pending(client, gateway)
+    monkeypatch.setattr(CourseNotifications, 'send', Mock())
+    send(client, source)
+    invitation = site.CourseRecoveryInvitation.query.one()
+    deadline = invitation.hold_until
+    assert not invitation.sent_at and site._posti_attivi_corso(target.id) == 1
+    row = site.AgendaDelivery.query.filter_by(action='recovery_invite').one()
+    row.available_at = site.utc_now() - timedelta(seconds=1)
+    site.db.session.commit()
+    monkeypatch.setattr(site.mail, 'send', Mock())
+    assert site.recover_agenda_deliveries() == 1
+    assert site.recover_agenda_deliveries() == 0
+    assert invitation.sent_at and invitation.hold_until == deadline
+
+
+def test_uncertain_invitation_reservation_expires_without_extending(client, gateway, monkeypatch):
+    from datetime import timedelta
+    source, target = pending(client, gateway)
+    monkeypatch.setattr(site.mail, 'send', Mock(side_effect=TimeoutError('synthetic')))
+    send(client, source)
+    invitation = site.CourseRecoveryInvitation.query.one()
+    invitation.hold_until = site.utc_now() - timedelta(seconds=1)
+    site.db.session.commit()
+    assert site._posti_attivi_corso(target.id) == 0
+    assert send(client, source).status_code == 302
+    assert invitation.hold_until < site.utc_now()
+
+
+def test_missing_email_never_creates_a_new_seat_hold(client, gateway):
+    source, target = pending(client, gateway)
+    source.email = None
+    site.db.session.commit()
+    assert send(client, source).status_code == 302
+    invitation = site.CourseRecoveryInvitation.query.one()
+    assert not invitation.sent_at and not invitation.reserved_at
+    assert invitation.send_status == 'Indirizzo mancante'
+    assert not site.AgendaDelivery.query.filter_by(action='recovery_invite').count()
+    assert site._posti_attivi_corso(target.id) == 0

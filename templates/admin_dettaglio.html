@@ -109,6 +109,9 @@
             <div><dt>Condizioni</dt><dd>{% if entita.condizioni_accettate_il %}Versione {{ entita.condizioni_versione }} · {{ entita.condizioni_accettate_il|local_timestamp }}{% else %}Non ancora accettate{% endif %}</dd></div>
             <div><dt>Avvio anticipato</dt><dd>{{ 'Richiesto espressamente' if entita.avvio_anticipato else 'Non richiesto' }}{% if avvio_lavoro_sonno %}<br><small>Avvio consentito: {{ avvio_lavoro_sonno|local_timestamp }}</small>{% endif %}</dd></div>
             <div><dt>Questionario</dt><dd>{% if entita.questionario %}Compilato il {{ entita.questionario.compilato_il|local_timestamp }}{% elif entita.questionario_inviato_il %}Inviato il {{ entita.questionario_inviato_il|local_timestamp }}{% else %}Non inviato{% endif %}</dd></div>
+            {% if entita.contract_records %}
+            <div><dt>Copie contrattuali conservate</dt><dd>{% for record in entita.contract_records %}<p><a href="{{ url_for('sleep_contract_download', call_id=entita.id, record_id=record.id) }}">{{ 'Condizioni accettate' if record.kind == 'purchase' else 'Scelta di avvio' }} · {{ record.recorded_at|local_timestamp }}</a></p>{% endfor %}</dd></div>
+            {% endif %}
         </dl>
         {% if entita.questionario %}<p><a class="btn-azione blu" href="{{ url_for('visualizza_questionario_sonno_admin', id=entita.id) }}">Leggi questionario</a></p>{% endif %}
 

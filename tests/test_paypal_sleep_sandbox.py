@@ -77,7 +77,8 @@ def prepare(client, proposal, **changes):
     page = client.get(url + '?modifica=1').text
     token = re.search(r'name="_csrf_token" value="([^"]+)"', page).group(1)
     form = {**BILLING_FORM, '_csrf_token': token, 'formula_scelta': 'percorso',
-            'metodo_pagamento': 'paypal_sandbox', 'condizioni_sonno': 'on'}
+            'metodo_pagamento': 'paypal_sandbox', 'condizioni_sonno': 'on',
+            'terms_version': site.SLEEP_TERMS_VERSION}
     form.update(changes)
     return client.post(url, data=form)
 

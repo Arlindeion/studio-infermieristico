@@ -636,6 +636,26 @@
     max-width: 900px;
 }
 
+.sleep-withdrawal-details dt {
+    font-weight: 700;
+    margin-top: 0.8rem;
+}
+
+.sleep-withdrawal-details dd {
+    margin-left: 0;
+    overflow-wrap: anywhere;
+}
+
+.sleep-start-choice .sleep-contract-check {
+    align-items: center;
+    min-height: 44px;
+    padding: 0.35rem 0;
+}
+
+.sleep-start-choice input {
+    scroll-margin-top: 7rem;
+}
+
 .sleep-booking-intro h1,
 .sleep-confirmation h1 {
     color: var(--verde-scuro);

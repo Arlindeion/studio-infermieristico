@@ -9,6 +9,9 @@ import sys
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# Initial conservative floors from the isolated SQLite suite. Raise after
+# measuring improvements on the same suite, keeping line and branch gates separate.
+GLOBAL_COVERAGE_FLOORS = {'lines': 81, 'branches': 71}
 
 
 def run_tool(args):
@@ -70,14 +73,26 @@ def audit_gate(data, returncode):
 
 def coverage_summary(data):
     totals = data["totals"]
-    statements = totals["num_statements"]
-    branches = totals["num_branches"]
-    if statements <= 0 or branches <= 0:
-        raise ValueError("Missing line or branch coverage measurements.")
-    lines_pct = 100 * totals["covered_lines"] / statements
-    branches_pct = 100 * totals["covered_branches"] / branches
-    print(f"Coverage baseline: lines={lines_pct:.2f}%, branches={branches_pct:.2f}%.")
-    return 0
+    counts = {}
+    for key in ('num_statements', 'covered_lines', 'num_branches', 'covered_branches'):
+        value = totals.get(key)
+        if type(value) is not int or value < 0:
+            raise ValueError('Coverage counts must be nonnegative integers.')
+        counts[key] = value
+    blocked = False
+    for metric, total_key, covered_key in (
+        ('lines', 'num_statements', 'covered_lines'),
+        ('branches', 'num_branches', 'covered_branches'),
+    ):
+        total, covered = counts[total_key], counts[covered_key]
+        if total == 0 or covered > total:
+            raise ValueError('Missing or inconsistent coverage measurements.')
+        floor = GLOBAL_COVERAGE_FLOORS[metric]
+        passed = 100 * covered >= floor * total
+        blocked |= not passed
+        print(f'Coverage {metric}={100 * covered / total:.2f}%, minimum={floor}%; '
+              f'{"PASS" if passed else "FAIL"}.')
+    return int(blocked)
 
 
 def ruff_baseline():

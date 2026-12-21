@@ -66,9 +66,10 @@ def install(app, env):
         if not course_ids:
             return {}
         totals = db.select(Invitation.edition_id, db.func.sum(Invitation.seats)).where(
-            Invitation.edition_id.in_(course_ids), Invitation.sent_at.isnot(None),
+            Invitation.edition_id.in_(course_ids),
+            db.or_(Invitation.sent_at.isnot(None), Invitation.reserved_at.isnot(None)),
             Invitation.hold_until > now(), Invitation.completed_registration_id.is_(None),
-            Invitation.send_status != 'Rinunciato',
+            Invitation.send_status.notin_(['Rinunciato', 'Riserva liberata']),
         ).group_by(Invitation.edition_id)
         return dict(db.session.execute(totals).all())
 
@@ -101,7 +102,8 @@ def install(app, env):
         capacity = course.capienza_massima or env['catalog'].CAPACITY.get(env['catalog'].edition_key(course), 0)
         if env['catalog'].edition_key(course) == 'svezzamento':
             capacity = min(capacity, 8)
-        own = invitation.seats if invitation and invitation.sent_at and invitation.hold_until > now() else 0
+        own = invitation.seats if (invitation and (invitation.sent_at or invitation.reserved_at) and invitation.hold_until > now()
+            and invitation.send_status not in {'Rinunciato', 'Riserva liberata'}) else 0
         return env['_posti_attivi_corso'](course.id) - own + seats <= capacity
 
     def send_invitation(registration, edition):
@@ -122,35 +124,62 @@ def install(app, env):
                 or not room(edition, invitation.seats, invitation)):
             db.session.commit()
             return False
-        deadline = invitation.hold_until or now() + timedelta(days=7)
+        if invitation.send_status in {'Rinunciato', 'Riserva liberata'}:
+            abort(409)
+        Delivery = env['AgendaDelivery']
+        active = Delivery.query.filter_by(entity='IscrizioneCorso', entity_id=registration.id,
+                                          action='recovery_invite').filter(
+            Delivery.state.in_(['pending', 'sending', 'review'])).first()
+        if active:
+            db.session.commit()
+            return False
+        if not registration.email:
+            invitation.send_status = 'Indirizzo mancante'
+            db.session.commit()
+            return False
+        if not invitation.reserved_at:
+            invitation.reserved_at = now()
+        invitation.hold_until = invitation.hold_until or invitation.reserved_at + timedelta(days=7)
+        invitation.send_status = 'In preparazione'
+        notifications = env['CourseNotifications']()
+        notifications.enqueue(registration, 'recovery_invite', invitation_id=invitation.id)
+        db.session.commit()
+        return notifications.send(registration, 'recovery_invite', env['_send_agenda_action']) is True
+
+    def deliver_invitation(registration, invitation_id):
+        preview = db.session.get(Invitation, invitation_id)
+        if preview is None or preview.source_registration_id != registration.id:
+            return False
+        registration, courses = env['lock_course_registration'](registration.id, preview.edition_id)
+        invitation = Invitation.query.filter_by(id=invitation_id).populate_existing().with_for_update().one()
+        edition = courses[invitation.edition_id]
+        if (not eligible(registration) or invitation.completed_registration_id
+                or invitation.send_status in {'Rinunciato', 'Riserva liberata'}
+                or not invitation.hold_until or invitation.hold_until <= now()
+                or edition.archiviato_il or edition.stato not in ('Aperto', 'Completo')
+                or start(edition) <= now()
+                or not room(edition, invitation.seats, invitation)):
+            db.session.rollback()
+            return False
+        deadline = invitation.hold_until
         body = (f'{edition.titolo} · {edition.data} {edition.ora or ""}\n'
                 f'Sede: {getattr(edition, "luogo", "") or "Contatta lo Studio"}\n'
                 f'Riserva fino al {deadline.isoformat()} UTC. Dopo la scadenza il link vale solo per questa edizione, nei posti disponibili. '
                 'Composizione, quota, acconto e saldo restano quelli originari. Un solo recupero: una seconda rinuncia comporta la perdita definitiva dell’acconto.\n'
                 + url_for('course_recovery_complete', token=invitation.token, _external=True))
-        # Ordered course lock remains held during delivery; a failed send creates no hold.
-        sent = False
-        email_record = env['EmailOperativa'](entita_tipo='IscrizioneCorso', entita_id=registration.id,
-            destinatario=registration.email or '', oggetto='Invito al recupero', corpo=body,
-            stato='in_preparazione', scade_il=now() + timedelta(days=env['GIORNI_CONSERVAZIONE_CORSI_E_SONNO']))
-        db.session.add(email_record)
         try:
-            if registration.email:
-                env['mail'].send(env['Message'](subject='Invito al recupero', recipients=[registration.email], body=body))
-                sent = True
+            sent = env['_invia_email_tracciata'](env['Message'](
+                subject='Invito al recupero', recipients=[registration.email], body=body),
+                'IscrizioneCorso', registration.id, commit_before_send=False) if registration.email else False
         except Exception:
-            pass
-        email_record.stato = 'inviata' if sent else 'fallita'
-        if sent:
-            email_record.inviata_il = now()
-        else:
-            db.session.add(env['RegistroEvento'](categoria='email', esito='errore',
-                messaggio='Invito recupero non inviato: ritentare dalla pratica.',
-                entita_tipo='IscrizioneCorso', entita_id=registration.id))
-        invitation.send_status = 'Inviato' if sent is True else 'Invio fallito'
-        if sent is True and not invitation.sent_at:
+            db.session.rollback()
+            invitation = db.session.get(Invitation, invitation_id)
+            invitation.send_status = 'Da verificare'
+            db.session.commit()
+            raise
+        invitation.send_status = 'Inviato' if sent else 'Da verificare'
+        if sent and not invitation.sent_at:
             invitation.sent_at = now()
-            invitation.hold_until = invitation.sent_at + timedelta(days=7)
         db.session.commit()
         return sent is True
 
@@ -161,7 +190,7 @@ def install(app, env):
         edition = courses[invitation.edition_id]
         if invitation.completed_registration_id:
             return db.session.get(Registration, invitation.completed_registration_id)
-        if (not invitation.sent_at or not eligible(source) or edition.archiviato_il
+        if (not (invitation.sent_at or invitation.reserved_at) or not eligible(source) or edition.archiviato_il
                 or edition.stato not in ('Aperto', 'Completo') or not env['same_course_activity'](source.corso, edition)
                 or start(edition) <= now()
                 or not room(edition, invitation.seats, invitation)):
@@ -226,8 +255,10 @@ def install(app, env):
                 env['queue_patient_contact_review'](source.persona_v2, kind, value)
             env['_sync_patient_privacy_consent'](source.persona_v2, 'IscrizioneCorso', recovered)
         invitation.completed_registration_id = recovered.id
+        notifications = env['CourseNotifications']()
+        notifications.enqueue(recovered, 'confirm')
         db.session.commit()
-        env['invia_email_conferma_iscrizione_corso'](recovered)
+        notifications.send(recovered, 'confirm', env['_send_agenda_action'])
         return recovered
 
     @app.route('/admin/recuperi', methods=['GET', 'POST'])
@@ -248,6 +279,21 @@ def install(app, env):
                     extra['recovery_contact'] = 'Contattato'
                     registration.dati_extra = json.dumps(extra)
                     db.session.commit()
+                elif request.form.get('action') == 'release_hold':
+                    registration, _ = env['lock_course_registration'](id)
+                    invitation = Invitation.query.filter_by(source_registration_id=id).populate_existing().with_for_update().first()
+                    Delivery = env['AgendaDelivery']
+                    deliveries = Delivery.query.filter_by(entity='IscrizioneCorso', entity_id=id,
+                        action='recovery_invite').with_for_update().all()
+                    if (invitation is None or invitation.completed_registration_id
+                            or any(row.state == 'sending' for row in deliveries)):
+                        abort(409)
+                    invitation.send_status = 'Riserva liberata'
+                    for row in deliveries:
+                        if row.state in {'review', 'pending'}:
+                            row.state = 'resolved' if row.state == 'review' else 'obsolete'
+                    db.session.commit()
+                    env['registra_modifica']('liberazione_riserva_recupero', 'IscrizioneCorso', id)
                 elif request.form.get('action') == 'send':
                     edition = next_edition(registration)
                     if edition:
@@ -278,5 +324,5 @@ def install(app, env):
         response.headers.update({'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store'})
         return response
 
-    return dict(holds=holds, holds_by_course=holds_by_course, send_invitation=send_invitation, complete_recovery=complete_recovery,
+    return dict(holds=holds, holds_by_course=holds_by_course, send_invitation=send_invitation, deliver_invitation=deliver_invitation, complete_recovery=complete_recovery,
                 lock_for_decline=lock_for_decline, release_declined_hold=release_declined_hold)

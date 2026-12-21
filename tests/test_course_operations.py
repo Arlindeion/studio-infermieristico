@@ -8,6 +8,7 @@ from pypdf import PdfReader
 import pytest
 
 import app as site
+from tests.delivery_samples import verify_and_retry
 from tests.billing_samples import ACADEMY_FORM, BILLING_FORM
 from tests.test_app import app, client, _csrf_admin, _login_admin
 
@@ -70,7 +71,8 @@ def test_retry_confirmed_course_only_and_showcase_isolation(client, monkeypatch)
     today = date(2099, 5, 1)
     with patch.object(site.mail, 'send', side_effect=RuntimeError('SMTP di prova')):
         site.send_course_reminders(today)
-    assert not site.CourseReminder.query.count()
+    assert site.CourseReminder.query.count() == 1
+    assert site.AgendaDelivery.query.filter_by(state='review', action='reminder_course').count() == 1
     assert site.RegistroEvento.query.filter_by(entita_id=person.id, categoria='email', esito='errore').count() == 1
     with patch.object(site.mail, 'send') as send:
         with monkeypatch.context() as context:
@@ -78,6 +80,8 @@ def test_retry_confirmed_course_only_and_showcase_isolation(client, monkeypatch)
             site.send_course_reminders(today)
             send.assert_not_called()
         site.send_course_reminders(today)
+        send.assert_not_called()
+        verify_and_retry(site, client)
         site.send_course_reminders(today)
         send.assert_called_once()
         assert 'abiti comodi' in send.call_args.args[0].body
@@ -355,9 +359,12 @@ def test_open_day_cancellation_and_time_based_retryable_reminders(client):
         send.assert_not_called()
     with patch.object(site.mail, 'send', side_effect=RuntimeError('synthetic SMTP failure')):
         site.send_open_day_reminders(start - timedelta(hours=24))
-    assert site.CourseReminder.query.count() == 0
+    assert site.CourseReminder.query.count() == 1
+    assert site.AgendaDelivery.query.filter_by(action='reminder_open_day', state='review').count() == 1
     with patch.object(site.mail, 'send') as send:
         site.send_open_day_reminders(start - timedelta(hours=24))
+        send.assert_not_called()
+        verify_and_retry(site, client)
         site.send_open_day_reminders(start - timedelta(hours=23))
         send.assert_called_once()
         assert url in send.call_args.args[0].body
@@ -435,6 +442,8 @@ def test_birth_outcome_waiting_retry_and_association(client):
         for _ in range(2):
             form['_csrf_token'] = _csrf_admin(client)
             client.post(endpoint, data=form)
+        send.assert_not_called()
+        verify_and_retry(site, client)
         assert send.call_count == 1
     series = site.PercorsoAccompagnamento(titolo='Serie sintetica', slug='serie-sintetica', reminder_emails=[])
     site.db.session.add(series)

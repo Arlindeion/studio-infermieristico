@@ -11,6 +11,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 
 import app as site
 from tests.test_app import app
+from tests.delivery_samples import verify_and_retry
 
 INBOX = 'conti_gabriele_94@hotmail.it'
 NOW = datetime(2028, 5, 1, 10, tzinfo=site.FUSO_ORARIO)
@@ -110,7 +111,7 @@ def test_appointment_scheduler_delivery_is_once_and_retries(app, smtp, monkeypat
     assert not messages
     assert site.RegistroEvento.query.filter_by(entita_id=record.id, categoria='email', esito='errore').count() == 1
     monkeypatch.setattr(site, 'local_now', lambda: NOW + timedelta(hours=1))
-    run_job(site.esegui_ricordi_24h_con_contesto)
+    verify_and_retry(site)
     run_job(site.esegui_ricordi_24h_con_contesto)
     assert len(messages) == 1
     assert '2028-05-02' in messages[0].get_body().get_content()
@@ -147,7 +148,7 @@ def test_sleep_call_both_deadlines_and_smtp_retry(app, smtp, monkeypatch):
         run_job(site.esegui_promemoria_call_sonno_con_contesto)
         site.db.session.expire_all()
         assert getattr(call, f'promemoria_email_{hours}h_il') is None
-        run_job(site.esegui_promemoria_call_sonno_con_contesto)
+        verify_and_retry(site)
         run_job(site.esegui_promemoria_call_sonno_con_contesto)
         site.db.session.expire_all()
         assert getattr(call, f'promemoria_email_{hours}h_il') is not None
@@ -174,7 +175,7 @@ def test_courses_and_ten_birth_meetings_retry_and_deduplicate(app, smtp, monkeyp
         monkeypatch.setattr(site, 'local_today', lambda: now.date())
         failures.append(True)
         run_job(site.esegui_promemoria_richieste_con_contesto)
-        run_job(site.esegui_promemoria_richieste_con_contesto)
+        verify_and_retry(site)
         run_job(site.esegui_promemoria_richieste_con_contesto)
     assert len(messages) == 11
     assert sum('abiti comodi' in m.get_body().get_content() for m in messages) == 1

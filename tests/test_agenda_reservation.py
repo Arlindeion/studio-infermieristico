@@ -2,6 +2,7 @@
 
 import os
 import threading
+from datetime import date
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
@@ -470,3 +471,80 @@ def test_writer_contention_rolls_back_and_can_retry(engine):
         first.rollback()
         lock_agenda_writer(second, Appointment.__table__)
         assert second.in_transaction()
+
+
+def test_concurrent_scheduler_reserves_one_recipient_intent(engine, monkeypatch):
+    from types import SimpleNamespace
+    from flask import Flask
+    from sqlalchemy.orm import scoped_session, sessionmaker
+    import secrets
+    import scheduled_delivery
+    from studio_models import db as models_db, Corso, IscrizioneCorso, AgendaDelivery, CourseReminder
+
+    models_db.metadata.create_all(engine)
+    with Session(engine) as session:
+        course = Corso(tipo='bls-d', titolo='Test', data='2099-05-03', ora='10:00')
+        record = IscrizioneCorso(corso=course, corso_tipo=course.tipo, corso_titolo=course.titolo,
+            nome='Test', telefono='0000000000', email='test@example.invalid', codice_fiscale='', stato='Confermato')
+        session.add(record)
+        session.commit()
+        identity = record.id
+    sessions = scoped_session(sessionmaker(bind=engine))
+    monkeypatch.setattr(scheduled_delivery, 'db', SimpleNamespace(session=sessions))
+    local = Flask(__name__)
+    local.secret_key = secrets.token_hex(32)
+    barrier = threading.Barrier(2)
+
+    def enqueue(_):
+        try:
+            with local.app_context():
+                barrier.wait(timeout=5)
+                record = sessions.get(IscrizioneCorso, identity)
+                key = scheduled_delivery.enqueue(record, 'reminder_course', record.email, 'synthetic',
+                    legacy_key='b' * 64, event_date=date(2099, 5, 1))
+                sessions.commit()
+                return key
+        finally:
+            sessions.remove()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(enqueue, [1, 2]))
+    assert results.count(None) == 1
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(AgendaDelivery)) == 1
+        assert session.scalar(select(func.count()).select_from(CourseReminder)) == 1
+
+
+def test_calendar_claims_for_same_course_are_serialized(engine, monkeypatch):
+    from types import SimpleNamespace
+    from sqlalchemy.orm import scoped_session, sessionmaker
+    import agenda_delivery
+    from studio_models import db as models_db, Corso, AgendaDelivery, utc_now
+
+    models_db.metadata.create_all(engine)
+    now = utc_now()
+    with Session(engine) as session:
+        course = Corso(tipo='bls-d', titolo='Test', data='2099-05-03', ora='10:00')
+        session.add(course)
+        session.flush()
+        for batch in ['first', 'second']:
+            session.add(AgendaDelivery(batch=batch, entity='Corso', entity_id=course.id,
+                action='sync', fingerprint='test', available_at=now))
+        session.commit()
+    sessions = scoped_session(sessionmaker(bind=engine))
+    monkeypatch.setattr(agenda_delivery, 'db', SimpleNamespace(session=sessions))
+    barrier = threading.Barrier(2)
+
+    def claim(batch):
+        try:
+            barrier.wait(timeout=5)
+            return agenda_delivery._claim(batch, 'sync', now, False)
+        finally:
+            sessions.remove()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        claims = list(pool.map(claim, ['first', 'second']))
+    assert claims.count(None) == 1
+    with Session(engine) as session:
+        rows = session.scalars(select(AgendaDelivery)).all()
+        assert sorted(row.state for row in rows) == ['pending', 'sending']

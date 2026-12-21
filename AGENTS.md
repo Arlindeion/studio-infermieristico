@@ -110,6 +110,8 @@ Ogni nuovo modulo di prenotazione a pagamento, pubblico o amministrativo, deve r
 
 ## Dati, email e Calendar
 
+- Per ogni modifica alle condizioni sonno, alle dichiarazioni di avvio o alla relativa copia PDF applicare obbligatoriamente [docs/SLEEP_TERMS.md](docs/SLEEP_TERMS.md): nuova versione e nuova copia archiviata, preservando integralmente copie e PDF già accettati. Non pubblicare né accettare nuovi acquisti con sorgente, archivio e PDF disallineati.
+
 - Il salvataggio del dato principale ha priorità su email e sincronizzazioni.
 - Se email o Google Calendar falliscono, non perdere prenotazione, iscrizione o corso.
 - Registrare gli errori secondari in `RegistroEvento` e mostrare avvisi comprensibili in admin.

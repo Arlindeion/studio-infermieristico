@@ -813,6 +813,51 @@ section[data-home-scene] {
     margin-top: 0.2rem;
 }
 
+.home-birth-origami {
+    align-items: center;
+    border-top: 1px solid var(--verde-scuro-a18);
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: 64px minmax(0, 1fr);
+    margin-top: 1rem;
+    padding-top: 1rem;
+}
+
+.home-birth-origami__logo {
+    display: block;
+}
+
+.home-birth-origami__logo:focus-visible {
+    outline: 3px solid var(--verde-scuro);
+    outline-offset: 4px;
+}
+
+.home-birth-origami__logo img {
+    display: block;
+    height: auto;
+    width: 100%;
+}
+
+.home-birth-origami__label {
+    color: var(--rosso-cuore);
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.home-birth-origami h3 {
+    font-size: 1.05rem;
+    margin: 0.2rem 0 0.35rem;
+}
+
+.home-birth-origami p:last-child {
+    color: var(--verde-scuro);
+    font-size: 0.85rem;
+    line-height: 1.5;
+    margin: 0;
+}
+
 /* Scena 6: metodo e prova */
 .home-method-proof {
     background: var(--carta);
@@ -1337,6 +1382,15 @@ section[data-home-scene] {
 
     .home-team-signature span {
         margin-top: 0;
+    }
+
+    .home-birth-origami {
+        align-items: start;
+        grid-template-columns: 1fr;
+    }
+
+    .home-birth-origami__logo {
+        width: 64px;
     }
 
     .home-method-outcome {

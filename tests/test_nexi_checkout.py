@@ -58,7 +58,8 @@ def csrf(client, path):
 def buy_sleep(client, call, **changes):
     path = '/offerta-sonno/' + call.proposta_token
     form = {**BILLING_FORM, '_csrf_token': csrf(client, path + '?modifica=1'),
-            'formula_scelta': 'percorso', 'metodo_pagamento': 'nexi', 'condizioni_sonno': 'on'}
+            'formula_scelta': 'percorso', 'metodo_pagamento': 'nexi', 'condizioni_sonno': 'on',
+            'terms_version': site.SLEEP_TERMS_VERSION}
     form.update(changes)
     return client.post(path, data=form)
 
@@ -98,7 +99,8 @@ def test_sleep_total_server_side_and_invoice_snapshot(client, proposal, gateway,
 
 
 @pytest.mark.parametrize('changes', [{'metodo_pagamento': 'paypal'}, {'metodo_pagamento': 'bonifico'},
-    {'billing_street': ''}, {'condizioni_sonno': ''}, {'_csrf_token': 'bad'}])
+    {'billing_street': ''}, {'condizioni_sonno': ''}, {'_csrf_token': 'bad'},
+    {'terms_version': '2026-12-12'}])
 def test_sleep_rejects_fallbacks_missing_invoice_and_bad_consents(client, proposal, gateway, changes):
     assert buy_sleep(client, proposal, **changes).status_code == 400
     assert attempt() is None

@@ -1377,3 +1377,90 @@ pratica. Il primo tentativo resta immediato dopo il commit. Se manca la
 conferma dell’esito, lo studio verifica la pratica prima di ripetere
 l’operazione. Le sole ripetizioni automatiche di invii già tentati riguardano
 il rifiuto iniziale della connessione SMTP. Vedere [protocollo e limiti](AGENDA_TRANSACTIONS.md).
+
+## D-162 — Controlli continui sul ramo completo
+
+I push a `codex/sito-completo` devono eseguire i workflow di regressione e
+qualità. Il controllo della copertura complessiva diventa bloccante, con
+minimi iniziali conservativi derivati dai collaudi della suite SQLite.
+Soglie, limiti e procedura di aggiornamento sono in
+[QUALITY_CI.md](QUALITY_CI.md#copertura-complessiva).
+
+## D-163 — Notifiche dei corsi e riserve con invio incerto
+
+Le notifiche dei corsi coperte dal nuovo flusso sono registrate nella stessa
+transazione della pratica, con recupero degli invii mai iniziati e verifica
+manuale degli esiti incerti. I destinatari sono gestiti indipendentemente.
+
+Il committente approva che un invito personale al recupero con invio incerto
+mantenga i posti riservati fino alla scadenza originale di sette giorni,
+con possibilità di liberarli prima dopo verifica. La scadenza non viene
+prorogata dai nuovi tentativi. La preparazione persistente riserva i posti
+prima della chiamata SMTP, così un arresto non perde la promessa fatta alla
+famiglia. [Flussi, procedura e limiti](COURSE_NOTIFICATIONS.md).
+
+## D-164 — Recupero di promemoria e comunicazioni del percorso nascita
+
+I promemoria di appuntamenti, call, corsi, incontri, open day e questionari
+usano la coda persistente, con chiave per destinatario e operazione.
+Le comunicazioni di adesione al percorso nascita e di aggiornamento degli
+incontri sono registrate insieme alla modifica principale. Le finestre di
+invio e le scelte commerciali esistenti restano descritte nella
+[procedura](COURSE_NOTIFICATIONS.md#promemoria-e-comunicazioni-del-percorso-nascita).
+
+Una risposta SMTP persa richiede verifica. I cicli dello scheduler e i
+salvataggi ripetuti non costituiscono autorizzazione al reinvio. L’operatore
+può chiedere un nuovo tentativo con nota nel registro dopo aver accertato
+che l’invio non è avvenuto. Il worker ricontrolla i dati e non invia promemoria
+scaduti. Non è introdotta una garanzia di consegna esattamente una volta.
+
+## D-165 — Sincronizzazioni Calendar persistenti di corsi e incontri
+
+La modifica Calendar viene registrata nella transazione principale e presa
+in carico prima della chiamata esterna. Un esito incerto blocca le operazioni
+successive sulla stessa entità fino alla verifica. I tentativi automatici
+riguardano soltanto i casi in cui la scrittura non è iniziata.
+
+Gli eventi privi di collegamento locale sono ricercati e identificati anche
+mediante la data di creazione del record. In caso di ambiguità non si procede
+con un nuovo inserimento o una rimozione. Restano valide le decisioni esplicite
+previste per i conflitti esterni e il divieto di intervento autonomo su Calendar
+reale. [Copertura, procedura e limiti](COURSE_CALENDAR.md).
+
+## D-166 — Recesso online della consulenza sonno, revisione in corso
+
+Il committente approva una pagina semplice di recesso raggiungibile dalle
+condizioni. La dichiarazione viene confermata in un secondo passaggio,
+registrata prima delle email e resa disponibile tramite ricevuta scaricabile.
+Un riferimento contrattuale non verificato non modifica la pratica: identità,
+associazione al contratto e conteggio del rimborso richiedono verifica dello
+Studio. Nessun rimborso, annullamento o intervento Calendar automatico.
+
+Restano invariati PDF e tabelle economiche esistenti, compresi gli scaglioni
+WhatsApp. La distinzione tra recesso legale, interruzione e prestazioni mancanti
+è approvata ma la revisione dei termini non è conclusa. L’importo proporzionato
+previsto per il recesso legale non è certificato dalle sole tabelle commerciali.
+Il committente chiede di rinviare la copia immutabile delle condizioni alla
+fine della conversazione. La raccolta dell’avvio anticipato nel questionario
+è una proposta da definire, non un consenso dedotto dall’invio del questionario.
+
+## D-167 — Scelta di avvio nel questionario e copie contrattuali sonno
+
+Il committente approva le due opzioni non preselezionate nel questionario,
+la revisione coerente dei termini e del PDF e la creazione delle copie
+conservate. Il checkout mantiene la sola accettazione generale con collegamento
+ai termini; la privacy resta distinta. La scelta di avvio è registrata insieme
+al questionario, senza email di autorizzazione o interventi manuali di Selene.
+
+Versione nuova: 21 dicembre 2026. Si distinguono recesso legale, interruzione
+successiva e rimedi per prestazioni mancanti. Sono mantenuti scaglioni WhatsApp
+e quote approvate; la quota di 50 € è collegata alla lavorazione del diario
+quando l’avvio è consentito, salvi proporzionalità e diritti inderogabili.
+Nessuna esclusione per assistenza sanitaria viene invocata.
+
+I nuovi acquisti conservano testo integrale e PDF individuale; la dichiarazione
+successiva ha una registrazione separata. Le copie già accettate non vengono
+sovrascritte. Il vincolo richiesto dal committente per ogni futura modifica è
+documentato in [SLEEP_TERMS.md](SLEEP_TERMS.md), fonte della procedura operativa.
+Supera gli stati provvisori di D-166 su PDF, scelta e rinvio della copia.
+Nessuna attivazione di gateway, migrazione operativa o pubblicazione implicita.

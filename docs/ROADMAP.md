@@ -1,5 +1,154 @@
 # Roadmap di sviluppo e pubblicazione
 
+## Condizioni sonno e scelta di avvio — versione locale del 21 dicembre
+
+La scelta di avvio è raccolta nel questionario, con due opzioni esplicite prima
+della scadenza e indicazione del periodo trascorso dopo i 14 giorni. Rimossa
+la spunta specifica dal checkout. Aggiornati condizioni, email, PDF e ricevuta
+della scelta. Archiviate le versioni storiche note e quella corrente; i nuovi
+acquisti conservano testo e PDF individuale prima del gateway, senza successive
+sovrascritture. Download dal dettaglio admin. Nuova migrazione `b126c0a12001`
+successiva a `a026c0a12001`, non applicata ai database operativi. Nessun deploy.
+Procedura e obbligo di aggiornare le copie in [SLEEP_TERMS.md](SLEEP_TERMS.md), D-167.
+
+Verifiche: suite generale **1.584 passati, 40 saltati**; ulteriori **17 test
+mirati** sullo stato finale includono la conservazione delle autorizzazioni legacy
+senza inventare scadenze. Migrazioni e confronto schema SQLite passati, downgrade
+con copie presenti bloccato. Questionario, tastiera, target touch da almeno 44 px,
+scelte anticipata/attesa/periodo trascorso e ricevute verificati a 1440 e 390 px,
+senza overflow. PDF generale di sei pagine renderizzato e controllato integralmente;
+accenti verificati anche nel PDF individuale conservato. `git diff --check` superato.
+Integrazioni simulate; nessun test PayPal live o intervento Calendar reale.
+
+## Recesso online consulenza sonno — implementazione locale
+
+Predisposta `/recesso-sonno`, collegata dalle condizioni, con controllo dei dati,
+conferma esplicita, registrazione persistente, ricevuta scaricabile ed email.
+Registro protetto `/admin/recessi-sonno`. Invii ripetuti dello stesso modulo non
+duplicano la dichiarazione o le email. Esiti email incerti richiedono verifica,
+senza retry automatico. La pagina non verifica l’identità e non modifica
+pagamenti, prenotazioni o Calendar. Conservazione ordinaria del registro e
+delle ricevute email: 24 mesi; documentazione per controversie da conservare
+separatamente quando necessario. Nuova migrazione `a026c0a12001` successiva a
+`f916c0a12001`, non applicata ai database operativi. Nessun deploy o invio reale.
+Termini, PDF e copia immutabile restano in revisione secondo D-166.
+
+Verifiche locali: suite generale **1.566 passati, 40 saltati** per i percorsi
+dedicati non eseguiti da questa sessione; upgrade, controllo schema e protezione
+del downgrade su SQLite passati. Flusso completo modulo/conferma/ricevuta/download
+verificato a 1440 e 390 px con dati sintetici, senza overflow. Email simulate,
+nessuna nuova prova PostgreSQL o PayPal live. `git diff --check` superato.
+
+## Calendar dei corsi e degli incontri — implementazione locale
+
+Creazione, modifica e rimozione degli eventi di corsi e incontri ora passano
+dalla coda persistente, registrata insieme alla modifica principale. Le
+operazioni sulla stessa pratica sono serializzate. Una risposta incerta
+ferma anche le scritture successive fino alla verifica amministrativa.
+Il recupero di un collegamento perso controlla tutte le pagine e i metadati
+dell’evento. I collegamenti storici ambigui richiedono verifica manuale.
+[Procedura, compatibilità e limiti](COURSE_CALENDAR.md), decisione D-165.
+
+Suite integrale con PostgreSQL temporaneo, 1.582 test passati e cinque
+skip per gli ambienti dedicati di backup assenti. Ulteriori 24 prove mirate
+Calendar passate, incluso il testo amministrativo aggiunto dopo la suite.
+Copertura globale 81,95% righe e 73,25% rami, quattordici moduli critici
+conformi. Il modulo Calendar raggiunge 94,79% righe e 97,92% rami.
+JavaScript, 84 test passati. Il gate agenda richiede ora 24 casi PostgreSQL.
+Registro verificato a 390 e 1440 px, senza overflow mobile, con focus
+visibile e pulsante di ripetizione alto 44 px.
+
+Nessuna nuova migrazione per questa estensione. Il candidato completo
+richiede comunque le revisioni precedenti fino a `f916c0a12001`.
+Modifiche locali sul ramo completo, Calendar simulato, nessun deploy.
+Restano email libere, verifica CI remota, collegamenti storici e collaudo
+delle integrazioni, oltre ai rischi di sicurezza, privacy e recuperabilità
+ancora aperti nei criteri di accettazione. Il 9/10 resta da raggiungere.
+
+## Promemoria e comunicazioni del percorso nascita — implementazione locale
+
+Estesa la coda persistente ai promemoria di appuntamenti, call sonno,
+corsi, incontri del percorso nascita, open day e questionari. Registrate
+nella transazione principale anche le conferme di adesione dopo l’open day
+e gli avvisi di modifica degli incontri. [Regole e limiti](COURSE_NOTIFICATIONS.md#promemoria-e-comunicazioni-del-percorso-nascita).
+
+Gli invii scaduti sono fermati. Un esito incerto richiede verifica con nota,
+con possibilità di chiedere un nuovo tentativo dal registro. Conservate le
+finestre esistenti e la separazione fra presenze, adesioni e destinatari.
+Nuova migrazione `f916c0a12001`, successiva a `e816c0a12001`.
+
+Suite integrale con PostgreSQL temporaneo, 1.543 test passati e cinque
+skip per gli ambienti dedicati di backup assenti. Ulteriori 33 prove mirate
+sui promemoria includono casi aggiunti dopo l’avvio della suite integrale.
+Copertura cumulativa 81,84% righe e 72,94% rami. Tredici moduli critici
+conformi, `scheduled_delivery.py` al 99,37% righe e 97,56% rami. JavaScript,
+84 test passati. Migrazione e confronto schema PostgreSQL superati, oltre
+alle prove di upgrade/downgrade su SQLite e alla concorrenza SQLite/PostgreSQL.
+Il gate agenda ora richiede 23 casi PostgreSQL.
+
+Verificato il registro a 390 e 1440 px, senza overflow, con pulsanti alti
+44 px e focus visibile. Nessun deploy o invio operativo. L’intervento
+successivo sopra copre Calendar dei corsi e degli incontri. Restano email
+libere, collaudo remoto e gli
+altri rischi di sicurezza e privacy indicati nei criteri di accettazione.
+Il 9/10 resta da raggiungere.
+
+## Recupero delle notifiche dei corsi — implementazione locale
+
+Registrati gli invii nella transazione delle iscrizioni e dei pagamenti
+verificati. Coperti conferme, avvisi allo studio, annullamenti, spostamenti,
+aggiornamenti organizzativi selezionati, disdette D-159 e inviti personali
+al recupero. [Elenco preciso e limiti](COURSE_NOTIFICATIONS.md).
+
+Approvata D-163. Un invito con invio incerto mantiene i posti fino alla
+scadenza originale di sette giorni. Disponibile la liberazione esplicita
+della riserva dopo verifica. Nessun reinvio automatico dopo timeout.
+Necessaria la migrazione `e816c0a12001` prima del rilascio.
+
+La suite integrale con PostgreSQL temporaneo ha superato 1.519 test,
+con cinque skip relativi agli ambienti dedicati di backup. Copertura
+81,58% righe e 72,51% rami, dodici moduli critici conformi. JavaScript,
+84 test passati. Migrazione e confronto schema PostgreSQL superati,
+prove SQLite di upgrade/downgrade e protezione degli invii aperti presenti.
+La pagina inviti è stata verificata a 1440 e 390 px, senza overflow e con
+pulsanti alti 44 px. Ultimo caso aggiunto dopo questa suite, controllo della
+pratica priva di email, collaudato con 112 regressioni mirate dei corsi
+e delle migrazioni, tutte passate.
+
+Il successivo intervento sopra copre i promemoria e le comunicazioni del
+percorso nascita. Restano aperti la verifica CI remota e gli altri P0. Modifiche
+locali con dati sintetici e servizi simulati, nessun invio o intervento
+Calendar reale. Il 9/10 resta da raggiungere.
+
+## Controlli continui del ramo completo — intervento successivo alle patch
+
+Predisposti localmente i due workflow per i push a `codex/sito-completo`.
+La copertura globale ora blocca il candidato sotto 81% righe o 71% rami
+e rifiuta conteggi incoerenti. Questi minimi conservativi proteggono la
+baseline. L’obiettivo complessivo resta 85% e 75%. [Politica e limiti](QUALITY_CI.md#copertura-complessiva).
+
+Collaudo SQLite con integrazioni simulate sul codice aggiornato, 1.465 test
+passati e 38 saltati per gli ambienti dedicati PostgreSQL e backup assenti.
+In aggiunta, 60 verifiche mirate sui gate, incluso un test aggiunto dopo
+l’avvio della suite integrale, e 84 test JavaScript passati. Copertura
+81,30% righe e 72,05% rami, undici moduli critici conformi. Ruff bloccante,
+verifica YAML e diff-check superati. Esecuzione remota da verificare dopo
+la pubblicazione delle modifiche. Il 9/10 resta da raggiungere.
+
+## Importazione pazienti · 17 dicembre 2026
+
+Acquisite e verificate tutte le 367 righe dei quattro CSV su Mac e Render.
+Anagrafiche da verificare, 216 telefoni utilizzabili e 7 coppie potenzialmente
+duplicate per ambiente; conflitti conservati per la revisione successiva,
+senza fusioni automatiche. [Evidenze e limiti](OPERATIONS.md#importazione-anagrafiche-csv--17-dicembre-2026).
+
+## Pulizia dati di collaudo · 17 dicembre 2026
+
+Completata sui database locale e Render per tutti i corsi, incontri e
+appuntamenti confermati come sintetici, comprese call sonno e iscrizioni
+collegate. Backup predisposti e conteggi finali verificati; nessun deploy o
+intervento Calendar. [Evidenze e limiti di conservazione](OPERATIONS.md#pulizia-dati-di-collaudo--17-dicembre-2026).
+
 ## Allineamento testi corsi · 17 dicembre 2026
 
 Completato nel sito completo il controllo di schede, catalogo, condizioni, moduli, riepiloghi ed email rispetto al listino e alle rinunce approvate. Corretti attesa telefonica, conferma automatica, prenotazioni BLS-D di gruppo, capienze, saldi e istruzioni di recupero. [Dettagli dei contenuti](CONTENT_AND_ASSETS.md#allineamento-dei-testi-dei-corsi--17-dicembre-2026). Verifiche locali con integrazioni simulate: 1.453 test Python passati, 38 saltati; 84 JavaScript passati; 115 regressioni mirate passate e controllo browser a 1440/390 px. Diff-check superato. Correzioni locali, rilascio da pianificare.
@@ -30,7 +179,8 @@ e [verifiche operative](OPERATIONS.md#verifiche-tecniche-del-refactoring-del-16-
   per appuntamenti e call. Verificati recupero dopo interruzione, presa in
   carico concorrente ed esiti incerti. Per il rilascio serve la
   [migrazione d716c0a12001](OPERATIONS.md#recupero-delle-notifiche-agenda).
-  Restano fuori corsi e promemoria. Non è stato eseguito alcun invio reale.
+  Le successive estensioni locali per corsi e promemoria sono descritte
+  nelle sezioni sopra. Non è stato eseguito alcun invio reale.
 - La [panoramica corsi](ADMIN_DASHBOARD.md) include i posti riservati D-159
   con due query totali per 1, 10 o 40 edizioni. Le prove locali non
   certificano il punteggio 9/10 o la disponibilità al rilascio.

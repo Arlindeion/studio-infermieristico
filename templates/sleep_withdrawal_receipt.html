@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block titolo %}Ricevuta del recesso — S.C. Studio Infermieristico{% endblock %}
+{% block meta_description %}Ricevuta privata della dichiarazione di recesso dalla consulenza sonno.{% endblock %}
+{% block head_extra %}<meta name="robots" content="noindex,nofollow,noarchive">{% endblock %}
+{% block contenuto %}
+<section class="sleep-questionnaire-page">
+    <p class="eyebrow">Consulenza sonno · RS-{{ item.id }}</p>
+    <h1>La dichiarazione di recesso è stata ricevuta.</h1>
+    <p>Ricevuta il {{ item.submitted_at.strftime('%d/%m/%Y alle %H:%M:%S') }} UTC.</p>
+    <p><strong>{{ item.declaration }}</strong></p>
+    <dl class="sleep-withdrawal-details"><dt>Nome e cognome</dt><dd>{{ item.requester_name }}</dd><dt>Email per la ricevuta</dt><dd>{{ item.requester_email }}</dd><dt>Contratto indicato</dt><dd>{{ item.contract_reference }}</dd></dl>
+    {% if item.receipt_state == 'sent' %}<p>La ricevuta è stata inviata all’indirizzo indicato. Puoi conservarne anche una copia da questa pagina.</p>{% else %}<p role="status">La dichiarazione è salvata, ma l’invio dell’email è da verificare. Scarica subito la ricevuta: non occorre inviare di nuovo la richiesta.</p>{% endif %}
+    <p><a class="btn" href="{{ url_for('sleep_withdrawal.download', access_token=item.access_token) }}">Scarica la ricevuta</a></p>
+    <p>Lo Studio verificherà il contratto e ti comunicherà il conteggio dell’eventuale rimborso. Questa ricevuta non attesta l’identità del richiedente né l’avvenuta esecuzione del rimborso.</p>
+    <p>Il collegamento è personale: non inoltrarlo.</p>
+</section>
+{% endblock %}

@@ -49,8 +49,12 @@ from .operations import (
     RegistroModifica,
 )
 from .practice_history import patient_practices
+from .withdrawals import SleepWithdrawal
+from .sleep_contracts import SleepContractRecord
 
 __all__ = [
+    'SleepContractRecord',
+    'SleepWithdrawal',
     'AgendaDelivery',
     'CourseRecoveryInvitation',
     'CourseReceipt',

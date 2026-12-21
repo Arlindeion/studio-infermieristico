@@ -58,6 +58,7 @@
             {{ admin_nav_link('call-sonno', 'Archivio sonno', 'AS', call_sonno_in_attesa_count if call_sonno_in_attesa_count is defined else 0, true) }}
         </nav>
 
+        <a class="admin-shell-nav-link" href="{{ url_for('sleep_withdrawal.admin') }}">Recessi sonno</a>
         <p class="admin-shell-sidebar-note">Area riservata<br>Dati protetti</p>
     </aside>
 

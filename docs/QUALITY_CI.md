@@ -2,7 +2,7 @@
 
 Patch 0003 del consolidamento tecnico. Nessuna modifica di deploy, configurazione
 Render, database o integrazione reale. I workflow operano su pull request, push
-su `main` e avvio manuale; i token GitHub hanno sola lettura. Non viene usato
+su `main` e `codex/sito-completo`, oltre all’avvio manuale; i token GitHub hanno sola lettura. Non viene usato
 `pull_request_target` e le credenziali checkout non restano nella copia di lavoro.
 
 ## Gate e baseline
@@ -15,13 +15,28 @@ su `main` e avvio manuale; i token GitHub hanno sola lettura. Non viene usato
 | Bandit | Bloccante per rilievi contemporaneamente HIGH severity e HIGH confidence; altri da triage |
 | pip-audit | Bloccante per advisory rilevati o audit incompleto; nessuna esclusione |
 | Gitleaks | Bloccante per snapshot versionato e nuovi commit, anche in caso di errore dello scanner |
-| Coverage | Linee e rami separati, baseline per modulo senza soglia inventata |
+| Coverage | Bloccante sotto 81% righe o 71% rami complessivi, oltre ai minimi per modulo |
 
 I gate possono risultare rossi al primo avvio: non aggiungere esclusioni generiche
 per ottenere un verde. Per ogni falso positivo documentare motivo, perimetro,
 responsabile e scadenza; per un segreto reale revocare/ruotare prima di bonificare.
 La protezione del branch e il deploy manuale restano decisioni operative separate:
 la presenza di un workflow non rende automaticamente obbligatori i check su GitHub.
+
+## Copertura complessiva
+
+Il gate globale confronta i conteggi interi prima dell’arrotondamento.
+Rifiuta conteggi mancanti, negativi, booleani, non interi, copertura superiore
+al totale e assenza di misure dei rami. Il fallimento del controllo produce
+un codice di uscita diverso da zero. Le soglie iniziali conservative sono
+81% delle righe e 71% dei rami, ricavate dai collaudi locali della serie.
+Non impediscono ogni piccolo calo sopra questi valori. Aumentarle dopo
+miglioramenti misurati sulla stessa suite SQLite. L’obiettivo di accettazione
+resta 85% e 75%, documentato in [REFACTOR_ACCEPTANCE.md](REFACTOR_ACCEPTANCE.md).
+
+I push al ramo completo attivano entrambi i workflow. I check remoti devono
+essere verificati sulla revisione pubblicata. L’avvio automatico non configura
+la protezione del ramo e non distribuisce il sito.
 
 ## Riproduzione locale
 
@@ -65,7 +80,7 @@ né esportare i risultati grezzi; il container scanner non ha accesso alla rete.
 - GitHub Actions analizza le ref effettivamente ottenute dal checkout, non ref
   cancellate, cache, fork o oggetti irraggiungibili. Le scansioni a pattern non
   sostituiscono la revisione manuale né la rotazione delle credenziali.
-- Patch 0012: minimi di copertura su undici moduli, inclusa la coda agenda, e job PostgreSQL
+- Patch 0012: minimi di copertura su quattordici moduli, incluse le sincronizzazioni Calendar dei corsi, e job PostgreSQL
   obbligatorio per i gruppi di accettazione. Misurare la baseline globale sul
   candidato; vedere [REFACTOR_ACCEPTANCE.md](REFACTOR_ACCEPTANCE.md).
 - Bandit esclude la directory dei test per i gate di sicurezza del runtime;

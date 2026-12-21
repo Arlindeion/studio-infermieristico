@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block titolo %}Recesso dalla consulenza sonno — S.C. Studio Infermieristico{% endblock %}
+{% block meta_description %}Comunica il recesso dal contratto di consulenza sonno e ricevi la ricevuta della dichiarazione.{% endblock %}
+{% block head_extra %}<meta name="robots" content="noindex,nofollow,noarchive">{% endblock %}
+{% block contenuto %}
+<section class="sleep-questionnaire-page">
+    <header class="sleep-booking-intro">
+        <p class="eyebrow">Consulenza sonno</p>
+        <h1>{{ 'Conferma il recesso dal contratto' if preview else 'Recesso dal contratto' }}</h1>
+        <p>Puoi comunicare qui la tua decisione di recedere dalla consulenza sonno. Non devi indicare una motivazione.</p>
+        <p>Lo Studio registra la dichiarazione e verifica il contratto e le prestazioni svolte per comunicarti l’eventuale rimborso. L’invio non esegue un rimborso automatico.</p>
+    </header>
+    {% if errors %}<div class="flash-message" role="alert"><ul>{% for error in errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
+    <form method="post" class="form-prenotazione sleep-questionnaire-form">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="submission_token" value="{{ submission_token }}">
+        {% if preview %}
+        <h2>Controlla la dichiarazione</h2>
+        <dl class="sleep-withdrawal-details">
+            <dt>Nome e cognome</dt><dd>{{ values.requester_name }}</dd>
+            <dt>Email per la ricevuta</dt><dd>{{ values.requester_email }}</dd>
+            <dt>Contratto indicato</dt><dd>{{ values.contract_reference }}</dd>
+        </dl>
+        {% for key, value in values.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+        <p><strong>{{ declaration }}</strong></p>
+        <p>Con il pulsante “Conferma recesso” invii la dichiarazione allo Studio. La data e l’ora di ricezione saranno riportate nella ricevuta.</p>
+        <div class="sleep-hero-actions">
+            <button class="btn" type="submit" name="action" value="confirm">Conferma recesso</button>
+            <button class="btn btn-linea" type="submit" name="action" value="edit">Modifica i dati</button>
+        </div>
+        {% else %}
+        <div class="form-gruppo">
+            <label for="requester-name">Nome e cognome</label>
+            <input id="requester-name" name="requester_name" autocomplete="name" maxlength="180" required value="{{ values.get('requester_name', '') }}">
+        </div>
+        <div class="form-gruppo">
+            <label for="requester-email">Email a cui ricevere la conferma</label>
+            <input id="requester-email" name="requester_email" type="email" autocomplete="email" maxlength="255" required value="{{ values.get('requester_email', '') }}">
+        </div>
+        <div class="form-gruppo">
+            <label for="contract-reference">Riferimento del contratto</label>
+            <input id="contract-reference" name="contract_reference" maxlength="255" required aria-describedby="contract-help" value="{{ values.get('contract_reference', '') }}">
+            <small id="contract-help">Indica il riferimento del pagamento oppure la formula e la data di acquisto. Non inserire dati sanitari o informazioni sul bambino.</small>
+        </div>
+        <p>I dati sono utilizzati per gestire la dichiarazione e inviarti la ricevuta, come descritto nell’<a href="{{ url_for('privacy') }}">informativa privacy</a>.</p>
+        <button class="btn" type="submit" name="action" value="preview">Continua alla conferma</button>
+        {% endif %}
+    </form>
+    <p>Puoi anche inviare una dichiarazione esplicita a <a href="mailto:info@scstudioinfermieristico.it">info@scstudioinfermieristico.it</a>. Per le regole applicabili consulta le <a href="{{ url_for('condizioni_consulenza_sonno') }}">condizioni della consulenza sonno</a>.</p>
+    <details>
+        <summary>Modulo tipo di recesso facoltativo</summary>
+        <p>Puoi copiare il testo seguente in un’email o in una comunicazione scritta. Il suo utilizzo è facoltativo.</p>
+        <p>Destinatario: S.C. Studio Infermieristico – Selene Campetta, Via C. D’Agnese 43, 65015 Montesilvano (PE), info@scstudioinfermieristico.it.</p>
+        <p>Con la presente comunico il recesso dal contratto per il seguente servizio: [formula o riferimento del contratto], ordinato il [data].</p>
+        <p>Nome e cognome del consumatore: [nome e cognome]. Indirizzo del consumatore: [indirizzo]. Data: [data]. Firma del consumatore: [solo se il modulo è comunicato su carta].</p>
+    </details>
+</section>
+{% endblock %}

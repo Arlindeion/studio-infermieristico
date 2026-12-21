@@ -75,8 +75,9 @@ class AgendaDelivery(db.Model):
     """One external action for a committed booking revision, without message content."""
 
     id = db.Column(db.Integer, primary_key=True)
+    context = db.Column(db.JSON(none_as_null=True), nullable=True)
     batch = db.Column(db.String(32), nullable=False)
-    entity = db.Column(db.String(20), nullable=False)
+    entity = db.Column(db.String(32), nullable=False)
     entity_id = db.Column(db.Integer, nullable=False)
     action = db.Column(db.String(24), nullable=False)
     fingerprint = db.Column(db.String(64), nullable=False)

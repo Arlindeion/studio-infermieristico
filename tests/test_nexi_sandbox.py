@@ -64,6 +64,7 @@ def start(client, proposal, **changes):
     form = {
         '_csrf_token': token, 'formula_scelta': 'percorso',
         'metodo_pagamento': 'nexi_sandbox', 'condizioni_sonno': 'on',
+        'terms_version': site.SLEEP_TERMS_VERSION,
     }
     form.update(changes)
     return client.post(f'/offerta-sonno/{proposal.proposta_token}', data=form)

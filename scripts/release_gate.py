@@ -17,6 +17,9 @@ COVERAGE_FLOORS = {
     'csrf_security.py': (90, 75),
     'secure_logging.py': (90, 75),
     'auth_security.py': (90, 75),
+    'scheduled_delivery.py': (90, 75),
+    'course_calendar.py': (90, 75),
+    'course_delivery.py': (90, 75),
     'agenda_delivery.py': (90, 75),
     'agenda_reservation.py': (90, 75),
     'post_commit_effects.py': (90, 75),
@@ -37,7 +40,7 @@ POSTGRES_MINIMUMS = {
         'test_course_recovery_postgres': 1,
         'test_weaning_families_postgres': 1,
     },
-    'agenda-postgres': {'test_agenda_reservation': 22},
+    'agenda-postgres': {'test_agenda_reservation': 24},
 }
 
 

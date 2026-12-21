@@ -33,9 +33,9 @@ rimuovono schemi di prova. Scheduler e invio reale delle email restano
 soppressi; i test usano gli adattatori finti previsti dalle fixture.
 
 Il controllo JUnit rifiuta report assenti, non validi, incompleti, duplicati,
-con errori, fallimenti o skip. Richiede almeno 3 casi PAZ-A1, 4 PAZ-A2, 22
+con errori, fallimenti o skip. Richiede almeno 3 casi PAZ-A1, 4 PAZ-A2, 24
 casi agenda e 4 prove di concorrenza per prenotazioni, incassi, recuperi e
-svezzamento. Sono 33 test PostgreSQL, separati dalle prove SQLite.
+svezzamento. Sono 35 test PostgreSQL, separati dalle prove SQLite.
 Sono soglie per modulo, non una certificazione dell'esaustività dei test. I
 processi pytest devono comunque terminare con successo. Nessun report XML
 viene pubblicato come artifact. Il job verifica i flussi già coperti, non
@@ -49,7 +49,7 @@ anche la stessa versione del server operativo (senza collegarsi ad esso).
 
 ## Copertura
 
-`scripts/release_gate.py` verifica undici moduli con soglie del 90% delle
+`scripts/release_gate.py` verifica quattordici moduli con soglie del 90% delle
 righe e del 75% dei rami. Il contratto degli endpoint è l’unico modulo che
 può non avere rami. I conteggi usati dal controllo sono interi, senza
 arrotondamento. Il traguardo complessivo resta 85% delle righe e 75% dei rami.
@@ -155,7 +155,8 @@ downgrade a `c516c0a12001`, nuovo upgrade e verifica è passata senza differenze
   conservazione. La scansione locale non certifica revoche o rotazioni.
 - Il [coordinamento delle scritture](AGENDA_RESERVATION.md) lascia esterni
   Calendar e Arzamed. La [coda](AGENDA_TRANSACTIONS.md) copre gli effetti
-  indicati per appuntamenti e call. Restano da verificare gli altri flussi,
+  indicati per appuntamenti e call. La [coda dei corsi](COURSE_NOTIFICATIONS.md)
+  estende il recupero ai flussi lì elencati. Restano da verificare gli altri flussi,
   gli aggiornamenti concorrenti durante l’invio e i timeout operativi.
 - Le letture pubbliche possono ancora registrare errori operativi. La factory
   costruisce il nucleo Flask. Molti controller rimangono in app.py e varie

@@ -57,9 +57,10 @@ a 50 azioni scadute e 50 in attesa, solo in modalità completa.
 La coda protegge la stessa azione da due processi concorrenti. Due richieste
 HTTP distinte possono creare due gruppi. Lo stato può cambiare durante la
 chiamata esterna. SMTP non garantisce la consegna esattamente una volta.
-Restano fuori gli invii dei corsi, i promemoria e gli altri flussi che
-usano direttamente le integrazioni. Calendar e Arzamed restano esterni alla
-transazione SQL. La [procedura operativa](OPERATIONS.md#recupero-delle-notifiche-agenda)
+Le successive [estensioni per corsi e promemoria](COURSE_NOTIFICATIONS.md)
+e per [Calendar di corsi e incontri](COURSE_CALENDAR.md) coprono i flussi
+lì elencati. Gli altri invii diretti restano fuori. Calendar e Arzamed restano
+esterni alla transazione SQL. La [procedura operativa](OPERATIONS.md#recupero-delle-notifiche-agenda)
 richiede la verifica umana degli esiti incerti.
 
 ## Verifica

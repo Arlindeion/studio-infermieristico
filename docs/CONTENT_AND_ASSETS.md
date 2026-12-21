@@ -1,5 +1,9 @@
 # Contenuti e materiali
 
+- 21 dicembre 2026, D-167: condizioni sonno e PDF aggiornati alla raccolta della scelta nel questionario. Nuovo PDF `output/pdf/condizioni_contrattuali_consulenza_sonno_2026-12-21.pdf`; copie generali versionate in `legal/sleep-terms/`. Per ogni modifica futura applicare [la procedura delle copie conservate](SLEEP_TERMS.md), senza riscrivere le accettazioni precedenti.
+
+- Revisione recesso sonno in corso (D-166): aggiunta la pagina operativa collegata dalle condizioni, con conferma e ricevuta della dichiarazione. PDF e testo contrattuale versionato restano invariati; nessuna copia immutabile definitiva creata. Informativa privacy estesa ai dati minimi del registro recessi, con conservazione ordinaria di 24 mesi.
+
 - 13 dicembre 2026, punto 4 chiuso nel ramo completo: banner «Le tue preferenze sui cookie», testo riferito a cookie tecnici e statistici, link «Informativa privacy e cookie» e comandi «Rifiuta»/«Accetta» nelle due tonalità della palette. Informativa aggiornata al 13 dicembre senza rimuovere le sezioni sui flussi del sito completo. Mappe e Instagram restano accessibili tramite link, con testo che chiarisce l’assenza di caricamento automatico. [Consenso e verifiche](OPERATIONS.md#consenso-analytics).
 
 - 13 dicembre 2026, ramo completo: modulo svezzamento con adulti e bambini distinti, quattro quote familiari e sezioni «Bambino 1»/«Bambino 2» per età, svezzamento e allergie. Dichiarazione e consenso aggiornati ai bambini iscritti; condizioni nuove versione `2026-12-13`. In admin introdotti «Riduci la composizione familiare», storico delle riduzioni, applicazione del credito al saldo e «Segna credito perso». Regole e tutela degli ordini storici in [D-151](DECISIONS.md#d-151--svezzamento-famiglie-capienza-e-riduzioni); flusso nella [mappa](SITE_MAP_AND_FLOWS.md#laboratorio-di-svezzamento-e-ricontatti-nel-sito-completo).
@@ -240,7 +244,8 @@ I ritagli sono scontornati nel browser con sagome diverse per ogni fotografia. N
 | `output/pdf/consulenza_sonno_opzioni_e_prezzi.pdf` | Famiglie già interessate che chiedono percorso e prezzi | Copia sincronizzata della scheda comparativa corrente |
 | `output/pdf/consulenza_sonno_opzioni_prezzi_senza_foto.pdf` | Stesso pubblico, senza fotografia iniziale | Versione sorgente preferita; include le tre formule da 75 €, 200 € e 320 € |
 | `output/pdf/consulenza_sonno_formule_e_prezzi.pdf` | Famiglie interessate alle tre formule sonno | Verificato e aggiornato il 13 novembre 2026: prezzi 75/200/320 €, call sul dominio definitivo e terza call entro 75 giorni dall'invio del questionario compilato. Due pagine controllate visivamente; correzioni ripetibili con `tools/update_sleep_offer_pdf.py` |
-| `output/pdf/condizioni_contrattuali_consulenza_sonno_2026-08-31.pdf` | Famiglie che ricevono la proposta privata | Copia generale, impaginata e non personalizzata delle condizioni versionate in `sleep_terms.py`; formula, prezzo, pagamento e avvio anticipato restano nel riepilogo individuale |
+| `output/pdf/condizioni_contrattuali_consulenza_sonno_2026-08-31.pdf` | Materiale storico | Copia precedente conservata; non descrive il nuovo flusso di avvio nel questionario |
+| `output/pdf/condizioni_contrattuali_consulenza_sonno_2026-12-21.pdf` | Famiglie che ricevono la proposta privata | Copia generale corrente; scelta di avvio registrata nel questionario con ricevuta separata. Copie individuali conservate secondo `SLEEP_TERMS.md` |
 
 I generatori sono in `tools/genera_pdf_percorso_sonno.py` e `tools/genera_pdf_opzioni_sonno.py`. Se cambiano palette, naming o offerta, aggiornare sia i generatori sia i PDF prodotti.
 
@@ -456,7 +461,23 @@ Il testo sotto il campo email open day distingue conferma automatica e lista d�
 
 ## Collaborazioni del percorso nascita · 16 dicembre 2026
 
-Nel sito completo il percorso è presentato come 9+1 incontri. Libreria Origami partecipa a uno dei nove incontri; il decimo si svolge presso Farmacia Russo. Il logo Farmacia Russo è già disponibile e in uso. Il logo Libreria Origami resta da fornire e aggiungere accanto a quello della farmacia, nella sezione delle collaborazioni.
+Nel sito completo il percorso è presentato come 9+1 incontri. Libreria Origami partecipa a uno dei nove incontri; il decimo si svolge presso Farmacia Russo. La sezione delle collaborazioni presenta entrambe le realtà con i rispettivi loghi cliccabili. Il logo originale di Piccola Libreria Origami, fornito dal committente, è conservato in `static/img/logo-piccola-libreria-origami.png` (PNG 500 × 500 px, trasparente) e rimanda a <https://piccolalibreriaorigami.it/>. La descrizione, rivista con humanizer sulla base del sito e dei testi social della libreria, recita:
+
+> A Pescara, Giulia e Nicola scelgono libri e albi illustrati per bambini di ogni età e di tutti i colori. Nella loro libreria indipendente si legge ad alta voce, si gioca e ci si prende il tempo di guardare le figure insieme. Credono nel potere della fantasia e nelle storie da condividere, fin dai primi mesi.
+
+Nella homepage del sito completo, sotto la firma dei cinque professionisti sanitari, Piccola Libreria Origami ha una menzione distinta «Una presenza speciale», con lo stesso logo cliccabile e il titolo «Le prime storie, con Piccola Libreria Origami». Testo rivisto con humanizer:
+
+> Con Giulia e Nicola c’è spazio anche per le prime storie da condividere. Leggere insieme fin dai primi mesi sostiene il linguaggio e il legame con il bambino, attraverso la voce e il tempo che gli dedichi.
+
+Fonti redazionali, conservate nella documentazione senza collegamento in homepage: [Nati per Leggere, Dieci buoni motivi](https://www.natiperleggere.it/dieci-buoni-motivi.html), per il sostegno della lettura condivisa allo sviluppo linguistico e alla relazione, e [Ospedale Pediatrico Bambino Gesù, Da 1 a 3 mesi: il gioco, come aiutare lo sviluppo della mente](https://www.ospedalebambinogesu.it/da-1-a-3-mesi-il-gioco-come-aiutare-lo-sviluppo-della-mente-80016/), per il riferimento ai primi mesi. Le fonti non indicano affiliazioni alla libreria o allo studio.
+
+La Farmacia Russo è presentata soltanto nella sezione collaborazioni della scheda del corso, con il logo già disponibile collegato a <https://farmaciarussodomenico.it/> e questo testo rivisto con humanizer:
+
+> Dal 1987, la Farmacia Russo è una farmacia di famiglia che mette al centro la persona, con attenzione all’accoglienza e al consiglio. Accanto ai servizi della farmacia, dedica un reparto all’infanzia. Qui si svolge il decimo incontro del percorso.
+
+Ogni collaborazione occupa una riga distinta: su desktop il logo cliccabile è accanto alla propria descrizione; su mobile affianca il titolo, seguito dalla descrizione a tutta larghezza.
+
+Fonti per la storia e l’identità: [sito ufficiale della Farmacia Russo](https://farmaciarussodomenico.it/) e [reparto Infanzia](https://farmaciarussodomenico.it/reparti/infanzia). Le descrizioni non attribuiscono contenuti specifici all’incontro oltre alla sede già approvata.
 
 ## Allineamento dei testi dei corsi · 17 dicembre 2026
 

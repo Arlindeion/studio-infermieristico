@@ -49,7 +49,8 @@ def test_invalid_scanner_report(code, stdout):
 def test_coverage_reports_separate_metrics(capsys):
     assert coverage_summary({"totals": {"num_statements": 100, "covered_lines": 85,
                                          "num_branches": 20, "covered_branches": 15}}) == 0
-    assert "lines=85.00%, branches=75.00%" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "lines=85.00%" in output and "branches=75.00%" in output
 
 
 def test_empty_coverage_fails():
@@ -77,3 +78,49 @@ def test_ruff_invalid_report_fails(monkeypatch):
     monkeypatch.setattr(ci_quality, "run_tool", lambda args: SimpleNamespace(returncode=1, stdout="[]"))
     with pytest.raises(ValueError):
         ci_quality.ruff_baseline()
+
+
+def coverage_totals(lines=8100, branches=7100):
+    return {'totals': {'num_statements': 10000, 'covered_lines': lines,
+                       'num_branches': 10000, 'covered_branches': branches}}
+
+
+@pytest.mark.parametrize('lines,branches,expected', [
+    (8100, 7100, 0), (8099, 7100, 1), (8100, 7099, 1),
+])
+def test_global_coverage_blocks_each_regression_without_rounding(lines, branches, expected):
+    assert coverage_summary(coverage_totals(lines, branches)) == expected
+
+
+@pytest.mark.parametrize('field,value', [
+    ('covered_lines', -1), ('covered_lines', 10001), ('covered_lines', True),
+    ('covered_branches', -1), ('covered_branches', 10001),
+    ('num_statements', 1.5), ('num_branches', '10000'), ('num_branches', False),
+])
+def test_global_coverage_rejects_invalid_counts(field, value):
+    data = coverage_totals()
+    data['totals'][field] = value
+    with pytest.raises(ValueError):
+        coverage_summary(data)
+
+
+def test_global_coverage_cli_failure_does_not_echo_report(tmp_path, capsys):
+    import json
+    from scripts.ci_quality import main
+    path = tmp_path / 'coverage.json'
+    data = coverage_totals(8099)
+    data['private'] = 'never-print-this-payload'
+    path.write_text(json.dumps(data))
+    assert main(['coverage', str(path)]) == 1
+    data['totals']['covered_lines'] = True
+    path.write_text(json.dumps(data))
+    assert main(['coverage', str(path)]) == 2
+    captured = capsys.readouterr()
+    assert 'never-print-this-payload' not in captured.out + captured.err
+
+
+def test_coverage_display_rounding_cannot_turn_failure_into_success(capsys):
+    report = {'totals': {'num_statements': 1000000, 'covered_lines': 809999,
+                         'num_branches': 1000000, 'covered_branches': 710000}}
+    assert coverage_summary(report) == 1
+    assert 'lines=81.00%, minimum=81%; FAIL' in capsys.readouterr().out

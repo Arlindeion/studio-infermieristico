@@ -22,6 +22,7 @@ def register_public_showcase(app, db, mail, email_model, now, retention_days,
         'da_dove_parto', 'privacy', 'condizioni_iscrizione_corsi',
         'condizioni_consulenza_sonno', 'iscrizione_corsi', 'iscrizione_corso',
         'activity_course_terms',
+        'sleep_withdrawal.form', 'sleep_withdrawal.receipt', 'sleep_withdrawal.download',
         'course_interest', 'course_interest_confirmation', 'richiesta_azienda',
         'richiesta_azienda_conferma', 'showcase.interest', 'showcase.confirmation',
     }

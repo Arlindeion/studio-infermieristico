@@ -12,6 +12,8 @@ from patient_cutover_preflight import build_patient_cutover_preflight
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_TABLES = {
+    'sleep_withdrawal',
+    'sleep_contract_record',
     'agenda_delivery',
     'admin',
     'alembic_version',
@@ -47,8 +49,29 @@ EXPECTED_TABLES = {
     'patient_contact_review',
 }
 
-LATEST_REVISION = 'd716c0a12001'
+LATEST_REVISION = 'b126c0a12001'
 PATIENT_CUTOVER_REVISION = 'd4a7c2e9f610'
+
+
+def test_sleep_withdrawal_migration_preserves_submitted_declarations(tmp_path):
+    database_path = tmp_path / 'sleep_withdrawals.sqlite'
+    env = _migration_env(database_path)
+    _run_flask(env, 'db', 'upgrade')
+    with sqlite3.connect(database_path) as connection:
+        connection.execute('''INSERT INTO sleep_withdrawal
+            (submission_key, access_token, requester_name, requester_email,
+             contract_reference, declaration, submitted_at, receipt_state, alert_state)
+            VALUES ('synthetic', 'synthetic', 'Test', 'test@example.invalid',
+                    'Synthetic order', 'Recesso', CURRENT_TIMESTAMP, 'pending', 'pending')''')
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        _run_flask(env, 'db', 'downgrade', 'f916c0a12001')
+    assert 'Conservare le dichiarazioni' in error.value.stderr
+    with sqlite3.connect(database_path) as connection:
+        assert connection.execute('SELECT count(*) FROM sleep_withdrawal').fetchone() == (1,)
+        connection.execute('DELETE FROM sleep_withdrawal')
+    _run_flask(env, 'db', 'downgrade', 'f916c0a12001')
+    _run_flask(env, 'db', 'upgrade')
+    _run_flask(env, 'db', 'check')
 
 
 def _migration_env(database_path):
@@ -612,3 +635,87 @@ def test_agenda_downgrade_protects_unresolved_deliveries(tmp_path):
     assert 'agenda_delivery' not in _table_names(database_path)
     _run_flask(env, 'db', 'upgrade')
     assert 'agenda_delivery' in _table_names(database_path)
+
+
+def test_course_delivery_context_survives_upgrade_and_blocks_unsafe_downgrade(tmp_path):
+    database_path = tmp_path / 'course_delivery.sqlite'
+    env = _migration_env(database_path)
+    _run_flask(env, 'db', 'upgrade', 'd716c0a12001')
+    with sqlite3.connect(database_path) as connection:
+        connection.execute("""
+            INSERT INTO agenda_delivery
+                (batch, entity, entity_id, action, fingerprint, state, attempts, created_at, available_at)
+            VALUES ('sample', 'Appuntamento', 1, 'alert', 'test', 'pending', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        """)
+    _run_flask(env, 'db', 'upgrade')
+    with sqlite3.connect(database_path) as connection:
+        assert connection.execute('SELECT context FROM agenda_delivery').fetchone() == (None,)
+        connection.execute("UPDATE agenda_delivery SET entity='IscrizioneCorso', state='review', action='course_move', context='{}'")
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        _run_flask(env, 'db', 'downgrade', 'd716c0a12001')
+    assert 'notifiche dei corsi ancora aperte' in error.value.stderr
+    with sqlite3.connect(database_path) as connection:
+        assert connection.execute('SELECT context FROM agenda_delivery').fetchone() == ('{}',)
+        connection.execute("UPDATE agenda_delivery SET state='resolved'")
+    _run_flask(env, 'db', 'downgrade', 'd716c0a12001')
+    assert 'context' not in _column_names(database_path, 'agenda_delivery')
+    _run_flask(env, 'db', 'upgrade')
+    assert 'reserved_at' in _column_names(database_path, 'course_recovery_invitation')
+
+
+def test_course_downgrade_keeps_uncertain_seat_reservations(tmp_path):
+    database_path = tmp_path / 'uncertain_reservation.sqlite'
+    env = _migration_env(database_path)
+    _run_flask(env, 'db', 'upgrade')
+    setup = """
+from app import app, db, Corso, IscrizioneCorso, CourseRecoveryInvitation, utc_now, timedelta
+with app.app_context():
+    course = Corso(tipo='incontro-sonno', titolo='Test', data='2099-01-03', ora='10:00')
+    item = IscrizioneCorso(corso=course, corso_tipo=course.tipo, corso_titolo=course.titolo,
+        nome='Test', telefono='0000000000', email='test@example.invalid', codice_fiscale='', stato='Annullato')
+    db.session.add(item)
+    db.session.flush()
+    db.session.add(CourseRecoveryInvitation(source_registration_id=item.id, edition_id=course.id,
+        token='synthetic-reservation', seats=1, reserved_at=utc_now(),
+        hold_until=utc_now()+timedelta(days=7), send_status='Da verificare'))
+    db.session.commit()
+"""
+    subprocess.run([sys.executable, '-c', setup], cwd=PROJECT_ROOT, env=env,
+                   check=True, capture_output=True, text=True)
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        _run_flask(env, 'db', 'downgrade', 'd716c0a12001')
+    assert 'riserve di recupero con invio incerto' in error.value.stderr
+    with sqlite3.connect(database_path) as connection:
+        assert connection.execute('SELECT reserved_at FROM course_recovery_invitation').fetchone()[0]
+        connection.execute("UPDATE course_recovery_invitation SET send_status='Riserva liberata'")
+    _run_flask(env, 'db', 'downgrade', 'd716c0a12001')
+
+
+def test_scheduled_delivery_migration_preserves_queue_and_blocks_loss_of_meeting_evidence(tmp_path):
+    database_path = tmp_path / 'scheduled_delivery.sqlite'
+    env = _migration_env(database_path)
+    _run_flask(env, 'db', 'upgrade', 'e816c0a12001')
+    with sqlite3.connect(database_path) as connection:
+        connection.execute("""
+            INSERT INTO agenda_delivery
+                (batch, entity, entity_id, action, fingerprint, state, attempts, created_at, available_at)
+            VALUES ('previous', 'Appuntamento', 1, 'alert', 'test', 'pending', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        """)
+    _run_flask(env, 'db', 'upgrade')
+    assert '32' in _column_type(database_path, 'agenda_delivery', 'entity')
+    with sqlite3.connect(database_path) as connection:
+        assert connection.execute('SELECT entity FROM agenda_delivery').fetchone() == ('Appuntamento',)
+        connection.execute("""
+            INSERT INTO agenda_delivery
+                (batch, entity, entity_id, action, fingerprint, state, attempts, created_at, available_at)
+            VALUES ('meeting', 'IncontroAccompagnamento', 1, 'reminder_meeting', 'test', 'done', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        """)
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        _run_flask(env, 'db', 'downgrade', 'e816c0a12001')
+    assert 'Conservare le notifiche degli incontri' in error.value.stderr
+    with sqlite3.connect(database_path) as connection:
+        assert connection.execute('SELECT COUNT(*) FROM agenda_delivery').fetchone()[0] == 2
+        connection.execute("DELETE FROM agenda_delivery WHERE batch='meeting'")
+    _run_flask(env, 'db', 'downgrade', 'e816c0a12001')
+    assert '20' in _column_type(database_path, 'agenda_delivery', 'entity')
+    _run_flask(env, 'db', 'upgrade')

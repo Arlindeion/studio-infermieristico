@@ -68,6 +68,7 @@
         {% else %}
     <form method="post" class="sleep-offer-form">
         <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="terms_version" value="{{ terms_version }}">
 
         <fieldset class="sleep-choice-fieldset">
             <legend>1. Scegli la formula</legend>
@@ -127,14 +128,10 @@
 
         <div class="sleep-contract-checks">
             <label class="sleep-contract-check">
-                <input type="checkbox" name="condizioni_sonno" {% if call.condizioni_accettate_il %}checked{% endif %} required>
-                <span>Dichiaro di aver letto e accettato le <a href="{{ url_for('condizioni_consulenza_sonno') }}" target="_blank" rel="noopener">Condizioni della consulenza sonno</a>, versione {{ terms_version }}. *</span>
+                <input type="checkbox" name="condizioni_sonno" {% if call.condizioni_accettate_il and call.condizioni_versione == terms_version %}checked{% endif %} required>
+                <span>Ho letto e accetto i <a href="{{ url_for('condizioni_consulenza_sonno') }}" target="_blank" rel="noopener">termini e condizioni</a>, versione {{ terms_version }}. *</span>
             </label>
-            <label class="sleep-contract-check sleep-contract-check--optional">
-                <input type="checkbox" name="avvio_anticipato" {% if form_data.get('avvio_anticipato') or call.avvio_anticipato %}checked{% endif %}>
-                <span>Richiedo espressamente che il lavoro professionale possa iniziare prima della scadenza dei 14 giorni, quando lo Studio riceverà il questionario compilato. So che, in caso di recesso successivo all’inizio, potrà essere trattenuto il valore del lavoro già svolto. <strong>Scelta facoltativa.</strong></span>
-            </label>
-            <p><strong>Se non selezioni la seconda casella, riceverai comunque subito il questionario, ma analisi e lavoro professionale non inizieranno prima che siano trascorsi 14 giorni dalla conferma del pagamento.</strong></p>
+            <p>La scelta se richiedere l’avvio prima dei 14 giorni o attenderne la scadenza sarà raccolta nel questionario, dopo la conferma del pagamento.</p>
         </div>
 
         <button class="btn" type="submit" {% if (nexi_only and not nexi_ready) or (not nexi_only and not bank_transfer_available and not paypal_available and not sandbox_available and not paypal_sandbox_ready) %}disabled{% endif %}>{% if nexi_only %}Prosegui al pagamento Nexi{% elif sandbox_available or paypal_sandbox_mode %}Prosegui al pagamento di prova{% else %}Conferma la scelta della modalità di pagamento{% endif %}</button>

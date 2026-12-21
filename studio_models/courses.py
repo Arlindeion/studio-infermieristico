@@ -232,6 +232,7 @@ class CourseRecoveryInvitation(db.Model):
     edition_id = db.Column(db.Integer, db.ForeignKey('corso.id'), nullable=False, index=True)
     token = db.Column(db.String(96), nullable=False, unique=True)
     seats = db.Column(db.Integer, nullable=False)
+    reserved_at = db.Column(db.DateTime)
     sent_at = db.Column(db.DateTime)
     hold_until = db.Column(db.DateTime, index=True)
     send_status = db.Column(db.String(30), nullable=False, default='Da contattare')

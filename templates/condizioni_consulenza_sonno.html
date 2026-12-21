@@ -7,6 +7,7 @@
     <h1>Condizioni della consulenza sonno</h1>
     <p class="sottotitolo">Queste condizioni disciplinano proposta, pagamento e svolgimento della consulenza sul sonno infantile.</p>
     <p><strong>Ultimo aggiornamento: {{ terms_updated_label }}</strong></p>
+    <p>Per comunicare il recesso dalla consulenza sonno puoi usare la <a href="{{ url_for('sleep_withdrawal.form') }}">pagina di recesso dal contratto</a>. Riceverai una ricevuta della dichiarazione; lo Studio verificherà separatamente l’eventuale rimborso.</p>
 
     <div class="privacy-contenuto">
         {% for section in terms_sections %}

@@ -35,6 +35,7 @@ from sleep_terms import (  # noqa: E402
     SLEEP_TERMS_SECTIONS,
     SLEEP_TERMS_UPDATED_LABEL,
     SLEEP_TERMS_VERSION,
+    verify_current_archive,
 )
 
 
@@ -147,8 +148,10 @@ def _styles():
             fontSize=9.5,
             leading=13.2,
             textColor=INK,
-            spaceAfter=2.8 * mm,
+            spaceAfter=2 * mm,
             splitLongWords=False,
+            allowWidows=0,
+            allowOrphans=0,
         ),
         "body_bold": ParagraphStyle(
             "BodyBold",
@@ -167,7 +170,7 @@ def _styles():
             leading=17,
             textColor=INK,
             keepWithNext=True,
-            spaceBefore=4.5 * mm,
+            spaceBefore=3.5 * mm,
             spaceAfter=1.8 * mm,
         ),
         "bullet": ParagraphStyle(
@@ -330,8 +333,9 @@ def _cover_story(styles):
     story.append(
         Paragraph(
             "Questa è la copia generale delle condizioni. La proposta privata e la conferma via email "
-            "riportano la formula scelta, il prezzo, il metodo di pagamento, la versione accettata e la "
-            "scelta relativa all'avvio prima dei 14 giorni.",
+            "riportano la formula scelta, il prezzo, il metodo di pagamento e la versione accettata. "
+            "La scelta sull'avvio prima dei 14 giorni viene raccolta nel questionario e conservata "
+            "con una ricevuta separata, scaricabile dopo l'invio.",
             styles["body"],
         )
     )
@@ -432,6 +436,7 @@ def _section_story(styles):
         )
         story.append(Spacer(1, 1.5 * mm))
 
+    references_start = len(story)
     story.append(Spacer(1, 4 * mm))
     story.append(HRFlowable(width="100%", thickness=0.7, color=SAGE, spaceAfter=4 * mm))
     story.append(Paragraph("Riferimenti", styles["intro_title"]))
@@ -452,10 +457,11 @@ def _section_story(styles):
             styles["body"],
         )
     )
-    return story
+    return story[:references_start] + [KeepTogether(story[references_start:])]
 
 
 def build():
+    verify_current_archive()
     _register_optional_brand_fonts()
     styles = _styles()
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)

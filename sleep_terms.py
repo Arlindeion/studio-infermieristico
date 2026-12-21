@@ -1,8 +1,22 @@
 """Versioned public terms for the infant sleep consultation workflow."""
+import json
+import re
 from copy import deepcopy
+from pathlib import Path
 
-SLEEP_TERMS_VERSION = '2026-12-12'
-SLEEP_TERMS_UPDATED_LABEL = '12 dicembre 2026'
+SLEEP_TERMS_VERSION = '2026-12-21'
+SLEEP_TERMS_UPDATED_LABEL = '21 dicembre 2026'
+SLEEP_START_OPTIONS = {
+    'early': 'Richiedo l’avvio prima della scadenza dei 14 giorni',
+    'wait': 'Attendo la scadenza dei 14 giorni',
+}
+SLEEP_START_DECLARATION = (
+    'Richiedo espressamente che la prestazione inizi prima della scadenza dei 14 giorni. '
+    'Sono informato che, in caso di recesso dopo l’inizio, sarà dovuto un importo proporzionato '
+    'alle prestazioni effettivamente fornite. Accetto che perderò il diritto di recesso '
+    'quando il servizio sarà stato interamente eseguito.'
+)
+ARCHIVE_DIR = Path(__file__).resolve().parent / 'legal' / 'sleep-terms'
 
 
 SLEEP_TERMS_SECTIONS = [
@@ -52,11 +66,14 @@ SLEEP_TERMS_SECTIONS = [
     {
         'title': '5. Avvio del servizio durante il periodo di recesso',
         'paragraphs': [
-            'Qualora alla consulenza trovi applicazione il diritto di recesso previsto per i contratti conclusi a distanza, l’utente dispone di quattordici giorni dalla conferma del pagamento.',
-            'Prima del pagamento l’utente può formulare una <strong>richiesta facoltativa, espressa e separata</strong> affinché il servizio inizi prima della scadenza dei quattordici giorni. La dichiarazione non è preselezionata ed è distinta dall’accettazione obbligatoria delle presenti condizioni.',
+            'L’utente dispone di quattordici giorni dalla conclusione del contratto, coincidente con la conferma del pagamento, per esercitare il diritto di recesso senza dover indicare una motivazione.',
+            'Prima del pagamento l’utente accetta le presenti condizioni. Al momento dell’invio del questionario, se il periodo di recesso non è ancora trascorso, sceglie tra «Richiedo l’avvio prima della scadenza dei 14 giorni» e «Attendo la scadenza dei 14 giorni». Nessuna opzione è preselezionata. La scelta è distinta dalle dichiarazioni privacy e registrata automaticamente insieme alla dichiarazione applicabile e alla data di invio.',
             '<strong>Se la richiesta facoltativa non viene selezionata, l’analisi del questionario e il lavoro professionale non iniziano prima che siano trascorsi quattordici giorni dalla conferma del pagamento.</strong>',
             'Se l’utente non richiede l’avvio anticipato e recede prima della scadenza dei quattordici giorni, riceve il rimborso integrale. Se richiede l’avvio anticipato, il lavoro può iniziare alla ricezione del questionario e, in caso di recesso successivo, può essere trattenuto esclusivamente il valore delle attività già eseguite.',
-            'Quando ne ricorrono i presupposti previsti dalla normativa, il diritto di recesso viene meno a seguito della completa esecuzione del servizio.',
+            'La richiesta di avvio anticipato comprende la presa d’atto dell’importo proporzionato eventualmente dovuto per le prestazioni già fornite e l’accettazione della perdita del diritto di recesso soltanto dopo la completa esecuzione del servizio. Il solo invio del questionario o del diario non equivale alla completa esecuzione di un percorso che comprende ulteriori call o supporto WhatsApp.',
+            'Se i quattordici giorni sono già trascorsi, il modulo informa l’utente che il lavoro può iniziare con l’invio del questionario, senza richiedere un’autorizzazione anticipata non più necessaria.',
+            'Il recesso può essere comunicato tramite la pagina «Recesso dal contratto» collegata dalle presenti condizioni oppure mediante dichiarazione esplicita a info@scstudioinfermieristico.it. Il modulo tipo di recesso è disponibile nella stessa pagina ed è facoltativo. La funzione online invia una ricevuta con data, ora e contenuto della dichiarazione.',
+            'L’eventuale rimborso dovuto per il recesso è effettuato senza indebito ritardo e comunque entro quattordici giorni dalla comunicazione, utilizzando il mezzo di pagamento originario salvo diverso accordo espresso senza costi per l’utente. In caso di pagamento PayPal, il rimborso è riferito alla transazione originaria e il piano rateale è gestito da PayPal.',
         ],
     },
     {
@@ -86,6 +103,7 @@ SLEEP_TERMS_SECTIONS = [
         'title': '9. Interruzione anticipata del percorso personalizzato',
         'paragraphs': [
             'Quando ricorrono i presupposti per il rimborso della parte non ancora eseguita del Percorso sonno personalizzato da 200 €, si applicano i seguenti importi:',
+            'Il recesso esercitato nei termini di legge è distinto dall’interruzione volontaria successiva e dai rimedi per prestazioni mancanti o non correttamente erogate dallo Studio. Per il recesso legale prevalgono le disposizioni inderogabili e il criterio dell’importo proporzionato alle prestazioni effettivamente fornite; le tabelle non escludono né limitano tali diritti.',
         ],
         'items': [
             'prima dell’inizio del lavoro professionale: <strong>rimborso di 200 €</strong>;',
@@ -96,6 +114,7 @@ SLEEP_TERMS_SECTIONS = [
         ],
         'paragraphs_after': [
             'Le attività considerate sono quelle effettivamente svolte e registrate nella pratica al momento della richiesta di interruzione.',
+            'Quando la famiglia invia il questionario e l’avvio del lavoro è consentito, inizia la lavorazione del diario. La quota contrattuale attribuita a tale attività è di 50 €, con rimborso residuo di 150 € prima della prima call, ferme le disposizioni inderogabili sul recesso e sulle prestazioni effettivamente fornite. Se è stata scelta l’attesa dei quattordici giorni, il solo invio del questionario non autorizza il lavoro anticipato né la trattenuta della quota prima dell’avvio.',
         ],
     },
     {
@@ -149,7 +168,7 @@ SLEEP_TERMS_SECTIONS = [
         'title': '15. Comunicazioni e conferma del contratto',
         'paragraphs': [
             'Le comunicazioni relative alla prenotazione, allo spostamento, alla cancellazione, all’esecuzione del percorso o a un eventuale rimborso vengono effettuate utilizzando i recapiti forniti dall’utente.',
-            'Dopo la conferma del pagamento, l’utente riceve via email il riepilogo della formula acquistata, del prezzo, del metodo di pagamento, della versione delle condizioni accettata e della scelta relativa all’avvio anticipato, insieme a una copia delle condizioni e al collegamento personale al questionario.',
+            'Dopo la conferma del pagamento, l’utente riceve via email il riepilogo della formula acquistata, del prezzo, del metodo di pagamento e della versione delle condizioni accettata, insieme alla copia delle condizioni e al collegamento personale al questionario. La scelta sull’avvio viene raccolta successivamente nel questionario; la relativa ricevuta è scaricabile dalla pagina di conferma e conservata nella pratica.',
             'L’utente è responsabile della correttezza e dell’aggiornamento dei recapiti forniti.',
         ],
     },
@@ -157,21 +176,30 @@ SLEEP_TERMS_SECTIONS = [
         'title': '16. Accettazione delle condizioni',
         'paragraphs': [
             'Prima di procedere al pagamento, l’utente deve dichiarare di avere letto e accettato le presenti Condizioni della consulenza sonno.',
-            'L’eventuale richiesta di avvio della prestazione durante il periodo di recesso è raccolta mediante una dichiarazione separata, facoltativa, espressa e non preselezionata.',
-            'Formula acquistata, prezzo, metodo di pagamento, versione delle condizioni, istante dell’accettazione e scelta relativa all’avvio anticipato vengono registrati insieme alla pratica.',
+            'La richiesta di avvio prima dei quattordici giorni è facoltativa ed espressa tramite l’opzione dedicata nel questionario; è sempre disponibile l’alternativa di attendere. Le opzioni non sono preselezionate e restano separate dalla privacy.',
+            'Formula acquistata, prezzo, metodo di pagamento, versione delle condizioni e istante dell’accettazione sono conservati in una copia contrattuale non sovrascritta dalle modifiche successive. La scelta sull’avvio e il testo della dichiarazione sono registrati separatamente al momento dell’invio del questionario. Le copie delle versioni già accettate restano riferite ai rispettivi acquisti.',
         ],
     },
 ]
 
 
 def sections_for_version(version):
-    """Keep the prior accepted payment terms when regenerating its PDF."""
-    if version != '2026-11-19':
-        return SLEEP_TERMS_SECTIONS
-    sections = deepcopy(SLEEP_TERMS_SECTIONS)
-    payment_section = next(section for section in sections if section.get('key') == 'payment')
-    payment_section['paragraphs_after'] = [
-        'Il pagamento è integrale e avviene sulla pagina protetta Nexi raggiungibile dalla proposta privata. La conferma del servizio e l’invio del questionario seguono la verifica del pagamento.',
-        'PayPal, bonifico e pagamenti rateizzati non sono proposti per i nuovi acquisti sul sito. Se il pagamento non viene completato o risulta soltanto autorizzato, il servizio resta in attesa di conferma.',
-    ]
-    return sections
+    """Read a frozen release; never substitute current text for an unknown version."""
+    version = version or SLEEP_TERMS_VERSION
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', version):
+        raise ValueError('Versione condizioni non riconosciuta.')
+    try:
+        document = json.loads((ARCHIVE_DIR / f'{version}.json').read_text())
+    except FileNotFoundError as error:
+        raise ValueError('Copia delle condizioni non disponibile per questa versione.') from error
+    if document['version'] != version:
+        raise ValueError('Versione archivio condizioni incoerente.')
+    return deepcopy(document['sections'])
+
+
+def verify_current_archive():
+    document = json.loads((ARCHIVE_DIR / f'{SLEEP_TERMS_VERSION}.json').read_text())
+    if (sections_for_version(SLEEP_TERMS_VERSION) != SLEEP_TERMS_SECTIONS
+            or document.get('start_options') != SLEEP_START_OPTIONS
+            or document.get('start_declaration') != SLEEP_START_DECLARATION):
+        raise ValueError('Aggiornare versione e copia archiviata prima di accettare nuovi acquisti.')

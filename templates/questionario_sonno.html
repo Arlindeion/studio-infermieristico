@@ -88,6 +88,25 @@
             {{ area('note_finali', 'C’è altro che dovrei sapere per prepararmi?') }}
         </fieldset>
 
+        {% if start_choice_required %}
+        <input type="hidden" name="start_choice_version" value="{{ start_choice_version }}">
+        <fieldset class="sleep-choice-fieldset sleep-start-choice">
+            <legend>7. Quando può iniziare il lavoro</legend>
+            <p>Scegli una delle due opzioni. Nessuna è preselezionata e puoi inviare il questionario anche scegliendo di attendere.</p>
+            {% for value, label in start_options.items() %}
+            <label class="sleep-contract-check">
+                <input type="radio" name="start_choice" value="{{ value }}" required {% if form_data.get('start_choice') == value %}checked{% endif %} aria-describedby="start-choice-help">
+                <span>{{ label }}</span>
+            </label>
+            {% endfor %}
+            <p id="start-choice-help">Scegliendo l’avvio anticipato dichiari: «{{ start_declaration }}»</p>
+            <p>Se scegli di attendere, il solo invio del questionario non autorizza analisi o lavoro professionale prima della scadenza dei 14 giorni dalla conferma del pagamento.</p>
+            <p>La scelta viene registrata con data e testo della dichiarazione. Puoi scaricarne la ricevuta dopo l’invio. Consulta i <a href="{{ url_for('condizioni_consulenza_sonno') }}">termini e condizioni</a>.</p>
+        </fieldset>
+        {% elif call.pagamento_confermato_il %}
+        <p>Il periodo di quattordici giorni dalla conferma del pagamento è già trascorso: il lavoro potrà iniziare con l’invio del questionario.</p>
+        {% endif %}
+
         <div class="form-gruppo">
             <label class="privacy-label"><input type="checkbox" name="consenso_dati_sanitari" required class="privacy-checkbox"><span class="privacy-text">Ho letto l’<a href="{{ url_for('privacy') }}" target="_blank" class="privacy-link" rel="noopener">informativa privacy</a> e acconsento esplicitamente al trattamento dei dati personali e sanitari inseriti per contestualizzare la consulenza educativa. *</span></label>
         </div>

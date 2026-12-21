@@ -934,7 +934,7 @@ def test_condizioni_sonno_pubblicano_versione_prezzi_e_rimborsi(client):
 
     assert response.status_code == 200
     assert response.text.count('<h1') == 1
-    assert '12 dicembre 2026' in response.text
+    assert '21 dicembre 2026' in response.text
     assert 'Consulenza mirata: 75 €' in response.text
     assert 'Percorso sonno personalizzato: 200 €' in response.text
     assert 'Percorso sonno con affiancamento: 320 €' in response.text
@@ -996,7 +996,7 @@ def test_promemoria_call_sonno_email_due_ore(app):
 
 
 @pytest.mark.parametrize('hours', [2, 24])
-def test_sleep_reminder_retries_after_delivery_failure(app, hours):
+def test_sleep_reminder_uncertain_failure_requires_review(app, hours):
     now = datetime(2026, 9, 20, 10, 0, tzinfo=app_module.FUSO_ORARIO)
     start = now + timedelta(hours=hours)
     with app.app_context():
@@ -1013,8 +1013,9 @@ def test_sleep_reminder_retries_after_delivery_failure(app, hours):
             assert getattr(call, f'promemoria_email_{hours}h_il') is None
             app_module.controlla_e_invia_promemoria_call_sonno(now)
             app_module.controlla_e_invia_promemoria_call_sonno(now)
-        assert getattr(call, f'promemoria_email_{hours}h_il') is not None
-        assert send.call_count == 2
+        assert getattr(call, f'promemoria_email_{hours}h_il') is None
+        assert send.call_count == 1
+        assert app_module.AgendaDelivery.query.filter_by(state='review', action=f'reminder_call_{hours}').count() == 1
 
 
 def test_call_sonno_non_si_sovrappone_a_prestazione(client):
@@ -1060,6 +1061,8 @@ def test_questionario_sonno_disponibile_solo_dopo_invito(client):
         'durata_difficolta': 'Da alcune settimane',
         'cambiamento_desiderato': 'Ridurre i risvegli più lunghi',
         'consenso_dati_sanitari': 'on',
+        'start_choice': 'wait',
+        'start_choice_version': app_module.SLEEP_TERMS_VERSION,
     }
     with patch.object(app_module.mail, 'send', side_effect=RuntimeError('SMTP non disponibile')):
         completed = client.post(f'/questionario-sonno/{token}', data=payload, follow_redirects=True)
@@ -4681,7 +4684,8 @@ def test_admin_offerta_pagamento_e_questionario_sonno(client, app, monkeypatch):
     assert offer.status_code == 200
     assert 'Percorso sonno personalizzato' in offer.text
     assert 'Percorso sonno con affiancamento' in offer.text
-    assert 'Se non selezioni la seconda casella' in offer.text
+    assert 'sarà raccolta nel questionario' in offer.text
+    assert 'name="avvio_anticipato"' not in offer.text
     assert 'Conferma la scelta della modalità di pagamento' in offer.text
     assert 'Conferma l’acquisto con obbligo di pagamento' not in offer.text
     assert 'Formula, prezzo e dichiarazioni vengono registrati' not in offer.text
@@ -4695,7 +4699,7 @@ def test_admin_offerta_pagamento_e_questionario_sonno(client, app, monkeypatch):
             '_csrf_token': offer_csrf,
             'formula_scelta': 'percorso',
             'metodo_pagamento': 'paypal',
-            'condizioni_sonno': 'on',
+            'condizioni_sonno': 'on', 'terms_version': app_module.SLEEP_TERMS_VERSION,
         },
     )
     assert paypal_rejected.status_code == 400
@@ -4721,7 +4725,7 @@ def test_admin_offerta_pagamento_e_questionario_sonno(client, app, monkeypatch):
             '_csrf_token': offer_csrf,
             'formula_scelta': 'affiancamento',
             'metodo_pagamento': 'bonifico',
-            'condizioni_sonno': 'on',
+            'condizioni_sonno': 'on', 'terms_version': app_module.SLEEP_TERMS_VERSION,
             'avvio_anticipato': 'on',
         },
     )
@@ -4731,10 +4735,10 @@ def test_admin_offerta_pagamento_e_questionario_sonno(client, app, monkeypatch):
         assert call.formula_scelta == 'affiancamento'
         assert call.prezzo_centesimi == 32000
         assert call.stato_pagamento == 'In attesa'
-        assert call.condizioni_versione == '2026-12-12'
+        assert call.condizioni_versione == app_module.SLEEP_TERMS_VERSION
         assert call.condizioni_accettate_il is not None
-        assert call.avvio_anticipato is True
-        assert call.avvio_anticipato_accettato_il is not None
+        assert call.avvio_anticipato is False
+        assert call.avvio_anticipato_accettato_il is None
         assert call.pagamento_confermato_il is None
 
     bank_summary = client.get(f'/offerta-sonno/{proposal_token}')
@@ -4806,7 +4810,7 @@ def test_offerta_sonno_senza_avvio_anticipato_preserva_recesso_integrale(client,
             '_csrf_token': csrf,
             'formula_scelta': 'mirata',
             'metodo_pagamento': 'bonifico',
-            'condizioni_sonno': 'on',
+            'condizioni_sonno': 'on', 'terms_version': app_module.SLEEP_TERMS_VERSION,
         },
     )
 
@@ -5482,7 +5486,7 @@ def test_modifica_stato_corso_annullato_avvisa_solo_i_confermati_una_volta(
         assert corso.google_event_id is None
 
 
-def test_annullamento_corso_recupera_ed_elimina_evento_calendar_senza_id_locale(
+def test_annullamento_corso_recupera_evento_senza_id_con_metadati_verificati(
     client,
     google_calendar_scrittura_finto,
 ):
@@ -5502,11 +5506,14 @@ def test_annullamento_corso_recupera_ed_elimina_evento_calendar_senza_id_locale(
         db.session.add(corso)
         db.session.commit()
         corso_id = corso.id
+        generation = app_module.course_calendar.generation(corso)
 
     mock_servizio.events.return_value.list.return_value.execute.return_value = {
         'items': [{
             'id': 'evento-remoto-recuperato',
             'extendedProperties': {'private': {
+                'studioSource': 'sito-admin',
+                'studioEntityCreatedAt': generation,
                 'studioEntity': 'Corso',
                 'studioEntityId': str(corso_id),
             }},
@@ -5532,7 +5539,7 @@ def test_annullamento_corso_recupera_ed_elimina_evento_calendar_senza_id_locale(
         calendarId='finto@group.calendar.google.com',
         privateExtendedProperty=f'studioEntityId={corso_id}',
         showDeleted=False,
-        maxResults=10,
+        maxResults=100,
     )
     mock_servizio.events().delete.assert_called_once_with(
         calendarId='finto@group.calendar.google.com',
