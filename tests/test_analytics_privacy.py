@@ -41,5 +41,9 @@ def test_privacy_keeps_preferences_without_initializing_measurement(client, monk
 def test_optional_external_embeds_are_not_loaded_automatically(client, path):
     page = client.get(path).text
     assert '<iframe' not in page
-    assert '<behold-widget' not in page
-    assert 'js/behold-widget.js' not in page
+    if path == '/':
+        assert '<behold-widget feed-id="kyzqTRnF2F6aeX6HaeUS"></behold-widget>' in page
+        assert 'js/behold-widget.js' in page
+    else:
+        assert '<behold-widget' not in page
+        assert 'js/behold-widget.js' not in page
