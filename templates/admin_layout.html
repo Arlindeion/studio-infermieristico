@@ -46,19 +46,27 @@
 
         <nav class="admin-shell-nav" aria-label="Sezioni admin">
             {{ admin_nav_link('agenda', 'Agenda', 'AG') }}
-            {{ admin_nav_link('richieste', 'Richieste', 'RI', richieste_nuove_count if richieste_nuove_count is defined else 0) }}
             {{ admin_nav_link('corsi', 'Corsi', 'CO', iscrizioni_nuove_count if iscrizioni_nuove_count is defined else 0) }}
-            {{ admin_nav_link('aziende', 'Aziende e gruppi', 'AZ', richieste_azienda_aperte_count if richieste_azienda_aperte_count is defined else 0) }}
+            <a class="admin-shell-nav-link" href="{{ url_for('admin') }}#admin-new-appointment-form" data-admin-shell-link="nuovo-appuntamento"><span class="admin-shell-nav-mark" aria-hidden="true">NA</span><span>Nuovo appuntamento</span></a>
+            <a class="admin-shell-nav-link" href="{{ url_for('admin') }}#admin-nuovo-corso" data-admin-shell-link="nuovo-corso"><span class="admin-shell-nav-mark" aria-hidden="true">NC</span><span>Nuovo corso</span></a>
+            <a class="admin-shell-nav-link" href="{{ url_for('admin') }}#admin-new-activity-form" data-admin-shell-link="nuova-attivita"><span class="admin-shell-nav-mark" aria-hidden="true">NA</span><span>Nuova attività</span></a>
             {{ admin_nav_link('pazienti', 'Pazienti', 'PA') }}
-            {{ admin_nav_link('attivita', 'Attività', 'AT', attivita_admin|length if attivita_admin is defined else 0) }}
-            {{ admin_nav_link('errori', 'Errori', 'ER', errori_aperti|length if errori_aperti is defined else 0) }}
-            {{ admin_nav_link('impostazioni', 'Impostazioni', 'IM') }}
-            <span class="admin-shell-nav-separator" aria-hidden="true"></span>
-            {{ admin_nav_link('prenotazioni', 'Archivio appuntamenti', 'AP', 0, true) }}
-            {{ admin_nav_link('call-sonno', 'Archivio sonno', 'AS', call_sonno_in_attesa_count if call_sonno_in_attesa_count is defined else 0, true) }}
+            <details class="admin-shell-more" {% if admin_active_section in ['richieste', 'aziende', 'attivita', 'errori', 'impostazioni', 'prenotazioni', 'call-sonno'] or admin_endpoint == 'sleep_withdrawal.admin' %}open{% endif %}>
+                <summary><span>Altre sezioni</span></summary>
+                <div class="admin-shell-more-links">
+                    {{ admin_nav_link('richieste', 'Richieste', 'RI', richieste_nuove_count if richieste_nuove_count is defined else 0) }}
+                    {{ admin_nav_link('aziende', 'Aziende e gruppi', 'AZ', richieste_azienda_aperte_count if richieste_azienda_aperte_count is defined else 0) }}
+                    {{ admin_nav_link('attivita', 'Attività', 'AT', attivita_admin|length if attivita_admin is defined else 0) }}
+                    {{ admin_nav_link('errori', 'Errori', 'ER', errori_aperti|length if errori_aperti is defined else 0) }}
+                    {{ admin_nav_link('impostazioni', 'Impostazioni', 'IM') }}
+                    <span class="admin-shell-nav-separator" aria-hidden="true"></span>
+                    {{ admin_nav_link('prenotazioni', 'Archivio appuntamenti', 'AP', 0, true) }}
+                    {{ admin_nav_link('call-sonno', 'Archivio sonno', 'AS', call_sonno_in_attesa_count if call_sonno_in_attesa_count is defined else 0, true) }}
+                    <a class="admin-shell-nav-link" href="{{ url_for('sleep_withdrawal.admin') }}">Recessi sonno</a>
+                </div>
+            </details>
         </nav>
 
-        <a class="admin-shell-nav-link" href="{{ url_for('sleep_withdrawal.admin') }}">Recessi sonno</a>
         <p class="admin-shell-sidebar-note">Area riservata<br>Dati protetti</p>
     </aside>
 

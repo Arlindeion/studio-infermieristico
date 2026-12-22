@@ -304,7 +304,7 @@
         {% endif %}
         </div>
         <aside class="admin-agenda-tools">
-            <details class="admin-surface"><summary>Nuovo appuntamento</summary>
+            <details class="admin-surface" id="admin-new-appointment"><summary>Nuovo appuntamento</summary>
                 <form class="admin-form-stack" id="admin-new-appointment-form" method="post" action="{{ url_for('aggiungi_appuntamento_admin') }}">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="confirm_missing_contacts" value="0">
@@ -549,7 +549,7 @@
 
 <section class="pagina-interna admin-page admin-panel" data-admin-panel="attivita" id="admin-attivita">
     <div class="admin-section-heading"><div><p class="admin-eyebrow">Prossime azioni</p><h2>Attività</h2></div><span class="admin-total">{{ attivita_admin|length }} aperte</span></div>
-    <form class="admin-surface admin-form-grid" method="post" action="{{ url_for('aggiungi_attivita_admin') }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><label>Titolo<input name="titolo" required></label><label>Scadenza<input type="datetime-local" name="scadenza" required></label><label class="admin-form-wide">Note<textarea name="note" rows="2"></textarea></label><button class="btn" type="submit">Aggiungi attività</button></form>
+    <form class="admin-surface admin-form-grid" id="admin-new-activity-form" method="post" action="{{ url_for('aggiungi_attivita_admin') }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><label>Titolo<input name="titolo" required></label><label>Scadenza<input type="datetime-local" name="scadenza" required></label><label class="admin-form-wide">Note<textarea name="note" rows="2"></textarea></label><button class="btn" type="submit">Aggiungi attività</button></form>
     <div class="admin-task-list">{% for item in attivita_admin %}<article class="admin-task-row"><div><strong>{{ item.titolo }}</strong><p>{{ item.note or 'Nessuna nota' }}</p><time>{{ item.scadenza.strftime('%d/%m/%Y %H:%M') }}</time>{% if item.entita_tipo and item.entita_id %}<p><a class="btn-azione blu" href="{{ url_for('dettaglio_admin', tipo=item.entita_tipo, entita_id=item.entita_id) }}">Apri pratica</a></p>{% endif %}</div><form method="post" action="{{ url_for('chiudi_attivita_admin', id=item.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="btn-azione verde" type="submit">Chiudi</button></form></article>{% else %}<p class="nota nota-lg">Nessuna attività aperta.</p>{% endfor %}</div>
 </section>
 

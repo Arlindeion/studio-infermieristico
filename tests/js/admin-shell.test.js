@@ -40,6 +40,14 @@ test('la sidebar principale usa semantica di navigazione e aria-current', () => 
     assert.doesNotMatch(adminActionsScript, /aria-selected/);
 });
 
+test('la sidebar offre le azioni rapide e raccoglie le sezioni secondarie', () => {
+    assert.match(adminLayoutTemplate, /Altre sezioni/);
+    assert.match(adminLayoutTemplate, /admin-new-appointment-form/);
+    assert.match(adminLayoutTemplate, /admin-nuovo-corso/);
+    assert.match(adminLayoutTemplate, /admin-new-activity-form/);
+    assert.match(adminLayoutTemplate, /<details class="admin-shell-more"/);
+});
+
 test('i tab paziente aggiornano selezione e pannello visibile', () => {
     assert.match(patientTabsScript, /setAttribute\('aria-selected'/);
     assert.match(patientTabsScript, /panel\.hidden = !active/);

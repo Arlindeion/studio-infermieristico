@@ -43,6 +43,8 @@ document.addEventListener('DOMContentLoaded', function() {
             ...Object.fromEntries(Object.entries(hashPerPannello).map(([panel, hash]) => [hash, panel])),
             '#admin-percorsi-accompagnamento': 'corsi',
             '#admin-persone': 'pazienti',
+            '#admin-new-appointment-form': 'agenda',
+            '#admin-new-activity-form': 'attivita',
         };
         const haRicerca = new URLSearchParams(window.location.search).has('q');
         const pannelloIniziale = pannelliPerHash[window.location.hash] || (haRicerca ? 'pazienti' : (new URLSearchParams(window.location.search).has('course_section') ? 'corsi' : 'agenda'));

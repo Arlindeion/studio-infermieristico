@@ -6008,8 +6008,10 @@ def test_admin_espone_le_sezioni_operative_richieste(client):
     resp = client.get('/admin')
 
     assert resp.status_code == 200
-    for etichetta in ['Agenda', 'Richieste', 'Corsi', 'Pazienti', 'Attività', 'Errori', 'Impostazioni']:
+    for etichetta in ['Agenda', 'Corsi', 'Nuovo appuntamento', 'Nuovo corso', 'Nuova attività', 'Pazienti', 'Altre sezioni']:
         assert f'<span>{etichetta}</span>' in resp.text
+    assert 'Richieste' in resp.text
+    assert 'Archivio appuntamenti' in resp.text
     assert '<span>Persone</span>' not in resp.text
     assert 'id="admin-pazienti"' in resp.text
     assert 'Nuove richieste in attesa' in resp.text

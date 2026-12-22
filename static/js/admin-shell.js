@@ -9,6 +9,10 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     window.addEventListener('hashchange', routeLegacyBirthSection);
     if (routeLegacyBirthSection()) return;
+    const appointmentForm = document.getElementById('admin-new-appointment-form');
+    if (appointmentForm && window.location.hash === '#admin-new-appointment-form') {
+        appointmentForm.closest('details')?.setAttribute('open', '');
+    }
     const navigation = document.querySelector('.admin-shell-nav');
     if (!navigation) return;
 
