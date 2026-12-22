@@ -488,3 +488,7 @@ Verificati schede, catalogo, moduli, condizioni per attività, riepiloghi ed ema
 Capienze pubbliche, quote e acconti restano definiti in `course_catalog.py`. I testi riportano capienze, saldi singolo/coppia, termini del questionario e funzionamento dell’invito di recupero, compreso il primo invio riuscito e il recupero unico. Le conferme amministrative con quota registrata indicano il saldo residuo; lo svezzamento conserva il riepilogo della composizione attuale. Le copie delle condizioni già accettate e il testo delle pratiche storiche restano legati alla rispettiva versione.
 
 Per gli altri laboratori configurabili, le istruzioni amministrative distinguono i campi per edizione dal listino dei corsi. Il motivo di eccezione di capienza segue le regole del corso, con gli otto bambini dello svezzamento e i posti famiglia dell’open day come limiti dedicati. Programma e testi editoriali di Baby First Aid restano da finalizzare con Selene come già previsto; il listino e le regole economiche sono confermati.
+
+## Tono della pagina di accompagnamento alla nascita · 22 dicembre 2026
+
+La pagina del corso riprende il tono diretto della homepage: frasi semplici, domande e gesti concreti, con l’open day come primo passo per conoscere équipe e percorso. Restano invariati contenuti professionali, articolazione 9+1 del sito completo, collaborazioni, testimonianze e passaggio successivo all’iscrizione privata.
