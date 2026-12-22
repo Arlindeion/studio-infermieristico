@@ -2010,8 +2010,14 @@ def test_testi_pubblici_mantengono_il_tu_senza_passare_al_voi(client):
     for route in routes:
         resp = client.get(route)
         assert resp.status_code == 200
+        testo_editoriale = resp.text
+        if route == '/':
+            origami = re.search(r'<aside class="home-birth-origami".*?</aside>', resp.text, re.DOTALL)
+            assert origami is not None
+            assert 'al vostro bambino' in origami.group(0)
+            testo_editoriale = resp.text.replace(origami.group(0), '')
         for plural_form in ('vostra', 'vostre', 'vostro', 'vostri'):
-            assert re.search(rf'\b{plural_form}\b', resp.text, re.IGNORECASE) is None
+            assert re.search(rf'\b{plural_form}\b', testo_editoriale, re.IGNORECASE) is None
 
     chi_sono = client.get('/chi-sono')
     assert 'Ti aiuto a leggere la situazione della tua famiglia' in chi_sono.text
@@ -2138,8 +2144,8 @@ def test_pagina_accompagnamento_presenta_percorso_ed_equipe(client):
     assert '9+1 incontri' in resp.text
     assert '>8 + 1<' not in resp.text
     assert '>9 + 1<' in resp.text
-    assert 'tra cui un incontro con Libreria Origami' in resp.text
-    assert 'decimo appuntamento presso Farmacia Russo' in resp.text
+    assert 'compreso quello con Piccola Libreria Origami' in resp.text
+    assert 'un appuntamento in più da Farmacia Russo' in resp.text
     assert 'Con l’ostetrica' in resp.text
     assert 'Con la psicologa' in resp.text
     assert 'Con l’osteopata' in resp.text
@@ -2149,12 +2155,12 @@ def test_pagina_accompagnamento_presenta_percorso_ed_equipe(client):
     assert 'data-conversion="accompagnamento_open_day_hero"' in resp.text
     assert 'Scopri l’open day' in resp.text
     assert 'data-conversion="sticky_prima_della_nascita"' in resp.text
-    assert 'In collaborazione con Libreria Origami e Farmacia Russo' in resp.text
-    assert 'Farmacia Russo ospita il decimo appuntamento in farmacia' in resp.text
+    assert 'Un percorso fatto insieme a Piccola Libreria Origami e Farmacia Russo' in resp.text
+    assert 'Farmacia Russo ospita l’appuntamento in più del percorso.' in resp.text
     assert 'logo-farmacia-russo.png' in resp.text
     assert 'href="https://farmaciarussodomenico.it/"' in resp.text
     assert 'aria-label="Visita il sito della Farmacia Russo"' in resp.text
-    assert 'Molto formativo grazie alle esperienze pratiche condivise dai professionisti' in resp.text
+    assert 'Il percorso di accompagnamento alla nascita è stato davvero ben strutturato e utile.' in resp.text
     assert resp.text.count('<h1>') == 1
 
 
