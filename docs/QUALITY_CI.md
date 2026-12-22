@@ -23,6 +23,19 @@ responsabile e scadenza; per un segreto reale revocare/ruotare prima di bonifica
 La protezione del branch e il deploy manuale restano decisioni operative separate:
 la presenza di un workflow non rende automaticamente obbligatori i check su GitHub.
 
+## Pillow e CVE-2026-137940
+
+Il 22 dicembre 2026 la versione stabile 13.0.0 è ancora interessata da
+[CVE-2026-137940](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9).
+`requirements.txt` fissa temporaneamente l'archivio della
+[correzione ufficiale](https://github.com/python-pillow/Pillow/commit/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08)
+con SHA-256. La build si identifica come 13.1.0.dev0 e non è pubblicata su PyPI.
+Per questo `pip-audit` interroga OSV in modalità stretta per tutte le dipendenze.
+Non ci sono esclusioni. L'assenza di segnalazioni per una versione di sviluppo
+non prova la correzione, che va verificata sulla revisione sorgente.
+Alla prima release stabile corretta tornare ai pacchetti PyPI, aggiornare il minimo
+e ripetere audit, test di caricamento immagini e generazione PDF.
+
 ## Copertura complessiva
 
 Il gate globale confronta i conteggi interi prima dell’arrotondamento.

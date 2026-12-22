@@ -304,7 +304,7 @@
         {% endif %}
         </div>
         <aside class="admin-agenda-tools">
-            <details class="admin-surface" id="admin-new-appointment"><summary>Nuovo appuntamento</summary>
+            <details class="admin-surface"><summary>Nuovo appuntamento</summary>
                 <form class="admin-form-stack" id="admin-new-appointment-form" method="post" action="{{ url_for('aggiungi_appuntamento_admin') }}">
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="confirm_missing_contacts" value="0">

@@ -125,7 +125,8 @@ def main(argv=None):
             return bandit_gate(read_result(result), result.returncode)
         if args.check == "audit":
             result = run_tool([sys.executable, "-m", "pip_audit", "-r", "requirements.txt",
-                               "--strict", "--progress-spinner", "off", "-f", "json"])
+                               "--strict", "--vulnerability-service", "osv",
+                               "--progress-spinner", "off", "-f", "json"])
             return audit_gate(read_result(result), result.returncode)
         if args.check == "coverage":
             if args.report is None:

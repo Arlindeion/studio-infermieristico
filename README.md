@@ -21,6 +21,13 @@ Il riferimento per la vetrina pubblica è `main`. Sul ramo `codex/sito-completo`
 
 ## Avvio locale
 
+Pillow viene temporaneamente compilata dai sorgenti per [CVE-2026-137940](docs/QUALITY_CI.md#pillow-e-cve-2026-137940).
+Prima di installare i requisiti servono un compilatore C, gli header Python e le librerie
+di sviluppo JPEG, zlib e WebP. Su macOS con gli strumenti da riga di comando di Xcode
+installare `brew install jpeg-turbo webp`. Su Debian/Ubuntu usare `build-essential`,
+`python3-dev`, `libjpeg-dev`, `zlib1g-dev` e `libwebp-dev`. Su Windows seguire le
+[istruzioni di compilazione di Pillow](https://pillow.readthedocs.io/en/stable/installation/building-from-source.html#windows).
+
 ### macOS e Linux
 
 ```bash
