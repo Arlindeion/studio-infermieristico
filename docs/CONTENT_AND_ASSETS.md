@@ -492,3 +492,7 @@ Per gli altri laboratori configurabili, le istruzioni amministrative distinguono
 ## Tono della pagina di accompagnamento alla nascita · 22 dicembre 2026
 
 La pagina del corso riprende il tono diretto della homepage: frasi semplici, domande e gesti concreti, con l’open day come primo passo per conoscere équipe e percorso. Restano invariati contenuti professionali, articolazione 9+1 del sito completo, collaborazioni, testimonianze e passaggio successivo all’iscrizione privata.
+
+La recensione singola è stata sostituita localmente con sei estratti anonimi dal questionario, selezionati tra le risposte che autorizzano l’uso della testimonianza. La sezione consente navigazione manuale e rotazione automatica con pausa; sospende il cambio mentre è in uso e non parte con la preferenza di movimento ridotto.
+
+La presentazione delle collaborazioni è stata aggiornata per descrivere in modo concreto l’incontro con Piccola Libreria Origami e il reparto infanzia di Farmacia Russo, mantenendo l’incontro aggiuntivo presso la farmacia.

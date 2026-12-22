@@ -52,7 +52,7 @@
     {% elif page_endpoint in ['consulenze_online', 'prenota_call_sonno', 'conferma_call_sonno', 'offerta_sonno', 'questionario_sonno', 'nexi_sandbox.result', 'nexi_checkout.result', 'paypal_sleep_sandbox.checkout', 'sleep_withdrawal.form', 'sleep_withdrawal.receipt', 'sleep_withdrawal.admin'] %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/consulenza.css') }}?v=4.7">
     {% elif page_endpoint == 'prima_della_nascita' %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/accompagnamento.css') }}?v=1.1">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/accompagnamento.css') }}?v=1.2">
     {% elif page_endpoint == 'iscrizione_corso' and corso_tipo == 'laboratorio-infanzia' %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/laboratori.css') }}?v=1.0">
     {% elif page_endpoint in ['prestazioni', 'prenota'] %}

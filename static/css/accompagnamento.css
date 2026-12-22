@@ -230,11 +230,52 @@
     text-align: left;
 }
 
+.birth-course__testimonials {
+    margin: clamp(3.5rem, 8vw, 6.5rem) auto 0;
+    max-width: 980px;
+}
+
+.birth-course__testimonials-heading {
+    margin-bottom: 1.5rem;
+}
+
+.birth-course__testimonials-heading h2 {
+    color: var(--verde-scuro);
+    font-size: clamp(1.9rem, 4vw, 2.8rem);
+    line-height: 1.1;
+    margin: 0;
+    max-width: 22ch;
+}
+
+.birth-course__testimonial-stage {
+    min-height: 13rem;
+}
+
 .birth-course__testimonial {
     border-left: 5px solid var(--rosso-cuore);
-    margin: clamp(3.5rem, 8vw, 6.5rem) auto 0;
+    margin: 0 auto;
     max-width: 900px;
     padding: 0.75rem 0 0.75rem clamp(1.2rem, 3vw, 2.4rem);
+}
+
+.birth-course__testimonial[hidden] {
+    display: none;
+}
+
+.birth-course__testimonial.is-entering {
+    animation: birth-testimonial-enter 0.38s ease-out both;
+}
+
+@keyframes birth-testimonial-enter {
+    from {
+        opacity: 0;
+        transform: translateX(0.65rem);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
 }
 
 .birth-course__testimonial blockquote {
@@ -242,12 +283,41 @@
     font-family: var(--font-display);
     font-size: clamp(1.25rem, 2.4vw, 1.8rem);
     line-height: 1.45;
+    margin: 0;
 }
 
 .birth-course__testimonial figcaption {
     color: var(--grigio);
     font-size: 0.78rem;
     margin-top: 0.8rem;
+}
+
+.birth-course__testimonial-controls {
+    align-items: center;
+    display: none;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    justify-content: center;
+    margin: 1.5rem auto 0;
+    max-width: 900px;
+}
+
+.birth-course__testimonials.is-enhanced .birth-course__testimonial-controls {
+    display: flex;
+}
+
+.birth-course__testimonial-controls p {
+    color: var(--grigio);
+    font-size: 0.88rem;
+    margin: 0 0.25rem;
+    min-width: 7rem;
+    text-align: center;
+}
+
+.birth-course__testimonial-controls .btn {
+    font-size: 0.9rem;
+    min-height: 44px;
+    padding: 0.7rem 1rem;
 }
 
 .birth-course__cta h2 {
@@ -426,6 +496,19 @@
         padding: 1.25rem;
     }
 
+    .birth-course__testimonial-controls {
+        gap: 0.6rem;
+    }
+
+    .birth-course__testimonial-controls p {
+        flex-basis: 100%;
+        order: -1;
+    }
+
+    .birth-course__testimonial-controls .btn {
+        flex: 1 1 8rem;
+    }
+
     .birth-course__cta {
         margin-top: 2rem;
     }
@@ -476,5 +559,9 @@
 @media (prefers-reduced-motion: reduce) {
     .birth-course__partner-link {
         transition: none;
+    }
+
+    .birth-course__testimonial.is-entering {
+        animation: none;
     }
 }

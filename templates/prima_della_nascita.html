@@ -81,10 +81,44 @@
         </article>
     </section>
 
-    <figure class="birth-course__testimonial">
-        <blockquote>“Molto formativo grazie alle esperienze pratiche condivise dai professionisti, in un clima leggero, coinvolgente e divertente.”</blockquote>
-        <figcaption>Testimonianza anonima · corso di accompagnamento alla nascita</figcaption>
-    </figure>
+    <section class="birth-course__testimonials" data-testimonial-carousel aria-labelledby="birth-course-testimonials-title" aria-roledescription="carosello">
+        <div class="birth-course__testimonials-heading">
+            <p class="eyebrow">Le parole di chi ha partecipato</p>
+            <h2 id="birth-course-testimonials-title">Esperienze diverse, un percorso condiviso.</h2>
+        </div>
+        <div class="birth-course__testimonial-stage" aria-live="off">
+            <figure class="birth-course__testimonial" data-testimonial-slide role="group" aria-roledescription="diapositiva" aria-label="Recensione 1 di 6">
+                <blockquote>«Il percorso di accompagnamento alla nascita è stato davvero ben strutturato e utile. […] Anche i futuri papà sono stati inclusi e partecipi, sentendosi parte integrante del percorso.»</blockquote>
+                <figcaption>Testimonianza anonima · corso di accompagnamento alla nascita</figcaption>
+            </figure>
+            <figure class="birth-course__testimonial" data-testimonial-slide role="group" aria-roledescription="diapositiva" aria-label="Recensione 2 di 6" hidden>
+                <blockquote>«Consiglio vivamente questo corso non solo per la preparazione al parto, ma soprattutto per gli utilissimi moduli dedicati all’allattamento e alle prime cure del neonato. Gli incontri ci hanno fornito strumenti concreti per gestire i primi giorni a casa con il bambino.»</blockquote>
+                <figcaption>Testimonianza anonima · corso di accompagnamento alla nascita</figcaption>
+            </figure>
+            <figure class="birth-course__testimonial" data-testimonial-slide role="group" aria-roledescription="diapositiva" aria-label="Recensione 3 di 6" hidden>
+                <blockquote>«Un percorso panoramico ed esplorativo che offre una buona visione d’insieme e permette di avvicinarsi a diversi temi in modo semplice. Gli incontri sono chiari e molto coinvolgenti.»</blockquote>
+                <figcaption>Testimonianza anonima · corso di accompagnamento alla nascita</figcaption>
+            </figure>
+            <figure class="birth-course__testimonial" data-testimonial-slide role="group" aria-roledescription="diapositiva" aria-label="Recensione 4 di 6" hidden>
+                <blockquote>«Il corso è stato un momento di condivisione, tra professionisti e futuri genitori. […] Non ci siamo sentiti soli, ho capito che spesso le paure sono condivise.»</blockquote>
+                <figcaption>Testimonianza anonima · corso di accompagnamento alla nascita</figcaption>
+            </figure>
+            <figure class="birth-course__testimonial" data-testimonial-slide role="group" aria-roledescription="diapositiva" aria-label="Recensione 5 di 6" hidden>
+                <blockquote>«Il corso di accompagnamento alla nascita per noi è stato fondamentale per essere più consapevoli di quello che accade e che avverrà nei prossimi mesi. […] I professionisti del corso sono molto empatici, competenti, ma soprattutto disponibili a ogni domanda o dubbio, senza giudicare e accogliendo ogni emozione.»</blockquote>
+                <figcaption>Testimonianza anonima · corso di accompagnamento alla nascita</figcaption>
+            </figure>
+            <figure class="birth-course__testimonial" data-testimonial-slide role="group" aria-roledescription="diapositiva" aria-label="Recensione 6 di 6" hidden>
+                <blockquote>«Abbiamo trovato una squadra di professionisti pronti a chiarire ogni nostro dubbio e domanda. Selene, la proprietaria, è molto gentile e disponibile: ti fa sentire a tuo agio, creando un ambiente scherzoso e tranquillo.»</blockquote>
+                <figcaption>Testimonianza anonima · corso di accompagnamento alla nascita</figcaption>
+            </figure>
+        </div>
+        <div class="birth-course__testimonial-controls" role="group" aria-label="Controlli recensioni">
+            <button type="button" class="btn btn-linea" data-testimonial-previous aria-label="Mostra la recensione precedente">Precedente</button>
+            <p data-testimonial-position aria-live="off" aria-atomic="true">Recensione 1 di 6</p>
+            <button type="button" class="btn btn-linea" data-testimonial-toggle>Metti in pausa</button>
+            <button type="button" class="btn btn-linea" data-testimonial-next aria-label="Mostra la recensione successiva">Successiva</button>
+        </div>
+    </section>
 
     <section class="cta birth-course__cta">
         <p class="eyebrow">Il primo passo</p>
@@ -97,7 +131,7 @@
         <div class="birth-course__partner-copy">
             <p class="eyebrow">Collaborazione territoriale</p>
             <h2 id="birth-course-partner-title">Un percorso fatto insieme a {{ 'Farmacia Russo' if showcase_mode else 'Piccola Libreria Origami e Farmacia Russo' }}</h2>
-            <p>{% if showcase_mode %}La Farmacia Russo collabora alla realizzazione del corso.{% else %}Piccola Libreria Origami porta le storie in uno degli incontri. Farmacia Russo ospita l’appuntamento in più del percorso.{% endif %}</p>
+            <p>{% if showcase_mode %}La Farmacia Russo collabora alla realizzazione del corso.{% else %}In uno degli incontri sfoglieremo albi illustrati con Giulia e Nicola della Piccola Libreria Origami e parleremo delle prime storie da condividere con il tuo bambino. Farmacia Russo ospita l’appuntamento in più del percorso.{% endif %}</p>
         </div>
         {% if not showcase_mode %}
         <article class="birth-course__partner-row" aria-labelledby="birth-origami-title">
@@ -112,7 +146,7 @@
         <article class="birth-course__partner-row" aria-labelledby="birth-pharmacy-title">
             <div class="birth-course__partner-copy">
                 <h3 id="birth-pharmacy-title">Farmacia Russo</h3>
-                <p>Dal 1987, Farmacia Russo è una farmacia di famiglia attenta all’accoglienza e al consiglio. Accanto ai servizi della farmacia, dedica uno spazio all’infanzia e ospita l’appuntamento in più del percorso.</p>
+                <p>Dal 1987, Farmacia Russo è una farmacia di famiglia attenta all’accoglienza e al consiglio. In farmacia trovi anche un reparto dedicato all’infanzia. Qui si svolge l’appuntamento in più del percorso.</p>
             </div>
             <a href="https://farmaciarussodomenico.it/" class="birth-course__partner-link" target="_blank" rel="noopener noreferrer" aria-label="Visita il sito della Farmacia Russo">
                 <img src="{{ url_for('static', filename='img/logo-farmacia-russo.png') }}" alt="Farmacia Russo" width="360" height="100" loading="lazy">
@@ -125,4 +159,5 @@
         {% endif %}
     </aside>
 </section>
+<script src="{{ url_for('static', filename='js/birth-testimonials.js') }}?v=1.0" defer></script>
 {% endblock %}
