@@ -7308,8 +7308,8 @@ def test_homepage_ha_gerarchia_commerciale_e_seo(client):
     assert '<meta property="og:title"' in resp.text
     assert '"@type": "MedicalBusiness"' in resp.text
     assert 'class="btn-prenota"' not in resp.text
-    assert '<behold-widget' not in resp.text
-    assert 'behold-widget.js' not in resp.text
+    assert '<behold-widget feed-id="kyzqTRnF2F6aeX6HaeUS"></behold-widget>' in resp.text
+    assert 'behold-widget.js' in resp.text
     assert resp.text.index('class="home-instagram"') < resp.text.index('class="home-final-cta"')
     assert resp.text.index('class="home-final-cta"') < resp.text.index('class="home-clinical-band"')
     assert 'class="home-final-choice home-final-choice--courses"' in resp.text

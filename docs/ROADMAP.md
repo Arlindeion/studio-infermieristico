@@ -1,5 +1,11 @@
 # Roadmap di sviluppo e pubblicazione
 
+## Ripristino del feed Behold — 22 dicembre 2026
+
+Ripristinato il widget Behold della homepage con il feed configurato in
+precedenza. Gli iframe Google Maps restano rimossi e la mappa continua ad
+aprirsi tramite i collegamenti espliciti. Decisione D-168.
+
 ## Condizioni sonno e scelta di avvio — versione locale del 21 dicembre
 
 La scelta di avvio è raccolta nel questionario, con due opzioni esplicite prima

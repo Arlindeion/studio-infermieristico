@@ -1464,3 +1464,11 @@ sovrascritte. Il vincolo richiesto dal committente per ogni futura modifica è
 documentato in [SLEEP_TERMS.md](SLEEP_TERMS.md), fonte della procedura operativa.
 Supera gli stati provvisori di D-166 su PDF, scelta e rinvio della copia.
 Nessuna attivazione di gateway, migrazione operativa o pubblicazione implicita.
+
+## D-168 — Ripristino del feed Behold nella homepage
+
+- Data: 22 dicembre 2026.
+- Decisione: ripristinare il widget Behold con feed ID `kyzqTRnF2F6aeX6HaeUS` e il loader già presente nel progetto.
+- Motivo: il committente richiede di nuovo il feed Instagram aggiornato nella homepage.
+- Conseguenze: Behold si connette al caricamento della homepage secondo la configurazione originale. I collegamenti esterni a Google Maps restano volontari; gli iframe Maps rimangono rimossi.
+- Aggiornamento: supera per il feed Behold la rimozione dei caricamenti automatici descritta il 13 dicembre nella roadmap. La configurazione e gli altri servizi facoltativi non cambiano.
