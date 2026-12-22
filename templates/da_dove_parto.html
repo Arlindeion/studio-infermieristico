@@ -7,7 +7,7 @@
     <div class="orientation-heading">
         <p class="eyebrow">Orientamento in due passaggi</p>
         <h1>Da dove parto?</h1>
-        <p class="sottotitolo">Scegli il contesto più vicino a ciò che cerchi. Non è una valutazione clinica e le risposte non vengono salvate né inviate.</p>
+        <p class="sottotitolo">Rispondi a una o due domande per trovare la pagina che ti serve. Non è una valutazione clinica. Le risposte non vengono salvate né inviate.</p>
     </div>
 
     <div class="orientation-shell">
@@ -16,17 +16,17 @@
         <div class="orientation-stage" data-quiz-stage>
 
         <section class="orientation-question orientation-panel is-active" data-quiz-step="start" aria-labelledby="quiz-question-start">
-            <h2 id="quiz-question-start" tabindex="-1">Per chi stai cercando?</h2>
+            <h2 id="quiz-question-start" tabindex="-1">Cosa stai cercando?</h2>
             <div class="orientation-options">
-                <button type="button" data-quiz-next="famiglia"><span>Famiglia o caregiver</span><small>Per un bambino o per chi se ne prende cura</small></button>
-                <button type="button" data-quiz-result="nascita"><span>Gravidanza e nascita</span><small>Per prepararsi insieme prima dell’arrivo</small></button>
+                <button type="button" data-quiz-next="famiglia"><span>Un aiuto per la famiglia</span><small>Per un bambino o per chi se ne prende cura</small></button>
+                <button type="button" data-quiz-result="nascita"><span>Gravidanza e nascita</span><small>Per prepararsi al parto e ai primi giorni a casa</small></button>
                 <button type="button" data-quiz-result="prestazioni"><span>Per me</span><small>Per una prestazione infermieristica in studio</small></button>
-                <button type="button" data-quiz-result="azienda"><span>Azienda o gruppo</span><small>Per organizzare una formazione riservata</small></button>
+                <button type="button" data-quiz-result="azienda"><span>Azienda o gruppo</span><small>Per organizzare un corso riservato</small></button>
             </div>
         </section>
 
         <section class="orientation-question orientation-panel" data-quiz-step="famiglia" aria-labelledby="quiz-question-family" hidden>
-            <h2 id="quiz-question-family" tabindex="-1">Qual è il bisogno più vicino a questo momento?</h2>
+            <h2 id="quiz-question-family" tabindex="-1">Di cosa vorresti saperne di più?</h2>
             <div class="orientation-options">
                 <button type="button" data-quiz-result="sicurezza"><span>Sicurezza e primo intervento</span><small>Disostruzione pediatrica, tagli sicuri o BLSD</small></button>
                 <button type="button" data-quiz-result="sonno"><span>Consulenza del sonno</span><small>Risvegli, sonnellini e addormentamento</small></button>
@@ -37,7 +37,7 @@
         </section>
 
         <section class="orientation-result orientation-panel" data-quiz-result-panel aria-live="polite" hidden>
-            <p class="eyebrow">Il punto di partenza suggerito</p>
+            <p class="eyebrow">Puoi iniziare da qui</p>
             <h2 data-result-title></h2>
             <p data-result-copy></p>
             <a class="btn" href="#" data-result-link>Apri il percorso</a>
@@ -60,7 +60,7 @@
             <a href="{{ url_for('iscrizione_corsi') }}"><strong>Corsi</strong><span>In presenza, con attività pratiche</span></a>
             <a href="{{ url_for('consulenze_online') }}"><strong>Consulenza del sonno</strong><span>Primo confronto online</span></a>
             <a href="{{ url_for('prestazioni') }}"><strong>Prestazioni</strong><span>Assistenza infermieristica in studio</span></a>
-            <a href="{{ url_for('richiesta_azienda') }}"><strong>Aziende e gruppi</strong><span>Richiesta organizzativa dedicata</span></a>
+            <a href="{{ url_for('richiesta_azienda') }}"><strong>Aziende e gruppi</strong><span>Organizza un corso per il tuo gruppo</span></a>
         </div>
     </aside>
 </section>

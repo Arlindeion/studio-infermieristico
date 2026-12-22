@@ -8,16 +8,16 @@
         <header class="course-interest-intro">
             <p class="eyebrow">Prossime date</p>
             <h1>Quale corso ti interessa?</h1>
-            <p>Lascia i tuoi dati e scegli una tematica. Ti ricontatterò quando sarà disponibile una nuova data.</p>
+            <p>Scegli il corso e lasciami i tuoi recapiti. Ti avviserò appena ci sarà una nuova data.</p>
         </header>
 
         {% from '_course_interest_form.html' import course_interest_form with context %}
         {{ course_interest_form(form_data, topics) }}
 
         <ol class="course-interest-steps" aria-label="Cosa succede dopo l'invio">
-            <li><span>1</span><p><strong>Ricevo la richiesta</strong><small>La troverò tra i ricontatti da gestire.</small></p></li>
-            <li><span>2</span><p><strong>Si apre una nuova data</strong><small>Verifico che corrisponda alla tematica indicata.</small></p></li>
-            <li><span>3</span><p><strong>Ti contatto</strong><small>Potrai valutare la data prima di iscriverti.</small></p></li>
+            <li><span>1</span><p><strong>Indica il corso</strong><small>Puoi anche dirmi quali giorni preferisci.</small></p></li>
+            <li><span>2</span><p><strong>Ricevi un avviso</strong><small>Ti scriverò o ti chiamerò quando avremo la data.</small></p></li>
+            <li><span>3</span><p><strong>Decidi se partecipare</strong><small>Se la data ti va bene, potrai chiedere di iscriverti.</small></p></li>
         </ol>
     </div>
 </section>

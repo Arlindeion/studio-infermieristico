@@ -769,7 +769,7 @@ def test_prenotazione_call_sonno_blocca_subito_lo_slot(client, monkeypatch):
         response = client.post('/prenota-call-sonno', data=dati, follow_redirects=True)
 
     assert response.status_code == 200
-    assert 'Lo slot è riservato provvisoriamente' in response.text
+    assert 'Ti ho riservato l’orario in attesa di conferma.' in response.text
     assert 'La call non è ancora confermata' in response.text
     assert lock_calls == [(dati['data'], '09:00', app_module.BLOCCO_CALL_SONNO_MINUTI)]
     with flask_app.app_context():
@@ -2020,8 +2020,8 @@ def test_testi_pubblici_mantengono_il_tu_senza_passare_al_voi(client):
             assert re.search(rf'\b{plural_form}\b', testo_editoriale, re.IGNORECASE) is None
 
     chi_sono = client.get('/chi-sono')
-    assert 'Ti aiuto a leggere la situazione della tua famiglia' in chi_sono.text
-    assert 'la sicurezza e la vita di ogni giorno' in chi_sono.text
+    assert 'Ti chiedo come vanno le cose a casa' in chi_sono.text
+    assert 'cosa puoi fare in sicurezza, tenendo conto dell’età del tuo bambino' in chi_sono.text
     assert 'Da dove vuoi iniziare?' in chi_sono.text
     assert 'data-conversion="chi_sono_corsi"' in chi_sono.text
     assert 'data-conversion="chi_sono_sonno"' in chi_sono.text
@@ -2116,7 +2116,7 @@ def test_pagina_disostruzione_presenta_contenuti_e_foto_del_corso(client):
     assert 'Selene nello studio' not in resp.text
     assert 'Per approfondire:' not in resp.text
     assert 'href="#richiesta-ricontatto"' in resp.text
-    assert 'data-conversion="corso_disostruzione_modulo">Lascia il tuo interesse</a>' in resp.text
+    assert 'data-conversion="corso_disostruzione_modulo">Avvisami sulle nuove date</a>' in resp.text
     assert resp.text.count('<h1>') == 1
 
 
@@ -2977,7 +2977,7 @@ def test_conferma_interesse_corsi_chiarisce_che_non_e_iscrizione(client):
 
     assert resp.status_code == 200
     assert resp.text.count('<h1') == 1
-    assert 'Potrai valutarla prima di decidere se richiedere l’iscrizione.' in resp.text
+    assert 'L’avviso non ti iscrive al corso. Deciderai tu se partecipare.' in resp.text
     assert '<meta name="robots" content="noindex,nofollow">' in resp.text
     assert 'data-conversion="course_interest_confirmation_home"' in resp.text
 
@@ -2985,7 +2985,7 @@ def test_conferma_interesse_corsi_chiarisce_che_non_e_iscrizione(client):
 def test_accompagnamento_senza_date_collega_callout_a_modulo_ricontatto(client):
     resp = client.get('/iscrizione-corsi/accompagnamento-nascita')
     assert resp.status_code == 200
-    assert 'Vuoi ricevere un avviso quando apre il prossimo open day?' in resp.text
+    assert 'Vuoi sapere quando si terrà il prossimo open day?' in resp.text
     assert 'href="#richiesta-ricontatto"' in resp.text
     assert 'id="richiesta-ricontatto"' in resp.text
     assert 'Modulo di ricontatto' in resp.text
@@ -7315,7 +7315,7 @@ def test_homepage_ha_gerarchia_commerciale_e_seo(client):
     assert 'class="home-final-choice home-final-choice--courses"' in resp.text
     assert 'class="home-final-choice home-final-choice--sleep"' in resp.text
     assert 'class="home-final-detail"' in resp.text
-    assert 'Scegli il prossimo passo, in base a ciò che ti serve adesso.' in resp.text
+    assert 'Da dove vuoi iniziare?' in resp.text
     assert 'home-birth-shell' in resp.text
     assert 'class="home-team-signature"' in resp.text
     assert 'Cinque professionisti nello stesso percorso' in resp.text
@@ -7408,7 +7408,7 @@ def test_quiz_da_dove_parto_orienta_senza_raccogliere_dati(client):
     assert 'data-orientation-quiz' in response.text
     assert 'data-quiz-stage' in response.text
     assert response.text.count('orientation-panel') == 3
-    assert 'js/da-dove-parto.js?v=1.2' in response.text
+    assert 'js/da-dove-parto.js?v=1.3' in response.text
     assert '/aziende-e-gruppi' in response.text
     assert 'js/da-dove-parto.js' in response.text
     assert '<form' not in response.text

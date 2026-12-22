@@ -56,12 +56,12 @@
         <div class="home-hero-copy" data-home-parallax-copy>
             <p class="eyebrow">Per genitori, bambini e chi se ne prende cura</p>
             <h1 id="home-title">Corsi per genitori a Montesilvano e consulenza del sonno infantile</h1>
-            <p class="home-hero-lead">Corsi pratici a Montesilvano e consulenza sul sonno, in studio oppure online in tutta Italia. Partiamo dai dubbi che pesano di più e li trasformiamo in indicazioni da usare nella vita di ogni giorno.</p>
+            <p class="home-hero-lead">Nei corsi in studio fai pratica con me, dal primo bagnetto alle manovre di disostruzione pediatrica. Per il sonno del tuo bambino possiamo incontrarci a Montesilvano oppure online in tutta Italia.</p>
             <div class="home-actions" aria-label="Azioni principali">
                 <a href="/iscrizione-corsi" class="btn" data-conversion="home_hero_corsi">Scopri i corsi</a>
-                <a href="{{ url_for('consulenze_online', _anchor='interesse') if showcase_mode else url_for('prenota_call_sonno') }}" class="btn btn-linea" data-conversion="home_hero_call_sonno">{{ 'Lascia il tuo interesse' if showcase_mode else 'Scegli l’orario della call' }}</a>
+                <a href="{{ url_for('consulenze_online', _anchor='interesse') if showcase_mode else url_for('prenota_call_sonno') }}" class="btn btn-linea" data-conversion="home_hero_call_sonno">{{ 'Chiedi informazioni sul sonno' if showcase_mode else 'Scegli l’orario della call' }}</a>
             </div>
-            <p class="home-hero-note">La call dura circa 20 minuti e serve a capire se la consulenza è davvero il passo adatto.</p>
+            <p class="home-hero-note">La prima call sul sonno è gratuita. In circa 20 minuti capiamo insieme se la consulenza può aiutarti.</p>
         </div>
 
         <div class="home-hero-media" data-home-parallax-media role="img" aria-label="Selene Campetta, infermiera e consulente del sonno infantile, con un cuore anatomico lavorato a uncinetto">
@@ -93,7 +93,7 @@
             <div class="home-feature-copy" data-scene-motion="right">
                 <p class="eyebrow">Corsi pratici in presenza · Montesilvano</p>
                 <h2 id="home-courses-title">Sapere cosa fare nei momenti che contano.</h2>
-                <p>Incontri concreti per fare domande, provare i gesti e capire quando è il momento di chiedere aiuto.</p>
+                <p>Puoi vedere come si fa, provare con la mia guida e chiedermi di ripetere i passaggi che ti sembrano più difficili.</p>
                 <div class="home-course-families" aria-label="Famiglie di corsi">
                     <section class="home-course-family" aria-labelledby="home-course-family-safety">
                         <h3 id="home-course-family-safety">Sicurezza</h3>
@@ -115,7 +115,7 @@
                 {% else %}
                 <div class="home-courses-next-step">
                     <span>Nuove date in preparazione.</span>
-                    <a href="{{ url_for('course_interest') }}" class="btn" data-conversion="home_date_interesse">Lascia il tuo interesse</a>
+                    <a href="{{ url_for('course_interest') }}" class="btn" data-conversion="home_date_interesse">Avvisami sulle nuove date</a>
                 </div>
                 {% endif %}
             </div>
@@ -128,12 +128,12 @@
         <div class="home-feature-grid">
             <div class="home-feature-copy" data-scene-motion="left">
                 <p class="eyebrow">Consulenza del sonno · online in tutta Italia</p>
-                <h2 id="home-sleep-title">Leggiamo insieme risvegli, sonnellini e addormentamento.</h2>
-                <p>Osserviamo il quadro completo e costruiamo cambiamenti graduali, adatti al bambino e alla vita della tua famiglia, senza metodi rigidi.</p>
+                <h2 id="home-sleep-title">Quanto riesci a dormire la notte?</h2>
+                <p>Forse il tuo bambino prende sonno in pochi minuti, ma poi si sveglia ogni ora. Oppure la sera ci vuole tanto per farlo addormentare. Raccontami cosa succede e vediamo insieme cosa provare.</p>
                 <ul class="home-proof-list">
-                    <li><strong>Contesto</strong><span>Indicazioni adatte alla tua famiglia</span></li>
-                    <li><strong>Sicurezza</strong><span>Attenzione alle raccomandazioni sul sonno sicuro</span></li>
-                    <li><strong>Confini clinici</strong><span>Chiarezza su quando coinvolgere il pediatra</span></li>
+                    <li><strong>Abitudini</strong><span>Come si addormenta e cosa lo aiuta a riprendere sonno</span></li>
+                    <li><strong>Sonno sicuro</strong><span>Come preparare lo spazio in cui dorme</span></li>
+                    <li><strong>Salute</strong><span>Quando parlarne con il pediatra</span></li>
                 </ul>
                 <div class="home-actions">
                     <a href="{{ url_for('consulenze_online') }}#formule" class="btn" data-conversion="home_pilastro_sonno">Scopri la consulenza</a>
@@ -154,8 +154,8 @@
     <div class="home-scene-shell home-dates-shell">
         <div class="home-dates-copy" data-scene-motion="left">
             <p class="eyebrow">Prossime date</p>
-            <h2 id="home-dates-title">Trova l’incontro giusto o lascia il tuo interesse.</h2>
-            <p>Se un corso è pieno o non trovi il giorno adatto, il modulo conserva la richiesta e ti ricontatterò alla nuova apertura.</p>
+            <h2 id="home-dates-title">Quale data ti è comoda?</h2>
+            <p>Se il corso è al completo o le date non vanno bene per te, lasciami i tuoi recapiti. Ti avviserò appena ci sarà una nuova data.</p>
             <a href="/iscrizione-corsi" class="btn btn-secondaria" data-conversion="home_date_corsi">Vedi tutti i corsi</a>
         </div>
 
@@ -242,11 +242,11 @@
     <div class="home-scene-shell home-method-shell">
         <div class="home-method" data-scene-motion="left">
             <p class="eyebrow">Come lavoro</p>
-            <h2 id="home-method-title">Dai dubbi a un passo che puoi usare nella vita reale.</h2>
+            <h2 id="home-method-title">Cosa ti mette più in difficoltà?</h2>
             <ol class="home-method-sequence" data-home-focus="method-line">
-                <li><span>01</span><strong>Ascolto</strong><small>Partiamo da dubbi, routine e da ciò che hai già provato.</small></li>
-                <li><span>02</span><strong>Mettiamo ordine</strong><small>Chiariamo segnali, gesti e motivazioni.</small></li>
-                <li><span>03</span><strong>Scegliamo il passo</strong><small>Poche indicazioni, in un ordine possibile.</small></li>
+                <li><span>01</span><strong>Ti ascolto</strong><small>Mi racconti cosa succede e cosa hai già provato.</small></li>
+                <li><span>02</span><strong>Ne parliamo</strong><small>Ti spiego cosa osservare e perché.</small></li>
+                <li><span>03</span><strong>Decidiamo insieme</strong><small>Scegliamo una cosa da provare a casa, già da oggi.</small></li>
             </ol>
         </div>
 
@@ -280,15 +280,15 @@
 <section class="home-closing-scene" id="home-contatti" data-home-scene="contatti" aria-labelledby="home-final-title">
     <div class="home-scene-shell home-closing-shell">
         <header class="home-closing-intro" data-scene-motion="up">
-            <p class="eyebrow">Da dove vuoi iniziare?</p>
-            <h2 id="home-final-title">Scegli il prossimo passo, in base a ciò che ti serve adesso.</h2>
+            <p class="eyebrow">Corsi e consulenze</p>
+            <h2 id="home-final-title">Da dove vuoi iniziare?</h2>
         </header>
 
         <div class="home-final-cta" data-scene-motion="up" data-home-focus="final-choices">
             <article class="home-final-choice home-final-choice--courses">
                 <div class="home-final-choice__copy">
                     <p class="home-final-choice__kicker">In presenza · Montesilvano</p>
-                    <h3>Vuoi imparare gesti e strumenti da usare davvero?</h3>
+                    <h3>Quale corso ti interessa?</h3>
                     <p>Nei corsi osservi, provi e fai domande, con il tempo necessario per capire ogni passaggio.</p>
                     <a href="/iscrizione-corsi" class="btn" data-conversion="home_finale_corsi">Scopri i corsi</a>
                 </div>
@@ -301,8 +301,8 @@
                 <div class="home-final-choice__copy">
                     <p class="home-final-choice__kicker">Online in tutta Italia o in studio</p>
                     <h3>Vuoi capire meglio il sonno del tuo bambino?</h3>
-                    <p>Una breve call aiuta a chiarire la difficoltà e a capire se la consulenza è il passo adatto.</p>
-                    <a href="{{ url_for('consulenze_online', _anchor='interesse') if showcase_mode else url_for('prenota_call_sonno') }}" class="btn" data-conversion="home_finale_call_sonno">{{ 'Lascia il tuo interesse' if showcase_mode else 'Scegli l’orario della call' }}</a>
+                    <p>Durante la call gratuita mi racconti cosa ti preoccupa e ti spiego come potrei aiutarti.</p>
+                    <a href="{{ url_for('consulenze_online', _anchor='interesse') if showcase_mode else url_for('prenota_call_sonno') }}" class="btn" data-conversion="home_finale_call_sonno">{{ 'Chiedi informazioni sul sonno' if showcase_mode else 'Scegli l’orario della call' }}</a>
                 </div>
             </article>
         </div>

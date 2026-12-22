@@ -4244,7 +4244,7 @@ def invia_email_ricezione_call_sonno(call):
                 f'Data richiesta: {call.data}\n'
                 f'Orario richiesto: {call.ora}\n'
                 f'Durata indicativa: circa {DURATA_CALL_SONNO_MINUTI} minuti\n\n'
-                f'Lo slot è riservato provvisoriamente. Considera fissato l’appuntamento solo dopo la mia email di conferma. '
+                f'Ti ho riservato l’orario in via provvisoria. L’appuntamento è fissato solo quando ricevi la mia email di conferma. '
                 f'Ti confermerò l’orario oppure ti contatterò per concordarne uno diverso '
                 f'entro il giorno lavorativo successivo.\n\n'
                 f'S.C. Studio Infermieristico'

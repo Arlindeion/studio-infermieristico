@@ -12,7 +12,7 @@
             <p class="nursing-hero__lead">In studio puoi richiedere terapie, medicazioni e controlli, con tariffa e indicazioni chiarite prima dell'appuntamento.</p>
 
             <div class="prestazioni-actions" aria-label="Prenotazione prestazioni infermieristiche">
-                <a href="{{ '#interesse' if showcase_mode else url_for('prenota') }}" class="btn" data-conversion="prestazioni_prenota">{{ 'Lascia il tuo interesse' if showcase_mode else 'Prenota una prestazione' }}</a>
+                <a href="{{ '#interesse' if showcase_mode else url_for('prenota') }}" class="btn" data-conversion="prestazioni_prenota">{{ 'Chiedi informazioni' if showcase_mode else 'Prenota una prestazione' }}</a>
                 <p>{{ 'Lascia i tuoi recapiti: lo studio ti contatterà per informazioni, senza prenotare un appuntamento.' if showcase_mode else "Scegli la prestazione, la data e l'orario. La richiesta sarà confermata dallo studio." }}</p>
             </div>
         </div>
@@ -24,7 +24,7 @@
 
     <div class="nursing-facts" aria-label="Informazioni sulle prestazioni">
         <p><strong>In studio</strong><span>Le tariffe indicate si riferiscono alle prestazioni svolte in sede.</span></p>
-        <p><strong>Prescrizione</strong><span>È richiesta per le prestazioni che la prevedono.</span></p>
+        <p><strong>Prescrizione</strong><span>Se hai dubbi, chiedici prima dell’appuntamento se serve la prescrizione medica.</span></p>
         <p><strong>Domicilio</strong><span>Disponibilità e supplemento vengono valutati prima della conferma.</span></p>
     </div>
 
@@ -111,11 +111,11 @@
             <p class="eyebrow">Come funziona</p>
             <h2>{{ 'Richiedi informazioni' if showcase_mode else 'Richiedi il tuo appuntamento' }}</h2>
             <ol>
-                <li>{{ 'Invia i tuoi recapiti dal modulo di interesse.' if showcase_mode else 'Scegli la prestazione, la data e l’orario.' }}</li>
+                <li>{{ 'Lasciaci i tuoi recapiti nel modulo.' if showcase_mode else 'Scegli la prestazione, la data e l’orario.' }}</li>
                 <li>Lo studio verifica la disponibilità e le indicazioni necessarie.</li>
-                <li>{{ 'Ricevi un contatto dallo studio, senza prenotazione automatica.' if showcase_mode else 'Ricevi la conferma dell’appuntamento.' }}</li>
+                <li>{{ 'Ti ricontattiamo per darti le informazioni. L’appuntamento va concordato a parte.' if showcase_mode else 'Ricevi la conferma dell’appuntamento.' }}</li>
             </ol>
-            <a href="{{ '#interesse' if showcase_mode else url_for('prenota') }}" class="btn" data-conversion="prestazioni_prenota_finale">{{ 'Lascia il tuo interesse' if showcase_mode else 'Prenota una prestazione' }}</a>
+            <a href="{{ '#interesse' if showcase_mode else url_for('prenota') }}" class="btn" data-conversion="prestazioni_prenota_finale">{{ 'Chiedi informazioni' if showcase_mode else 'Prenota una prestazione' }}</a>
         </div>
     </div>
 

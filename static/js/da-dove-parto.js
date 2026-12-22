@@ -3,9 +3,9 @@
     if (!quiz) return;
 
     const percorsi = {
-        nascita: {title: 'Accompagnamento alla nascita', copy: 'Un percorso per prepararsi insieme, conoscere i passaggi e arrivare con domande più chiare.', href: '/corso-accompagnamento-nascita', label: 'Scopri il percorso nascita'},
+        nascita: {title: 'Accompagnamento alla nascita', copy: 'Scopri come si svolgono gli incontri dedicati alla gravidanza, al parto e ai primi giorni a casa.', href: '/corso-accompagnamento-nascita', label: 'Scopri il percorso nascita'},
         prestazioni: {title: 'Prestazioni infermieristiche', copy: 'Consulta le prestazioni disponibili in studio e scegli poi servizio, giorno e orario.', href: '/prestazioni-infermieristiche', label: 'Consulta le prestazioni'},
-        azienda: {title: 'Formazione per aziende e gruppi', copy: 'Usa il modulo organizzativo: raccoglie contesto, partecipanti, sede e periodo prima della proposta.', href: '/aziende-e-gruppi', label: 'Avvia una richiesta organizzativa'},
+        azienda: {title: 'Formazione per aziende e gruppi', copy: 'Dicci quale corso ti interessa e dove vorresti organizzarlo. Ti ricontatteremo per concordare i dettagli.', href: '/aziende-e-gruppi', label: 'Richiedi un corso'},
         sicurezza: {title: 'Corsi di sicurezza e primo intervento', copy: 'Confronta disostruzione pediatrica, tagli sicuri e BLSD, poi verifica le prossime edizioni.', href: '/iscrizione-corsi', label: 'Confronta i corsi'},
         sonno: {title: 'Consulenza del sonno', copy: 'Leggi come funziona il primo confronto online prima di scegliere un orario disponibile.', href: '/consulenze-online', label: 'Scopri la consulenza'},
         laboratori: {title: 'Laboratori per l’infanzia', copy: 'Esplora le attività dedicate ad alimentazione, gioco e sviluppo e controlla le prossime date.', href: '/iscrizione-corsi/laboratorio-infanzia', label: 'Scopri i laboratori'},
@@ -15,8 +15,8 @@
     if (document.body.dataset.publicSiteMode === 'showcase') {
         percorsi.prestazioni.copy = 'Consulta le prestazioni in studio e lascia i tuoi recapiti per informazioni.';
         percorsi.sonno.copy = 'Scopri la consulenza e lascia i tuoi recapiti per informazioni, senza prenotare una call.';
-        percorsi.sicurezza.copy = 'Confronta disostruzione pediatrica, tagli sicuri e BLSD, poi lascia il tuo interesse.';
-        percorsi.laboratori.copy = 'Esplora le attività dedicate ad alimentazione, gioco e sviluppo e lascia il tuo interesse.';
+        percorsi.sicurezza.copy = 'Confronta i corsi di disostruzione pediatrica, tagli sicuri e BLSD. Puoi chiedere un avviso per le prossime date.';
+        percorsi.laboratori.copy = 'Scopri i laboratori dedicati ad alimentazione, gioco e sviluppo. Puoi chiedere un avviso per le prossime date.';
     }
 
     const stage = quiz.querySelector('[data-quiz-stage]');

@@ -6,9 +6,9 @@
 {% block contenuto %}
 <section class="sleep-booking-page">
     <header class="sleep-booking-intro">
-        <p class="eyebrow">Primo passo · gratuito</p>
-        <h1>Scegli la call sul sonno</h1>
-        <p>In circa 20 minuti mi racconti la difficoltà principale e verifichiamo se la consulenza è adatta alla situazione della tua famiglia. Prima della call non ti chiederò di compilare il questionario completo.</p>
+        <p class="eyebrow">Call gratuita</p>
+        <h1>Quando possiamo sentirci?</h1>
+        <p>In circa 20 minuti mi racconti cosa ti preoccupa del sonno del tuo bambino e capiamo insieme se la consulenza può aiutarti. Prima della call non serve compilare il questionario completo.</p>
         <p class="sleep-booking-prices">Le formule successive partono da <strong>75 €</strong>: consulenza mirata 75 €, percorso personalizzato 200 €, percorso con affiancamento WhatsApp 320 €. <a href="{{ url_for('consulenze_online') }}#formule">Confronta cosa comprendono</a>.</p>
     </header>
 
@@ -110,7 +110,7 @@
         <div class="form-gruppo">
             <label class="privacy-label">
                 <input type="checkbox" name="presa_visione_offerta" required class="privacy-checkbox" {% if form_data.get('presa_visione_offerta') %}checked{% endif %}>
-                <span class="privacy-text">Ho visto modalità e prezzi delle consulenze e so che la call gratuita serve a scegliere il passo appropriato. *</span>
+                <span class="privacy-text">Ho letto come funzionano le consulenze e quanto costano. So che la call gratuita serve a capire se una consulenza può aiutarmi e quale scegliere. *</span>
             </label>
             <label class="privacy-label">
                 <input type="checkbox" name="conferma_ambito" required class="privacy-checkbox" {% if form_data.get('conferma_ambito') %}checked{% endif %}>
@@ -122,7 +122,7 @@
             </label>
         </div>
 
-        <button class="btn" type="submit" data-conversion="sleep_booking_submit">Riserva lo slot e invia la richiesta</button>
+        <button class="btn" type="submit" data-conversion="sleep_booking_submit">Richiedi la call per l’orario scelto</button>
     </form>
 
     <p class="sleep-undecided">Non sai se fa per te? <a href="https://wa.me/393806317175?text=Buongiorno%20Selene%2C%20ho%20un%20dubbio%20sulla%20consulenza%20del%20sonno." target="_blank" rel="noopener noreferrer" data-conversion="sleep_booking_whatsapp">Scrivimi su WhatsApp</a>.</p>

@@ -6,8 +6,8 @@
 <section class="pagina-interna company-request-page">
     <div class="orientation-heading">
         <p class="eyebrow">Formazione riservata</p>
-        <h1>Un corso costruito attorno al vostro gruppo.</h1>
-        <p class="sottotitolo">Raccogliamo qui le informazioni organizzative essenziali. Prima di confermare data, disponibilità e condizioni, verificheremo insieme obiettivo, partecipanti, sede e periodo.</p>
+        <h1>Organizziamo un corso per il vostro gruppo</h1>
+        <p class="sottotitolo">Quale corso vi interessa e dove vorreste svolgerlo? Scriveteci anche quante persone pensate di coinvolgere, se lo sapete già.</p>
     </div>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
@@ -22,11 +22,11 @@
         <aside class="company-request-steps" aria-label="Come funziona">
             <p class="eyebrow">Tre passaggi</p>
             <ol>
-                <li><span>01</span><div><strong>Raccolta</strong><p>Ci indicate contesto e dimensione del gruppo.</p></div></li>
-                <li><span>02</span><div><strong>Confronto</strong><p>Lo studio approfondisce esigenze, sede e calendario.</p></div></li>
-                <li><span>03</span><div><strong>Proposta</strong><p>Ricevete una proposta specifica da valutare.</p></div></li>
+                <li><span>01</span><div><strong>La richiesta</strong><p>Indicate il corso, la sede e un referente da contattare.</p></div></li>
+                <li><span>02</span><div><strong>Ci sentiamo</strong><p>Parliamo di cosa volete imparare e delle date più comode per voi.</p></div></li>
+                <li><span>03</span><div><strong>La proposta</strong><p>Vi proponiamo come organizzare il corso e a quali condizioni.</p></div></li>
             </ol>
-            <p class="company-request-note">Il modulo non è una prenotazione e non conferma un preventivo. La richiesta viene presa in carico entro il prossimo giorno lavorativo.</p>
+            <p class="company-request-note">Contatteremo il referente entro il prossimo giorno lavorativo. L’invio del modulo non prenota il corso e non conferma un preventivo.</p>
         </aside>
 
         <form class="orientation-form company-request-form" method="post" action="{{ url_for('richiesta_azienda') }}">
@@ -59,7 +59,7 @@
 
             <fieldset>
                 <legend>Corso e organizzazione</legend>
-                <label>Formazione da valutare
+                <label>Quale corso vi interessa?
                     <select name="corso_tipo" required>
                         <option value="">Seleziona</option>
                         {% for valore, etichetta in corsi_azienda.items() %}<option value="{{ valore }}" {% if form_data.get('corso_tipo') == valore %}selected{% endif %}>{{ etichetta }}</option>{% endfor %}
@@ -79,14 +79,14 @@
                 <label>Periodo indicativo <small>Facoltativo</small>
                     <input name="periodo_preferito" maxlength="160" value="{{ form_data.get('periodo_preferito', '') }}" placeholder="Per esempio: seconda metà di ottobre">
                 </label>
-                <label>Contesto o necessità organizzative <small>Facoltativo, non inserire dati sanitari personali</small>
+                <label>Ci sono esigenze particolari da considerare? <small>Facoltativo, non inserire dati sanitari personali</small>
                     <textarea name="note" rows="5" maxlength="2000">{{ form_data.get('note', '') }}</textarea>
                 </label>
             </fieldset>
 
-            <label class="orientation-consent"><input type="checkbox" name="consenso_privacy" required {% if form_data.get('consenso_privacy') %}checked{% endif %}> <span>Dichiaro di aver letto l’<a href="{{ url_for('privacy') }}" target="_blank" rel="noopener">informativa privacy</a>. I dati sono trattati per gestire la richiesta organizzativa. *</span></label>
-            <button class="btn" type="submit">Invia la richiesta organizzativa</button>
-            <p class="orientation-secondary-contact">Preferisci anticipare il contesto a voce? <a href="https://wa.me/393806317175?text=Ciao%2C%20vorrei%20valutare%20un%20corso%20per%20un%27azienda%20o%20un%20gruppo." target="_blank" rel="noopener noreferrer">Scrivi su WhatsApp</a>.</p>
+            <label class="orientation-consent"><input type="checkbox" name="consenso_privacy" required {% if form_data.get('consenso_privacy') %}checked{% endif %}> <span>Dichiaro di aver letto l’<a href="{{ url_for('privacy') }}" target="_blank" rel="noopener">informativa privacy</a>. I dati sono trattati per rispondere alla richiesta di un corso. *</span></label>
+            <button class="btn" type="submit">Invia la richiesta</button>
+            <p class="orientation-secondary-contact">Preferite parlarne prima? <a href="https://wa.me/393806317175?text=Ciao%2C%20vorrei%20valutare%20un%20corso%20per%20un%27azienda%20o%20un%20gruppo." target="_blank" rel="noopener noreferrer">Scriveteci su WhatsApp</a>.</p>
         </form>
     </div>
 </section>

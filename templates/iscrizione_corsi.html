@@ -5,8 +5,8 @@
 {% block contenuto %}
 <section class="pagina-interna">
     <p class="eyebrow">Corsi in presenza</p>
-    <h1>{{ 'Scopri i corsi e lascia il tuo interesse' if showcase_mode else 'Scegli il corso e controlla le prossime date' }}</h1>
-    <p class="sottotitolo">Scegli tra corsi sulla sicurezza, accompagnamento alla nascita e laboratori per l'infanzia. {% if showcase_mode %}Puoi lasciare i tuoi recapiti per ricevere informazioni. L'invio non comporta iscrizione e non riserva posti.{% else %}Se trovi una data aperta puoi richiedere l'iscrizione; altrimenti lascia i tuoi dati e ti ricontatterò alla prossima apertura.{% endif %}</p>
+    <h1>{{ 'Scopri i corsi e chiedi le prossime date' if showcase_mode else 'Scegli il corso e controlla le prossime date' }}</h1>
+    <p class="sottotitolo">Scegli tra corsi sulla sicurezza, accompagnamento alla nascita e laboratori per l'infanzia. {% if showcase_mode %}Puoi lasciare i tuoi recapiti per ricevere informazioni. L'invio non comporta iscrizione e non riserva posti.{% else %}Se trovi una data che ti va bene, puoi chiedere di iscriverti. Altrimenti lasciami i tuoi recapiti e ti avviserò appena ci sarà una nuova data.{% endif %}</p>
 
     {% if edizioni_programmate %}
     <section class="course-schedule" aria-labelledby="corsi-in-calendario">
@@ -50,7 +50,7 @@
         <article>
             <span>Lista</span>
             <h3>Se non trovi date aperte</h3>
-            <p>Lascia i tuoi dati e ti ricontatterò quando aprirà una nuova data.</p>
+            <p>Lasciami i tuoi recapiti e ti avviserò appena ci sarà una nuova data.</p>
         </article>
     </div>
 

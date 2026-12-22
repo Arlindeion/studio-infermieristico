@@ -286,7 +286,7 @@
 <script src="{{ url_for('static', filename='js/prestazioni-filter.js') }}" defer></script>
 {% endif %}
 {% if page_endpoint == 'da_dove_parto' %}
-<script src="{{ url_for('static', filename='js/da-dove-parto.js') }}?v=1.2" defer></script>
+<script src="{{ url_for('static', filename='js/da-dove-parto.js') }}?v=1.3" defer></script>
 {% endif %}
 {% if page_endpoint == 'iscrizione_corso' %}
 <script src="{{ url_for('static', filename='js/course-registration.js') }}?v=1.3" defer></script>
@@ -347,7 +347,7 @@
 {% endif %}
 {% if showcase_mode and endpoint in ['prestazioni', 'consulenze_online'] %}
     {% set sticky_href = '#interesse' %}
-    {% set sticky_label = 'Lascia il tuo interesse' %}
+    {% set sticky_label = 'Chiedi informazioni' %}
 {% endif %}
 {% if sticky_enabled %}
 <div class="sticky-prenota">

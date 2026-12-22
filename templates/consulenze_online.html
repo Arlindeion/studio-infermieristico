@@ -32,9 +32,9 @@
     <div class="sleep-hero-copy">
         <p class="eyebrow">Consulenza del sonno infantile · online in tutta Italia</p>
         <h1>Consulenza del sonno infantile online</h1>
-        <p class="sleep-hero-lead"><strong>Capire prima di cambiare.</strong> Se risvegli, addormentamenti o sonnellini sono diventati difficili da leggere, partiamo da ciò che accade nella tua famiglia. Le indicazioni tengono conto del bambino e della vita di ogni giorno.</p>
+        <p class="sleep-hero-lead"><strong>Capire prima di cambiare.</strong> Quando il tuo bambino si sveglia per la terza volta e tu hai appena chiuso gli occhi, è difficile capire cosa fare. Possiamo parlarne, anche se hai già provato tante cose.</p>
         <div class="sleep-hero-actions">
-            <a href="{{ url_for('consulenze_online', _anchor='interesse') if showcase_mode else url_for('prenota_call_sonno') }}" class="btn" data-conversion="sleep_hero_call">{{ 'Lascia il tuo interesse' if showcase_mode else 'Scegli l’orario della call' }}</a>
+            <a href="{{ url_for('consulenze_online', _anchor='interesse') if showcase_mode else url_for('prenota_call_sonno') }}" class="btn" data-conversion="sleep_hero_call">{{ 'Chiedi informazioni' if showcase_mode else 'Scegli l’orario della call' }}</a>
             <a href="https://wa.me/393806317175?text=Buongiorno%20Selene%2C%20non%20so%20se%20la%20consulenza%20del%20sonno%20fa%20per%20noi%20e%20vorrei%20capirlo." class="link-azione" target="_blank" rel="noopener noreferrer" data-conversion="sleep_hero_whatsapp">Non sai se fa per te? Scrivimi</a>
         </div>
         <div class="sleep-authority">
@@ -48,26 +48,26 @@
     </div>
     <div class="sleep-hero-media">
         <img src="{{ url_for('static', filename='img/selene-consulenze.jpg') }}" alt="Selene Campetta durante una consulenza per genitori" width="1280" height="1920" fetchpriority="high">
-        <p>Ascolto la famiglia e parto dalla sicurezza e da ciò che accade ogni giorno.</p>
+        <p>Parliamo anche di come preparare un ambiente sicuro per il sonno del tuo bambino.</p>
     </div>
 </section>
 
 <section class="sleep-fit">
     <div class="sleep-fit-copy">
         <p class="eyebrow">Quando può essere utile</p>
-        <h2>Quando risvegli, sonnellini o addormentamento diventano difficili da capire.</h2>
-        <p>Possiamo fare chiarezza anche su una sola difficoltà che si ripresenta e condiziona le tue giornate.</p>
+        <h2>Qual è il momento più faticoso per te?</h2>
+        <p>Possiamo occuparci anche di una sola difficoltà, come il sonnellino del pomeriggio.</p>
         <ul class="sleep-situation-list">
             <li>Addormentamento difficile la sera</li>
             <li>Risvegli notturni frequenti</li>
             <li>Pisolini difficili o molto brevi</li>
-            <li>Addormentamento solo con un forte supporto</li>
+            <li>Si addormenta solo se lo culli a lungo</li>
             <li>Cambiamenti, regressioni o distacchi</li>
         </ul>
     </div>
     <aside class="sleep-age-focus" aria-label="Approccio personalizzato">
-        <strong>Ogni famiglia ha ritmi e bisogni diversi.</strong>
-        <p>Mettiamo al centro fisiologia, sicurezza e aspettative realistiche per leggere meglio sonnellini, associazioni e routine.</p>
+        <strong>Devo smettere di cullarlo?</strong>
+        <p>Se ti piace cullarlo e il tuo bambino si rilassa, puoi continuare a farlo. Se invece fai fatica, cerchiamo un altro modo per aiutarlo ad addormentarsi.</p>
     </aside>
 </section>
 
@@ -75,11 +75,11 @@
     <div class="sleep-call-main">
         <p class="eyebrow">Come iniziare</p>
         <h2 id="sleep-call-path-title">Partiamo da una call gratuita di circa 20 minuti.</h2>
-        <p>{{ 'Lascia i tuoi recapiti per ricevere informazioni sulla consulenza. Ti contatterò per parlarne insieme.' if showcase_mode else 'Scegli un orario e indicami la difficoltà principale. Durante la call capiremo se la consulenza è il passo adatto.' }}</p>
+        <p>{{ 'Lascia i tuoi recapiti per ricevere informazioni sulla consulenza. Ti contatterò per parlarne insieme.' if showcase_mode else 'Scegli un orario e indicami la difficoltà principale. Durante la call ti spiego come posso aiutarti e decidiamo insieme se proseguire.' }}</p>
         <div class="sleep-hero-actions">
-            <a href="{{ url_for('consulenze_online', _anchor='interesse') if showcase_mode else url_for('prenota_call_sonno') }}" class="btn" data-conversion="sleep_mid_call">{{ 'Lascia il tuo interesse' if showcase_mode else 'Scegli l’orario della call' }}</a>
+            <a href="{{ url_for('consulenze_online', _anchor='interesse') if showcase_mode else url_for('prenota_call_sonno') }}" class="btn" data-conversion="sleep_mid_call">{{ 'Chiedi informazioni' if showcase_mode else 'Scegli l’orario della call' }}</a>
         </div>
-        <p class="sleep-call-note">{{ 'Il modulo raccoglie soltanto interesse: non riserva una call.' if showcase_mode else 'L’orario resta provvisorio finché non ti invio la conferma entro il giorno lavorativo successivo.' }}</p>
+        <p class="sleep-call-note">{{ 'Con questo modulo chiedi informazioni. La call si concorda in seguito.' if showcase_mode else 'L’orario resta provvisorio finché non ti invio la conferma entro il giorno lavorativo successivo.' }}</p>
     </div>
     <aside class="sleep-after-call">
         <p class="eyebrow">Solo se decidi di proseguire</p>
@@ -141,7 +141,7 @@
     <div class="sleep-together-intro">
         <header class="section-intro">
             <p class="eyebrow">Cosa facciamo insieme</p>
-            <h2>Partiamo dal contesto e proviamo pochi cambiamenti alla volta.</h2>
+            <h2>Come si addormenta il tuo bambino?</h2>
         </header>
         <figure class="sleep-together-media">
             <img src="{{ url_for('static', filename='img/consulenza-sonno-neonato.jpg') }}" alt="Un neonato addormentato stringe la mano di un adulto" width="1536" height="1024" loading="lazy">
@@ -151,26 +151,26 @@
         <article>
             <span>01</span>
             <div>
-                <h3>Leggiamo il contesto</h3>
-                <p>Osserviamo maturazione, ritmi, ambiente, addormentamento e bisogni della famiglia, perché il sonno fa parte dell'intera giornata.</p>
+                <h3>Mi racconti una giornata</h3>
+                <p>A che ora si sveglia? Dove fa i sonnellini? Mi interessa anche cosa succede la sera, da quando lo prepari per la notte a quando si addormenta.</p>
             </div>
         </article>
         <article>
             <span>02</span>
             <div>
-                <h3>Distinguiamo cosa può cambiare</h3>
-                <p>Separiamo ciò che è fisiologico da ciò su cui è utile intervenire, senza forzare routine o applicare protocolli prestabiliti.</p>
+                <h3>Capiamo cosa ti pesa di più</h3>
+                <p>Ti spiego cosa puoi aspettarti alla sua età. Se, per esempio, la sera si addormenta facilmente ma di notte resta sveglio a lungo, ci concentriamo sui risvegli.</p>
             </div>
         </article>
         <article>
             <span>03</span>
             <div>
-                <h3>Adattiamo le indicazioni</h3>
-                <p>Costruiamo passi graduali e sostenibili, rispettando la relazione e ciò che osservi mentre li metti in pratica.</p>
+                <h3>Scegliamo cosa provare a casa</h3>
+                <p>Ti propongo un cambiamento alla volta. Vediamo come reagisce il tuo bambino e come ti trovi tu, così possiamo adattare le indicazioni.</p>
             </div>
         </article>
     </div>
-    <p class="sleep-method-boundary"><strong>Il mio confine professionale:</strong> la consulenza non formula diagnosi e non sostituisce il pediatra. Se emergono segnali clinici, ti indico di coinvolgere il professionista competente.</p>
+    <p class="sleep-method-boundary"><strong>Quando parlarne con il pediatra</strong><br>Durante la consulenza non faccio diagnosi e non sostituisco il pediatra. Se emergono dubbi sulla salute del tuo bambino, ti spiego a chi rivolgerti e perché.</p>
 </section>
 
 <section class="sleep-faq">
@@ -185,7 +185,7 @@
         </details>
         <details>
             <summary>Devo già sapere quale formula scegliere?</summary>
-            <p>No. Puoi vedere prima contenuti e prezzi, ma la call gratuita serve a distinguere una domanda circoscritta da una situazione che richiede osservazione e verifica.</p>
+            <p>No. Durante la call gratuita mi racconti cosa succede. Ti spiego se può bastare un incontro per affrontare un dubbio preciso o se sarebbe utile seguire insieme il sonno del tuo bambino per più tempo.</p>
         </details>
         {% if not showcase_mode %}
         <details>
@@ -195,7 +195,7 @@
         {% endif %}
         <details>
             <summary>Applicate un metodo rigido per farlo dormire?</summary>
-            <p>No. Parto dalla fisiologia, dalla sicurezza e dagli equilibri della famiglia. Le indicazioni vengono costruite sul contesto reale.</p>
+            <p>No. Ti chiedo come lo aiuti ad addormentarsi e cosa vorresti cambiare. Se una proposta è difficile da seguire o il tuo bambino fa fatica, la rivediamo insieme.</p>
         </details>
         <details>
             <summary>La consulenza affronta anche il sonno sicuro e la SIDS?</summary>
@@ -205,11 +205,11 @@
 </section>
 
 <section class="sleep-final-cta">
-    <p class="eyebrow">Il primo passo è breve e gratuito</p>
+    <p class="eyebrow">Call gratuita di circa 20 minuti</p>
     <h2>{{ 'Vuoi informazioni sulla consulenza del sonno?' if showcase_mode else 'Scegli un orario. Al resto penseremo durante la call.' }}</h2>
     <p>{{ 'Lascia i tuoi recapiti: ti contatterò per capire insieme come procedere.' if showcase_mode else 'Prima di sentirci ti chiedo soltanto la difficoltà principale e le informazioni necessarie per organizzare la call.' }}</p>
     <div class="sleep-hero-actions sleep-final-actions">
-        <a href="{{ url_for('consulenze_online', _anchor='interesse') if showcase_mode else url_for('prenota_call_sonno') }}" class="btn" data-conversion="sleep_final_call">{{ 'Lascia il tuo interesse' if showcase_mode else 'Scegli l’orario della call' }}</a>
+        <a href="{{ url_for('consulenze_online', _anchor='interesse') if showcase_mode else url_for('prenota_call_sonno') }}" class="btn" data-conversion="sleep_final_call">{{ 'Chiedi informazioni' if showcase_mode else 'Scegli l’orario della call' }}</a>
         <a href="https://wa.me/393806317175?text=Buongiorno%20Selene%2C%20ho%20un%20dubbio%20sulla%20consulenza%20del%20sonno." class="link-azione" target="_blank" rel="noopener noreferrer" data-conversion="sleep_final_whatsapp">Se sei indeciso, scrivimi su WhatsApp</a>
     </div>
 </section>

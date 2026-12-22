@@ -54,13 +54,13 @@ def faq():
                          'consulenze-online-presenza', 'dove-si-trova-studio'}
         items = [
             {'id': 'interesse-online', 'question': 'Posso prenotare dal sito?',
-             'answer': 'In questo momento il sito raccoglie richieste di informazioni e interesse. I moduli non prenotano appuntamenti, non iscrivono ai corsi e non riservano posti.',
+             'answer': 'Per ora puoi chiedere informazioni o farti avvisare sulle prossime date. Con i moduli del sito non prenoti appuntamenti, non ti iscrivi ai corsi e non riservi posti.',
              'link_href': url_for('iscrizione_corsi'), 'link_text': 'Scopri i corsi'},
             {'id': 'ricontatto', 'question': 'Cosa succede dopo l’invio?',
-             'answer': 'Lo studio riceve i tuoi recapiti e ti ricontatta per chiarire la richiesta e valutare le possibilità. Non sono richiesti pagamenti dal modulo di interesse.'},
+             'answer': 'Ti ricontatteremo per rispondere alle tue domande. Se hai chiesto un avviso per un corso, ti faremo sapere quando ci sarà una nuova data. Il modulo non richiede pagamenti.'},
             {'id': 'informazioni-prestazioni', 'question': 'Come chiedo informazioni sulle prestazioni?',
              'answer': 'Consulta le prestazioni e lascia i tuoi recapiti nel modulo dedicato. Non inviare referti o informazioni sanitarie nel modulo.',
-             'link_href': url_for('prestazioni', _anchor='interesse'), 'link_text': 'Lascia il tuo interesse'},
+             'link_href': url_for('prestazioni', _anchor='interesse'), 'link_text': 'Chiedi informazioni'},
             *(item for item in _page_data().faq_items if item['id'] in shared_topics),
         ]
         return render_template('faq.html', faq_items=items)

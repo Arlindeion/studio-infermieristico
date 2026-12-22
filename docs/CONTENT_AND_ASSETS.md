@@ -1,5 +1,7 @@
 # Contenuti e materiali
 
+- 23 dicembre 2026. Rivisti i testi della homepage, di Chi sono, del sonno e della call, dei corsi e dell’open day, delle prestazioni, di Da dove parto? e delle richieste per gruppi. Nella vetrina «Chiedi informazioni» distingue il contatto con lo studio dall’avviso sulle nuove date dei corsi. Aggiornate anche le conferme e le FAQ. I moduli mantengono le stesse funzioni.
+
 - 21 dicembre 2026, D-167: condizioni sonno e PDF aggiornati alla raccolta della scelta nel questionario. Nuovo PDF `output/pdf/condizioni_contrattuali_consulenza_sonno_2026-12-21.pdf`; copie generali versionate in `legal/sleep-terms/`. Per ogni modifica futura applicare [la procedura delle copie conservate](SLEEP_TERMS.md), senza riscrivere le accettazioni precedenti.
 
 - Revisione recesso sonno in corso (D-166): aggiunta la pagina operativa collegata dalle condizioni, con conferma e ricevuta della dichiarazione. PDF e testo contrattuale versionato restano invariati; nessuna copia immutabile definitiva creata. Informativa privacy estesa ai dati minimi del registro recessi, con conservazione ordinaria di 24 mesi.

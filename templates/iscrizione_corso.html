@@ -22,7 +22,7 @@
         <strong>Nessuna data è compatibile con le tue esigenze?</strong>
         <span>Lascia soltanto i recapiti e le tue preferenze: l’invio non comporta un’iscrizione.</span>
     </div>
-    <a href="{{ url_for('course_interest', tematica=corso.interest_topic) }}" data-conversion="course_interest_from_registration">Lascia il tuo interesse</a>
+    <a href="{{ url_for('course_interest', tematica=corso.interest_topic) }}" data-conversion="course_interest_from_registration">Avvisami sulle nuove date</a>
 </aside>
 {% endmacro %}
 {% block titolo %}{% if corso_tipo == 'accompagnamento-nascita' %}Open day gratuito · Accompagnamento alla nascita{% else %}{{ corso.titolo }}{% endif %} | S.C. Studio Infermieristico{% endblock %}
@@ -52,7 +52,7 @@
             <h1>{{ corso.titolo }}</h1>
             <p class="corso-disostruzione-lead">Un corso teorico-pratico dedicato a genitori, nonni e caregiver, per ridurre i rischi a tavola e imparare come intervenire in caso di ostruzione delle vie aeree.</p>
             <p>Il corso si svolge presso S.C. Studio Infermieristico, in Via C. D’Agnese 43, 65015 Montesilvano (PE), e dura circa 2 ore e 30 minuti.</p>
-            <a href="#{{ form_anchor_id }}" class="btn" data-conversion="corso_disostruzione_modulo">{{ 'Iscriviti ora' if corso.has_open_dates else 'Lascia il tuo interesse' }}</a>
+            <a href="#{{ form_anchor_id }}" class="btn" data-conversion="corso_disostruzione_modulo">{{ 'Iscriviti ora' if corso.has_open_dates else 'Avvisami sulle nuove date' }}</a>
         </div>
         <figure class="corso-disostruzione-hero__media">
             <img src="{{ url_for('static', filename='img/corso-disostruzione-copertina-studio.jpg') }}" width="1200" height="1600" alt="Sala dello studio pronta per il corso di disostruzione pediatrica e tagli sicuri" fetchpriority="high">
@@ -70,7 +70,7 @@
                 <span>Insieme a un adulto</span>
                 <span>In studio a Montesilvano</span>
             </div>
-            <a href="#{{ form_anchor_id }}" class="btn" data-conversion="laboratorio_infanzia_modulo">{{ 'Lascia il tuo interesse' if showcase_mode else 'Vedi date e iscrizione' }}</a>
+            <a href="#{{ form_anchor_id }}" class="btn" data-conversion="laboratorio_infanzia_modulo">{{ 'Avvisami sulle nuove date' if showcase_mode else 'Vedi date e iscrizione' }}</a>
         </div>
         <figure class="laboratori-hero__media">
             <img src="{{ url_for('static', filename='img/laboratori-hero-esplorazione-sensoriale.jpg') }}" width="1200" height="1600" alt="Bambini impegnati in diverse attività sensoriali nello spazio del laboratorio" fetchpriority="high">
@@ -107,7 +107,7 @@
     <div class="blsd-choice-panel" aria-labelledby="modalita-blsd">
         <article class="blsd-choice-card">
             <span>Privati</span>
-            <h3>{{ 'Interesse individuale' if showcase_mode else 'Iscrizione per una o più persone' }}</h3>
+            <h3>{{ 'Per partecipare al corso' if showcase_mode else 'Iscrizione per una o più persone' }}</h3>
             <p>{{ 'Lascia i recapiti per ricevere informazioni sul corso, senza riservare un posto.' if showcase_mode else 'Scegli una data e indica i dati di ogni partecipante. Un unico acconto Nexi di 30 € a persona conferma tutti i posti disponibili; il saldo è di 35 € a persona il giorno del corso.' }}</p>
             <a href="#{{ form_anchor_id }}" class="link-azione">Vai al modulo</a>
         </article>
@@ -307,14 +307,14 @@
     <div class="date-callout">
         <div class="date-callout-copy">
             <p class="eyebrow">Prossime date</p>
-            <h3>{{ 'Vuoi ricevere un avviso quando apre il prossimo open day?' if corso_tipo == 'accompagnamento-nascita' else 'Vuoi ricevere un avviso quando apre una nuova data?' }}</h3>
-            <p>Lascia i tuoi dati nel modulo e ti ricontatterò appena aprirà una data. Se prima vuoi chiarire un dubbio, puoi scrivermi su WhatsApp.</p>
+            <h3>{{ 'Vuoi sapere quando si terrà il prossimo open day?' if corso_tipo == 'accompagnamento-nascita' else 'Vuoi sapere quando ci sarà il prossimo incontro?' }}</h3>
+            <p>Lasciami i tuoi recapiti nel modulo. Se prima vuoi chiarire un dubbio, puoi scrivermi su WhatsApp.</p>
         </div>
         <div class="date-callout-actions" aria-label="Scegli come restare aggiornato sulle prossime date">
             <a href="#{{ form_anchor_id }}" class="date-action-card date-action-card-primary">
                 <span>Per ricevere l'avviso</span>
                 <strong>Lascia i dati nel modulo</strong>
-                <small>Ti ricontatterò alla prossima apertura.</small>
+                <small>Ti avviserò appena avremo una data.</small>
             </a>
             <a href="https://wa.me/393806317175?text=Ciao%2C%20vorrei%20ricevere%20informazioni%20sulle%20prossime%20date%20del%20corso%20{{ corso.titolo | urlencode }}." class="date-action-card" target="_blank" rel="noopener noreferrer" data-conversion="course_no_dates_whatsapp">
                 <span>Domanda veloce</span>
@@ -360,7 +360,7 @@
         {% if not corso.has_open_dates %}
         <div class="form-ricontatto-intro">
             <span>Modulo di ricontatto</span>
-            <p><strong>Lascia i tuoi dati: ti avviserò appena apre {{ 'un nuovo open day' if corso_tipo == 'accompagnamento-nascita' else 'una nuova data' }}.</strong></p>
+            <p><strong>Ti avviserò appena ci sarà {{ 'un nuovo open day' if corso_tipo == 'accompagnamento-nascita' else 'una nuova data' }}.</strong></p>
             <p>Nel campo note puoi indicare preferenze di giorno, fascia oraria o dubbi da chiarire.</p>
         </div>
         {% endif %}
@@ -419,7 +419,7 @@
         {% if corso.has_open_dates %}
         {{ course_schedule_fields(corso, form_data, selected_course_location, 'Data corso') }}
         {% else %}
-        <p class="nota-form">La richiesta verrà salvata come ricontatto per le prossime date disponibili. Se hai preferenze su giorni o orari, indicale nel campo note.</p>
+        <p class="nota-form">Ti avviserò delle prossime date. Se hai preferenze su giorni o orari, indicale nel campo note.</p>
         {% endif %}
 
         <h3>Dichiarazioni e consensi</h3>
@@ -447,7 +447,7 @@
             </div>
         </div>
         {% if not corso.has_open_dates %}
-        <p class="nota-form">La richiesta verrà salvata come ricontatto per le prossime date disponibili. Se hai preferenze su giorni o orari, indicale nel campo note.</p>
+        <p class="nota-form">Ti avviserò delle prossime date. Se hai preferenze su giorni o orari, indicale nel campo note.</p>
         {% endif %}
 
         {% set partecipazione_coppia = form_data.get('partecipazione') == 'Coppia 60 euro' %}
@@ -514,7 +514,7 @@
         <h3>Data open day</h3>
         {{ course_schedule_fields(corso, form_data, selected_course_location, 'Data open day') }}
         {% else %}
-        <p class="nota-form">La richiesta verrà salvata come ricontatto per i prossimi open day. Se hai preferenze su giorni o orari, indicale nel campo note.</p>
+        <p class="nota-form">Ti avviserò delle date dei prossimi open day. Se hai preferenze su giorni o orari, indicale nel campo note.</p>
         {% endif %}
 
         {% if corso.data_options|selectattr('weaning')|list %}{% include '_weaning_fields.html' %}{% endif %}
@@ -548,7 +548,7 @@
         {% if corso.has_open_dates %}
         {{ course_schedule_fields(corso, form_data, selected_course_location, 'Data laboratorio') }}
         {% else %}
-        <p class="nota-form">La richiesta verrà salvata come ricontatto per i prossimi laboratori. Nel campo note puoi indicare età del bambino, fascia oraria o tema di interesse.</p>
+        <p class="nota-form">Ti avviserò delle date dei prossimi laboratori. Nel campo note puoi indicare età del bambino, fascia oraria o tema di interesse.</p>
         {% endif %}
 
         {% if corso.data_options|selectattr('weaning')|list %}{% include '_weaning_fields.html' %}{% endif %}
@@ -581,7 +581,7 @@
             {% elif corso.sandbox_payment_available %}
                 Paga l’acconto del 50% · prova Nexi
             {% elif not corso.has_open_dates %}
-                Lascia i dati per essere ricontattato
+                Avvisami sulle nuove date
             {% elif corso_tipo == 'accompagnamento-nascita' %}
                 Iscriviti all'open day
             {% else %}
