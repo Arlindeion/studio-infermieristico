@@ -548,7 +548,7 @@ CORSI_ADMIN_TIPI = {
     'laboratorio-infanzia': {
         'label': "Laboratorio per l'infanzia",
         'titolo': "Laboratorio per l'infanzia",
-        'durata_ore': 2,
+        'durata_ore': 1,
     },
 }
 
@@ -665,7 +665,7 @@ FAQ_ITEMS = [
     {
         'id': 'durata-corsi',
         'question': 'Quanto durano i corsi?',
-        'answer': "La durata dipende dal tipo di corso: il BLSD dura 5 ore, disostruzione pediatrica e tagli sicuri dura circa 2 ore e 30 minuti, i laboratori per l'infanzia durano circa 2 ore, mentre il corso completo di accompagnamento alla nascita è una serie di 9 incontri con infermiera, ostetrica, psicologa, osteopata e nutrizionista.",
+        'answer': "La durata dipende dal tipo di corso: il BLSD dura 5 ore, disostruzione pediatrica e tagli sicuri dura circa 2 ore e 30 minuti, i laboratori per l'infanzia e di svezzamento durano 1 ora, mentre il corso completo di accompagnamento alla nascita è una serie di 9 incontri con infermiera, ostetrica, psicologa, osteopata e nutrizionista.",
         'link_href': '/iscrizione-corsi',
         'link_text': 'Vedi i corsi',
     },
@@ -707,7 +707,7 @@ FAQ_ITEMS = [
     {
         'id': 'giorni-orari-prenotabili',
         'question': 'In quali giorni e orari posso prenotare un appuntamento?',
-        'answer': "Gli appuntamenti sono prenotabili dal lunedì al venerdì negli orari disponibili del calendario. Il sabato l'ultimo orario prenotabile è le 11:30. Domeniche e festivi non sono prenotabili.",
+        'answer': "Lo studio è aperto dal lunedì al venerdì dalle 08:00 alle 13:00 e dalle 15:00 alle 19:00, e il sabato dalle 08:00 alle 12:00. La domenica è chiuso. Gli appuntamenti sono prenotabili negli orari disponibili del calendario; domeniche e festivi non sono prenotabili.",
         'link_href': '/prenota',
         'link_text': 'Controlla gli orari disponibili',
     },
@@ -6723,8 +6723,7 @@ def _corso_iscrivibile_con_date(corso_tipo):
             option for option in corso['data_options']
             if option['weaning'] and option['posti_disponibili']
         ]
-    corso['price_description'] = catalog.PRICES.get('svezzamento' if corso['weaning_only'] else corso_tipo)
-    corso['capacity_description'] = catalog.CAPACITY_TEXT.get('svezzamento' if corso['weaning_only'] else corso_tipo)
+    corso['price_description'] = catalog.WEANING_PRICE_TEXT if corso['weaning_only'] else catalog.PRICES.get(corso_tipo)
     if corso_tipo in ('baby-first-aid', 'bls-d', 'incontro-sonno'):
         maximum = 2 if corso_tipo == 'incontro-sonno' else catalog.CAPACITY[corso_tipo]
         corso['group_quotes'] = [catalog.catalog_quote(corso_tipo, n) for n in range(1, maximum + 1)]

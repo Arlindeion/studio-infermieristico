@@ -14,10 +14,11 @@ NAMES = {
 CAPACITY = {'disostruzione-pediatrica': 20, 'bls-d': 6, 'svezzamento': 8, 'baby-first-aid': 20, 'incontro-sonno': 6}
 NOTICE = 'Per un corso di lunedì, avvisa entro le 18:00 del venerdì precedente. Negli altri giorni avvisa almeno 24 ore prima. Se la scadenza cade in un festivo, avvisa entro le 18:00 dell’ultimo giorno lavorativo precedente.'
 RECOVERY = 'Con il preavviso richiesto, l’acconto vale per l’edizione immediatamente successiva proposta dallo Studio. Se rinunci alla data di recupero o non partecipi, perdi l’acconto. Fuori termine o in caso di mancata presentazione perdi l’acconto. Il saldo della data a cui rinunci o non partecipi non è più dovuto; se recuperi, il saldo previsto si versa il giorno della nuova edizione.'
+WEANING_PRICE_TEXT = 'Un adulto e un bambino: 25 €, acconto 12 €. Due adulti e un bambino: 35 €, acconto 17 €. Un adulto e due bambini: 40 €, acconto 20 €. Due adulti e due bambini: 50 €, acconto 25 €. Il saldo si versa in presenza.'
 PRICES = {
     'disostruzione-pediatrica': 'Una persona paga 34 €, con 17 € di acconto e 17 € di saldo. Due persone insieme pagano 60 €, con 30 € di acconto e 30 € di saldo.',
     'bls-d': 'Ogni partecipante paga 65 €, con 30 € di acconto e 35 € di saldo. Una prenotazione di gruppo richiede i dati di tutti e un unico pagamento degli acconti.',
-    'svezzamento': 'Un adulto e un bambino: 25 €, acconto 12 €. Due adulti e un bambino: 35 €, acconto 17 €. Un adulto e due bambini: 40 €, acconto 20 €. Due adulti e due bambini: 50 €, acconto 25 €. Il saldo si versa in presenza. Massimo otto bambini; gli adulti non consumano posti.',
+    'svezzamento': WEANING_PRICE_TEXT + ' Massimo otto bambini; gli adulti non consumano posti.',
     'baby-first-aid': 'Ogni adulto paga 20 €, con 10 € di acconto e 10 € di saldo. Per più adulti gli acconti si versano insieme.',
     'incontro-sonno': 'Una persona paga 20 €, con 10 € di acconto e 10 € di saldo. Una coppia paga 35 €, con 15 € di acconto e 20 € di saldo. Ogni prenotazione corrisponde a un questionario.',
 }

@@ -2015,7 +2015,7 @@ def test_modulo_interesse_preseleziona_solo_tematiche_valide(client):
     assert '<option value="blsd" selected>' not in resp_non_valida.text
 
 
-def test_testi_pubblici_mantengono_il_tu_senza_passare_al_voi(client):
+def test_testi_pubblici_mantengono_il_tu_fuori_dai_passaggi_rivolti_ai_genitori(client):
     routes = ['/', '/chi-sono', '/consulenze-online', '/prenota-call-sonno']
 
     for route in routes:
@@ -2027,6 +2027,12 @@ def test_testi_pubblici_mantengono_il_tu_senza_passare_al_voi(client):
             assert origami is not None
             assert 'al vostro bambino' in origami.group(0)
             testo_editoriale = resp.text.replace(origami.group(0), '')
+        elif route == '/consulenze-online':
+            sottotitolo = re.search(r'<p class="sleep-hero-lead">.*?</p>', resp.text, re.DOTALL)
+            metodo = re.search(r'<section class="sleep-together".*?</section>', resp.text, re.DOTALL)
+            assert sottotitolo is not None and 'i vostri ritmi' in sottotitolo.group(0)
+            assert metodo is not None and 'Mi raccontate com’è il sonno' in metodo.group(0)
+            testo_editoriale = testo_editoriale.replace(sottotitolo.group(0), '').replace(metodo.group(0), '')
         for plural_form in ('vostra', 'vostre', 'vostro', 'vostri'):
             assert re.search(rf'\b{plural_form}\b', testo_editoriale, re.IGNORECASE) is None
 
@@ -2749,7 +2755,8 @@ def test_pagina_blsd_usa_nuovo_slug_e_reindirizza_quello_precedente(client):
     assert '5 ore' in resp.text
     assert 'Teoria ed esercitazioni pratiche su manichino' in resp.text
     assert 'Cittadini, associazioni, aziende e gruppi' in resp.text
-    assert 'Via C. D’Agnese 43, 65015 Montesilvano (PE)' in resp.text
+    assert 'href="#data_corso">Vedi la sede per la data scelta' in resp.text
+    assert 'Via C. D’Agnese 43, 65015 Montesilvano (PE)' not in resp.text
 
     redirect_resp = client.get('/iscrizione-corsi/bls-d')
 

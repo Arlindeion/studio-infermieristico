@@ -900,7 +900,7 @@
                         </option>
                         {% endfor %}
                         {% if not showcase_mode %}
-                        <option value="weaning" data-price="{{ course_prices['svezzamento'] }}" data-capacity="{{ course_capacity['svezzamento'] }}" data-titolo="Laboratorio di svezzamento" data-durata="2">Laboratorio di svezzamento</option>
+                        <option value="weaning" data-price="{{ course_prices['svezzamento'] }}" data-capacity="{{ course_capacity['svezzamento'] }}" data-titolo="Laboratorio di svezzamento" data-durata="{{ corsi_admin_tipi['laboratorio-infanzia'].durata_ore }}">Laboratorio di svezzamento</option>
                         <option value="birth-series" data-titolo="Accompagnamento alla nascita · 9+1 incontri">Accompagnamento alla nascita · percorso 9+1</option>
                         {% endif %}
                     </select>

@@ -95,7 +95,14 @@ def test_course_pages_and_terms_match_current_capacity_and_money(client):
             assert fragment in conditions.text, (course, fragment)
             if fragment[0].isdigit() and fragment.endswith(' €'):
                 assert fragment in page.text, (course, fragment)
-        assert catalog.CAPACITY_TEXT['bls-d' if course == 'blsd' else course] in page.text
+        key = 'bls-d' if course == 'blsd' else course
+        price_text = catalog.WEANING_PRICE_TEXT if course == 'svezzamento' else catalog.PRICES[key]
+        assert price_text in page.text
+        assert 'id="richiesta-ricontatto"' in page.text
+        assert f'href="/condizioni-{terms}"' in page.text
+        assert catalog.CAPACITY_TEXT[key] not in page.text
+        if course == 'svezzamento':
+            assert 'Massimo otto bambini' not in page.text
         if course != 'baby-first-aid':
             assert 'primo invio riuscito' in conditions.text
             assert 'seconda disdetta' in conditions.text
@@ -113,11 +120,12 @@ def test_course_waitlist_describes_manual_contact_without_deadline(client):
     assert 'riceverai un invito' not in page.text
 
 
-def test_catalog_describes_group_blsd_and_verified_payment(client):
+def test_catalog_describes_group_blsd_and_when_to_pay_for_a_course(client):
     page = client.get('/corsi').text
     assert 'Prenotazione per una o più persone' in page
-    assert 'Il posto è confermato dopo il pagamento verificato' in page
-    assert 'open day gratuito è confermato subito' in page
+    assert 'l’acconto da versare online e quanto resta da pagare il giorno del corso' in page
+    assert 'ricevi la conferma via email dopo il versamento dell’acconto' in page
+    assert 'Per l’open day gratuito la conferma è immediata se c’è posto' in page
 
 
 def test_manual_confirmation_shows_recorded_balance(client, monkeypatch):

@@ -1,5 +1,21 @@
 # Contenuti e materiali
 
+- 28 dicembre 2026. La durata standard dei laboratori per l’infanzia e di svezzamento è di 1 ora. È riportata nelle schede, nel catalogo e nelle FAQ.
+
+- 28 dicembre 2026. Nelle schede dei corsi, le quote restano nella descrizione e le condizioni sono collegate dal modulo di iscrizione o, in assenza di date, dalla scheda. BLSD e Disostruzione mostrano l’indirizzo nella scheda senza date e rimandano alla sede dell’edizione quando si può scegliere una data. Accorciate le istruzioni ripetute su ricontatto e pagamento.
+
+- 28 dicembre 2026. Le schede dei corsi con un listino mostrano le quote anche quando è disponibile solo il ricontatto. Le spiegazioni sulle soglie di iscrizione sono state rimosse dalle schede e dal modulo svezzamento.
+
+- 28 dicembre 2026. La scheda Disostruzione pediatrica e tagli sicuri riporta l’indirizzo nella voce «Sede» e mostra quote e condizioni anche quando è disponibile solo il modulo di ricontatto. Rimossa dalla scheda la spiegazione della soglia operativa di chiusura delle iscrizioni.
+
+- 28 dicembre 2026. La pagina Open Day presenta l’incontro nel sottotitolo e spiega i passaggi nel riquadro dedicato. Il modulo riunisce in un solo punto le informazioni su posto famiglia, conferma e lista d’attesa.
+
+- 28 dicembre 2026. Il riepilogo «Dall’iscrizione alla conferma» nella pagina generale dei corsi distingue l’acconto da versare online, il saldo da pagare il giorno del corso e la conferma per corsi a pagamento e open day.
+
+- 28 dicembre 2026. La pagina sonno apre con «Ogni bambino ha il suo modo di dormire, ogni famiglia ha la sua storia» e presenta un percorso che tiene conto dei bisogni del bambino e dei ritmi della famiglia.
+
+- 28 dicembre 2026. La sezione «Cosa facciamo insieme» della pagina sonno si rivolge ai genitori al plurale. Spiega come si usano gli appunti raccolti in più giorni per scegliere da dove partire e come si adattano le proposte dopo averle provate a casa.
+
 - 23 dicembre 2026. Rivisti i testi della homepage, di Chi sono, del sonno e della call, dei corsi e dell’open day, delle prestazioni, di Da dove parto? e delle richieste per gruppi. Nella vetrina «Chiedi informazioni» distingue il contatto con lo studio dall’avviso sulle nuove date dei corsi. Aggiornate anche le conferme e le FAQ. I moduli mantengono le stesse funzioni.
 
 - 22 dicembre 2026, D-169. Aggiornati modulo, conferma, email e condizioni sonno. La versione del 21 dicembre resta in archivio.
@@ -11,7 +27,7 @@
 
 - 13 dicembre 2026, ramo completo: modulo svezzamento con adulti e bambini distinti, quattro quote familiari e sezioni «Bambino 1»/«Bambino 2» per età, svezzamento e allergie. Dichiarazione e consenso aggiornati ai bambini iscritti; condizioni nuove versione `2026-12-13`. In admin introdotti «Riduci la composizione familiare», storico delle riduzioni, applicazione del credito al saldo e «Segna credito perso». Regole e tutela degli ordini storici in [D-151](DECISIONS.md#d-151--svezzamento-famiglie-capienza-e-riduzioni); flusso nella [mappa](SITE_MAP_AND_FLOWS.md#laboratorio-di-svezzamento-e-ricontatti-nel-sito-completo).
 
-- 12 dicembre 2026, H1 approvati e applicati localmente nel ramo completo: homepage «Corsi per genitori a Montesilvano e consulenza del sonno infantile»; pagina sonno «Consulenza del sonno infantile online». «Capire prima di cambiare.» resta come sottotitolo introduttivo della pagina sonno.
+- 12 dicembre 2026, H1 approvati e applicati localmente nel ramo completo: homepage «Corsi per genitori a Montesilvano e consulenza del sonno infantile»; pagina sonno «Consulenza del sonno infantile online».
 
 - 10 dicembre 2026, ramo completo: l'email di promemoria delle prestazioni usa «Promemoria appuntamento» e «Ti ricordiamo il tuo appuntamento», con data e ora esplicite. Rimosso «domani» per mantenere corretto il testo anche nei recuperi SMTP e nelle finestre vicine alla mezzanotte.
 
@@ -124,7 +140,7 @@ Questo documento registra testi, immagini e materiali disponibili. Non sostituis
 - Forma approvata per la landing: `Selene Campetta · infermiera e consulente del sonno infantile`. La durata di 127 ore resta fuori dalla landing; la pagina può invece nominare la SIDS nel contesto del sonno sicuro e delle raccomandazioni per ridurne il rischio, senza promettere prevenzione o risultati garantiti.
 - Sintesi campagna sonno: `Capire prima di cambiare.`
 - Corso nascita: visione a 360 gradi con infermiera, ostetrica, psicologa, osteopata e nutrizionista.
-- BLSD: investimento concreto nella sicurezza degli ambienti; corso di 5 ore con teoria ed esercitazioni pratiche su manichino, rivolto a cittadini, associazioni, aziende e gruppi.
+- BLSD: investimento concreto nella sicurezza degli ambienti; corso di 5 ore con teoria ed esercitazioni pratiche su manichini con feedback, rivolto a cittadini, associazioni, aziende e gruppi.
 - Instagram in homepage: gli ultimi sei post mostrano automaticamente attività reali e vita dello studio come prova secondaria, senza sostituire le CTA dei due pilastri. Il feed usa una griglia Behold a tre colonne su desktop e due su mobile; il clic apre la galleria interna.
 - Prestazioni infermieristiche: il listino pubblico è diviso in `Terapie e somministrazioni`, `Medicazioni`, `Controlli e diagnostica` e `Altre prestazioni`, con tariffe riferite allo studio e variazioni comunicate prima della conferma. La sezione `Dove ci troviamo` indica Via C. D'Agnese 43, 65015 Montesilvano (PE), con mappa e collegamento a Google Maps. Questa è la forma approvata da usare sempre per l'indirizzo.
 - Email appuntamenti: la conferma destinata alla persona riporta in firma `S.C. Studio Infermieristico`, `Via C. D'Agnese 43` e `65015 Montesilvano (PE)`; l'avviso interno per una nuova prenotazione include il collegamento assoluto all'area admin. Se il job orario ritenta una o più sincronizzazioni Calendar, l’amministratore riceve un unico riepilogo con esito riuscito, fallito o parziale e collegamento agli errori admin.
@@ -460,7 +476,7 @@ Nel laboratorio di svezzamento con un bambino, il testo distingue acconto/saldo 
 
 Ramo completo: cinque sezioni Corsi, popup Saldato con Contanti/POS/Bonifico, storico incassi e correzioni con motivazione, presenza/esito open day, attesa calendario e scelta Associa soltanto/Associa e invia calendario. Modulo e email open day minimizzati con consenso gravidanza e link personale di annullo. Nuove condizioni `2026-12-16-recovery`, email di invito e modulo privato D-159; testi storici preservati secondo la versione accettata. Nessuna nuova fotografia; contenuti non distribuiti.
 
-Il testo sotto il campo email open day distingue conferma automatica e lista d’attesa, senza promettere verifica manuale per ogni iscrizione.
+Il modulo open day distingue conferma automatica e lista d’attesa.
 
 ## Collaborazioni del percorso nascita · 16 dicembre 2026
 

@@ -51,7 +51,6 @@
             <p class="eyebrow">Corso in presenza</p>
             <h1>{{ corso.titolo }}</h1>
             <p class="corso-disostruzione-lead">Un corso teorico-pratico dedicato a genitori, nonni e caregiver, per ridurre i rischi a tavola e imparare come intervenire in caso di ostruzione delle vie aeree.</p>
-            <p>Il corso si svolge presso S.C. Studio Infermieristico, in Via C. D’Agnese 43, 65015 Montesilvano (PE), e dura circa 2 ore e 30 minuti.</p>
             <a href="#{{ form_anchor_id }}" class="btn" data-conversion="corso_disostruzione_modulo">{{ 'Iscriviti ora' if corso.has_open_dates else 'Avvisami sulle nuove date' }}</a>
         </div>
         <figure class="corso-disostruzione-hero__media">
@@ -69,6 +68,7 @@
                 <span>Dai 6 mesi ai 5 anni</span>
                 <span>Insieme a un adulto</span>
                 <span>In studio a Montesilvano</span>
+                <span>1 ora</span>
             </div>
             <a href="#{{ form_anchor_id }}" class="btn" data-conversion="laboratorio_infanzia_modulo">{{ 'Avvisami sulle nuove date' if showcase_mode else 'Vedi date e iscrizione' }}</a>
         </div>
@@ -82,8 +82,7 @@
     <h1>{{ corso.titolo }}</h1>
     {% endif %}
 
-    {% if not showcase_mode and corso.price_description %}<p>{{ corso.price_description }} <a href="{{ course_terms_url('svezzamento' if corso.weaning_only else corso_tipo) }}">Termini e condizioni del corso</a></p>{% endif %}
-    {% if not showcase_mode and corso.capacity_description %}<p>{{ corso.capacity_description }}</p>{% endif %}
+    {% if not showcase_mode and corso.price_description %}<p>{{ corso.price_description }}{% if not corso.has_open_dates %} <a href="{{ course_terms_url('svezzamento' if corso.weaning_only else corso_tipo) }}">Termini e condizioni del corso</a>{% endif %}</p>{% endif %}
     {% if corso_tipo == 'bls-d' %}
     <div class="course-facts blsd-facts" aria-label="Informazioni essenziali sul corso BLSD">
         <article>
@@ -100,7 +99,7 @@
         </article>
         <article>
             <strong>Sede</strong>
-            <span>Via C. D’Agnese 43, 65015 Montesilvano (PE)</span>
+            {% if corso.has_open_dates %}<a href="#data_corso">Vedi la sede per la data scelta</a>{% else %}<span>Via C. D’Agnese 43, 65015 Montesilvano (PE)</span>{% endif %}
         </article>
     </div>
     <h2 class="visually-hidden" id="modalita-blsd">Scegli come richiedere il corso BLSD</h2>
@@ -108,7 +107,7 @@
         <article class="blsd-choice-card">
             <span>Privati</span>
             <h3>{{ 'Per partecipare al corso' if showcase_mode else 'Iscrizione per una o più persone' }}</h3>
-            <p>{{ 'Lascia i recapiti per ricevere informazioni sul corso, senza riservare un posto.' if showcase_mode else 'Scegli una data e indica i dati di ogni partecipante. Un unico acconto Nexi di 30 € a persona conferma tutti i posti disponibili; il saldo è di 35 € a persona il giorno del corso.' }}</p>
+            {% if corso.has_open_dates %}<p>Scegli una data e indica i dati di ogni partecipante.</p>{% endif %}
             <a href="#{{ form_anchor_id }}" class="link-azione">Vai al modulo</a>
         </article>
         <article class="blsd-choice-card blsd-choice-card-azienda">
@@ -131,7 +130,7 @@
             </article>
             <article>
                 <span>Manovre</span>
-                <p>Allenare compressioni, ventilazioni e passaggi pratici con supervisione.</p>
+                <p>Ti eserciti con compressioni e ventilazioni su manichini con feedback, sotto la guida dell’istruttore.</p>
             </article>
             <article>
                 <span>DAE</span>
@@ -155,7 +154,7 @@
         </article>
         <article>
             <strong>Sede</strong>
-            <span>Via C. D’Agnese 43, 65015 Montesilvano (PE)</span>
+            {% if corso.has_open_dates %}<a href="#data_corso">Vedi la sede per la data scelta</a>{% else %}<span>Via C. D’Agnese 43, 65015 Montesilvano (PE)</span>{% endif %}
         </article>
     </div>
     <div class="course-value-panel corso-disostruzione-value">
@@ -198,12 +197,10 @@
         </div>
     </div>
     {% elif corso_tipo == 'accompagnamento-nascita' %}
-    <p class="sottotitolo">Iscriviti all'open day gratuito per conoscere il percorso, fare domande e capire se il corso completo è adatto alla tua famiglia. {% if showcase_mode %}L'iscrizione al corso completo avverrà solo tramite link privato fornito successivamente.{% else %}Per iscriverti al percorso completo, rivolgiti direttamente allo studio.{% endif %}</p>
+    <p class="sottotitolo">Un incontro gratuito a Montesilvano con i professionisti del corso di accompagnamento alla nascita.</p>
     <div class="course-value-panel">
         <div class="section-heading section-heading-compact">
-            <p class="eyebrow">Cosa chiarisci all'open day</p>
-            <h2>Conosci il percorso prima dell'iscrizione</h2>
-            <p>Durante l'incontro conosci contenuti, professionisti e organizzazione del corso completo. La richiesta per l'open day non vale come iscrizione al percorso.</p>
+            <h2>Cosa succede all’open day</h2>
         </div>
         <div class="course-value-grid">
             <article>
@@ -216,7 +213,7 @@
             </article>
             <article>
                 <span>Prossimo passo</span>
-                <p>Se il percorso è adatto, {% if showcase_mode %}l'iscrizione effettiva avverrà con un modulo privato separato.{% else %}potrai iscriverti direttamente con lo studio.{% endif %}</p>
+                <p>Se dopo l’incontro vuoi iscriverti al corso completo, {% if showcase_mode %}riceverai un link al modulo privato.{% else %}puoi rivolgerti direttamente allo studio.{% endif %}</p>
             </article>
         </div>
     </div>
@@ -308,13 +305,11 @@
         <div class="date-callout-copy">
             <p class="eyebrow">Prossime date</p>
             <h3>{{ 'Vuoi sapere quando si terrà il prossimo open day?' if corso_tipo == 'accompagnamento-nascita' else 'Vuoi sapere quando ci sarà il prossimo incontro?' }}</h3>
-            <p>Lasciami i tuoi recapiti nel modulo. Se prima vuoi chiarire un dubbio, puoi scrivermi su WhatsApp.</p>
         </div>
         <div class="date-callout-actions" aria-label="Scegli come restare aggiornato sulle prossime date">
             <a href="#{{ form_anchor_id }}" class="date-action-card date-action-card-primary">
                 <span>Per ricevere l'avviso</span>
                 <strong>Lascia i dati nel modulo</strong>
-                <small>Ti avviserò appena avremo una data.</small>
             </a>
             <a href="https://wa.me/393806317175?text=Ciao%2C%20vorrei%20ricevere%20informazioni%20sulle%20prossime%20date%20del%20corso%20{{ corso.titolo | urlencode }}." class="date-action-card" target="_blank" rel="noopener noreferrer" data-conversion="course_no_dates_whatsapp">
                 <span>Domanda veloce</span>
@@ -335,8 +330,6 @@
         <input type="hidden" name="payment_method" value="nexi">
         <div class="confirmation-pending-notice" role="status">
             <strong>Pagamento sicuro con Nexi</strong>
-            {% if corso_tipo == 'disostruzione-pediatrica' %}<p>Quota singola 34 €: 17 € online e 17 € in presenza. Quota coppia 60 €: 30 € online e 30 € in presenza.</p>
-            {% else %}<p>La data scelta indica la quota totale, l’importo da versare online e l’eventuale saldo. Il posto è confermato dopo il pagamento verificato; riceverai una email con il riepilogo.</p>{% endif %}
             {% if not corso.nexi_ready %}<p>Il pagamento online è in preparazione. Per le iscrizioni con posto disponibile contatta lo studio. La lista d’attesa non richiede pagamenti.</p>{% endif %}
         </div>
         {% endif %}
@@ -344,7 +337,7 @@
         <input type="hidden" name="payment_method" value="nexi_sandbox">
         <div class="confirmation-pending-notice" role="status">
             <strong>Acconto del 50% · prova Nexi</strong>
-            <span>Usa solo dati fittizi e carte di prova. Nessun addebito reale. Per una persona il corso costa 34 €: 17 € online e 17 € in studio il giorno del corso. Per due persone il totale è 60 €: 30 € online e 30 € in studio. Ricevi la conferma di prova quando Nexi verifica il pagamento. Se i posti sono esauriti, entri in lista d’attesa senza pagare.</span>
+            <span>Usa solo dati fittizi e carte di prova. Nessun addebito reale. Se i posti sono esauriti, entri in lista d’attesa senza pagare.</span>
         </div>
         {% endif %}
 
@@ -393,7 +386,7 @@
         <div class="form-gruppo">
             <label for="email">Email{% if corso.has_open_dates %} *{% endif %}</label>
             <input type="email" id="email" name="email" value="{{ form_data.get('email', '') }}" maxlength="100" {% if corso.has_open_dates %}required{% endif %}>
-            {% if corso.has_open_dates %}<small>{% if corso_tipo == 'accompagnamento-nascita' %}Se ci sono posti ricevi subito la conferma via email; altrimenti entri nella lista d’attesa della data scelta e Selene ti contatta.{% elif corso.nexi_only %}Riceverai la conferma via email dopo il pagamento verificato.{% elif corso.sandbox_payment_available %}Riceverai la conferma via email quando Nexi confermerà il pagamento dell’acconto.{% else %}Dopo aver verificato la disponibilità, lo studio ti scriverà per confermare il posto.{% endif %}</small>{% endif %}
+            {% if corso.has_open_dates and corso_tipo != 'accompagnamento-nascita' %}<small>{% if corso.nexi_only %}Riceverai la conferma via email dopo il pagamento verificato.{% elif corso.sandbox_payment_available %}Riceverai la conferma via email quando Nexi confermerà il pagamento dell’acconto.{% else %}Dopo aver verificato la disponibilità, lo studio ti scriverà per confermare il posto.{% endif %}</small>{% endif %}
         </div>
 
         {% if corso_tipo in ['bls-d', 'baby-first-aid', 'incontro-sonno'] %}{% include '_group_course_fields.html' %}{% endif %}
@@ -508,7 +501,7 @@
             <label for="nome_partner">Nome dell’accompagnatore (facoltativo)</label>
             <input type="text" id="nome_partner" name="nome_partner" maxlength="100" value="{{ form_data.get('nome_partner', '') }}">
         </div>
-        <p>La prenotazione vale un posto famiglia, con o senza accompagnatore. Se ci sono posti ricevi la conferma via email; altrimenti entri nella lista d’attesa della data scelta e Selene ti contatta.</p>
+        <p>La prenotazione vale un posto famiglia, con o senza accompagnatore. Se ci sono posti, ricevi subito la conferma via email. Se la data è piena, entri in lista d’attesa e Selene ti contatta.</p>
 
         {% if corso.has_open_dates %}
         <h3>Data open day</h3>
@@ -551,7 +544,9 @@
         <p class="nota-form">Ti avviserò delle date dei prossimi laboratori. Nel campo note puoi indicare età del bambino, fascia oraria o tema di interesse.</p>
         {% endif %}
 
-        {% if corso.data_options|selectattr('weaning')|list %}{% include '_weaning_fields.html' %}{% endif %}
+        {% if corso.data_options|selectattr('weaning')|list %}
+            {% with public_lab_registration=true %}{% include '_weaning_fields.html' %}{% endwith %}
+        {% endif %}
         <h3>Privacy e iscrizione</h3>
         <div class="form-gruppo checkbox-stack">
             <label>

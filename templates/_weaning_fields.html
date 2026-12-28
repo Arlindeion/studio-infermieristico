@@ -18,7 +18,11 @@
 {% endmacro %}
 <fieldset class="form-gruppo" data-weaning-fields data-weaning-quotes='{{ weaning_family_quotes|tojson }}'>
     <legend>Laboratorio di svezzamento</legend>
-    <p>Massimo otto bambini per edizione; gli adulti non consumano posti. <a href="/condizioni-svezzamento">Termini del laboratorio di svezzamento</a></p>
+    {% if not public_lab_registration %}
+    <p><a href="/condizioni-svezzamento">Termini del laboratorio di svezzamento</a></p>
+    {% elif not corso.weaning_only %}
+    <noscript><p><a href="/condizioni-svezzamento">Termini del laboratorio di svezzamento</a></p></noscript>
+    {% endif %}
     <label>Adulti accompagnatori <select name="weaning_adults"><option value="1">1 adulto</option><option value="2" {{ 'selected' if form_data.get('weaning_adults') == '2' }}>2 adulti</option></select></label>
     <label>Bambini partecipanti <select name="weaning_children"><option value="1">1 bambino</option><option value="2" {{ 'selected' if form_data.get('weaning_children') == '2' }}>2 bambini</option></select></label>
     {% set selected_quote = weaning_family_quotes.get(form_data.get('weaning_adults', '1') ~ ':' ~ form_data.get('weaning_children', '1'), weaning_family_quotes['1:1']) %}
