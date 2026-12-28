@@ -2007,6 +2007,12 @@ button.admin-inline-link {
     font-weight: 800;
 }
 
+.admin-agenda-row-domiciliare {
+    background: var(--rosa-chiaro);
+    border-left: 4px solid var(--corallo-header);
+    padding-left: 0.65rem;
+}
+
 .admin-agenda-row > time span {
     color: var(--grigio);
     display: block;
@@ -2141,6 +2147,68 @@ button.admin-inline-link {
     min-height: 18px;
     padding: 0;
     width: 18px;
+}
+
+.admin-appointment-mode {
+    border: 1px solid var(--verde-scuro-a14);
+    border-radius: 8px;
+    margin: 0;
+    padding: 0.65rem;
+}
+
+.admin-appointment-mode legend {
+    color: var(--verde-scuro);
+    font-size: 0.85rem;
+    font-weight: 700;
+    padding: 0 0.35rem;
+}
+
+.admin-appointment-mode-options {
+    background: var(--carta);
+    border-radius: 8px;
+    display: grid;
+    gap: 0.25rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 0.25rem;
+}
+
+.admin-appointment-mode-options label {
+    cursor: pointer;
+    display: block;
+    position: relative;
+}
+
+.admin-appointment-mode-options input {
+    clip-path: inset(50%);
+    height: 1px;
+    min-height: 0;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+}
+
+.admin-appointment-mode-options span {
+    align-items: center;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: var(--grigio);
+    display: flex;
+    justify-content: center;
+    min-height: 42px;
+    padding: 0.4rem 0.65rem;
+    text-align: center;
+}
+
+.admin-appointment-mode-options input:checked + span {
+    background: var(--verde-chiaro);
+    border-color: var(--verde-scuro-a14);
+    color: var(--verde-scuro);
+}
+
+.admin-appointment-mode-options input:focus-visible + span {
+    outline: 3px solid var(--corallo-header);
+    outline-offset: 2px;
 }
 
 .admin-inline-form-message {
@@ -2786,6 +2854,12 @@ button.admin-inline-link {
     --admin-calendar-accent: var(--verde-header);
     --admin-calendar-surface: var(--verde-chiaro);
     --admin-calendar-surface-hover: var(--verde-azione-soft-a22);
+}
+
+.admin-month-event-domiciliare {
+    --admin-calendar-accent: var(--corallo-header);
+    --admin-calendar-surface: var(--rosa-chiaro);
+    --admin-calendar-surface-hover: var(--corallo-medio-a22);
 }
 
 .admin-month-event-corso,
@@ -3548,6 +3622,11 @@ button.admin-inline-link {
     --week-event-surface: #edf2f6;
 }
 
+.admin-week-event.is-domiciliare {
+    --week-event-accent: var(--corallo-header);
+    --week-event-surface: var(--rosa-chiaro);
+}
+
 .admin-week-legend {
     margin-top: 0.8rem;
 }
@@ -3780,6 +3859,11 @@ table.admin-month {
 
 .admin-calendar-legend .is-course {
     --admin-calendar-legend-accent: var(--rosa-antico);
+    --admin-calendar-legend-surface: var(--rosa-chiaro);
+}
+
+.admin-calendar-legend .is-domiciliare {
+    --admin-calendar-legend-accent: var(--corallo-header);
     --admin-calendar-legend-surface: var(--rosa-chiaro);
 }
 

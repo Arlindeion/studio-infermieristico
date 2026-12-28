@@ -12,6 +12,7 @@ class Appuntamento(db.Model):
     telefono = db.Column(db.String(20), nullable=False)
     email = db.Column(db.String(100), nullable=False)
     servizio = db.Column(db.String(100), nullable=False)
+    modalita = db.Column(db.String(20), nullable=False, default='studio')
     data = db.Column(db.String(20), nullable=False)
     ora = db.Column(db.String(10), nullable=False)
     duration_minutes = db.Column(

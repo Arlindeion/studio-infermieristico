@@ -3688,6 +3688,7 @@ def _agenda_operativa(data_inizio, data_fine):
         dettagli=None,
         note=None,
         anchor=None,
+        modalita=None,
     ):
         if not ora:
             ora = '09:00'
@@ -3711,6 +3712,7 @@ def _agenda_operativa(data_inizio, data_fine):
                 if valore not in (None, '')
             ],
             'note': note,
+            'modalita': modalita,
             'ha_email': bool(getattr(entita, 'email', None)),
             'edit_nome': getattr(entita, 'nome', None),
             'edit_servizio': getattr(entita, 'servizio', None),
@@ -3723,10 +3725,12 @@ def _agenda_operativa(data_inizio, data_fine):
             elemento.stato, elemento.sincronizzazione, 'dettaglio_admin',
             dettagli=[
                 ('Prestazione', elemento.servizio),
+                ('Modalità', 'Domiciliare' if elemento.modalita == 'domiciliare' else 'In studio'),
                 ('Persona', elemento.nome),
                 ('Telefono', elemento.telefono),
                 ('Email', elemento.email),
             ],
+            modalita=elemento.modalita,
             note=elemento.note,
         )
     for elemento in CallSonno.query.filter(CallSonno.data.between(limite_inizio, limite_fine), CallSonno.stato != 'Annullata', CallSonno.archiviata_il.is_(None)).all():
@@ -9228,6 +9232,7 @@ def aggiungi_appuntamento_admin():
     telefono = request.form.get('telefono', '').strip() or (persona.telefono if persona else '') or ''
     email = request.form.get('email', '').strip() or (persona.email if persona else '') or ''
     servizio = request.form.get('servizio', '').strip()
+    modalita = request.form.get('modalita', 'studio').strip()
     data_str = request.form.get('data', '').strip()
     ora = request.form.get('ora', '').strip()
     if not ora:
@@ -9238,6 +9243,8 @@ def aggiungi_appuntamento_admin():
     durata = parse_appointment_duration(request.form.get('duration_minutes'))
     if not nome or not servizio or not data_str or not ora or durata is None:
         return errore_modulo('Completa nome, prestazione, data, ora e durata con valori validi.')
+    if modalita not in {'studio', 'domiciliare'}:
+        return errore_modulo('Seleziona una modalità valida per l’appuntamento.')
     try:
         _intervallo_locale(data_str, ora, durata)
     except (TypeError, ValueError):
@@ -9284,6 +9291,7 @@ def aggiungi_appuntamento_admin():
         telefono=telefono,
         email=email,
         servizio=servizio,
+        modalita=modalita,
         data=data_str,
         ora=ora,
         duration_minutes=durata,

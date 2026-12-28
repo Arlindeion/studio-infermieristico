@@ -524,6 +524,34 @@ document.addEventListener('DOMContentLoaded', function() {
         });
 
         teleGiorno.forEach(canvas => {
+            canvas.addEventListener('click', function(event) {
+                if (event.target.closest('[data-week-event]')) return;
+                const form = document.getElementById('admin-new-appointment-form');
+                if (!form) return;
+
+                const rect = this.getBoundingClientRect();
+                if (!rect.height) return;
+                const percentuale = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+                let minuti = inizioMinuti + percentuale * (fineMinuti - inizioMinuti);
+                minuti = Math.max(inizioMinuti, Math.min(Math.round(minuti / snapMinuti) * snapMinuti, fineMinuti));
+                const ora = oraDaMinuti(minuti).split(':');
+                const data = form.querySelector('[name="data"]');
+                const ore = form.querySelector('[name="ora_ore"]');
+                const minutiSelect = form.querySelector('[name="ora_minuti"]');
+                if (!data || !ore || !minutiSelect) return;
+
+                data.value = this.dataset.weekDay;
+                ore.value = ora[0];
+                minutiSelect.value = ora[1];
+                form.closest('details')?.setAttribute('open', '');
+                if (window.location.hash !== '#admin-new-appointment-form') {
+                    window.location.hash = 'admin-new-appointment-form';
+                }
+                window.requestAnimationFrame(() => {
+                    form.scrollIntoView({behavior: 'smooth', block: 'start'});
+                    data.focus({preventScroll: true});
+                });
+            });
             canvas.addEventListener('dragover', function(event) {
                 if (!trascinato) return;
                 event.preventDefault();

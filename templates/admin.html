@@ -167,7 +167,7 @@
                         <a class="admin-month-date" href="{{ url_for('admin', data=giorno.data.isoformat(), vista='giorno') }}#admin-agenda" aria-label="Apri il {{ giorno.data.strftime('%d/%m/%Y') }}"{% if giorno.oggi %} aria-current="date"{% endif %}>{{ giorno.data.day }}</a>
                         <div class="admin-month-events">
                             {% for evento in giorno.eventi[:3] %}
-                            <a{% if evento.url %} href="{{ evento.url }}"{% else %} href="{{ url_for('admin', data=giorno.data.isoformat(), vista='giorno') }}#admin-agenda"{% endif %} class="admin-month-event admin-month-event-{{ evento.tipo|lower }}" data-calendar-preview>
+                            <a{% if evento.url %} href="{{ evento.url }}"{% else %} href="{{ url_for('admin', data=giorno.data.isoformat(), vista='giorno') }}#admin-agenda"{% endif %} class="admin-month-event admin-month-event-{{ evento.tipo|lower }}{% if evento.tipo == 'Appuntamento' and evento.get('modalita') == 'domiciliare' %} admin-month-event-domiciliare{% endif %}" data-calendar-preview>
                                 <time>{{ evento.inizio.strftime('%H:%M') }}</time><span>{{ evento.titolo }}</span>
                                 <template class="admin-month-preview-template">
                                     <article class="admin-calendar-preview-card">
@@ -194,7 +194,7 @@
             </tbody>
         </table>
         </div>
-        <div class="admin-calendar-legend" aria-label="Legenda calendario"><span class="is-appointment">Appuntamenti e call</span><span class="is-course">Corsi</span><span class="is-block">Pause e chiusure</span><small>Seleziona il numero del giorno per aprire la vista dettagliata.</small></div>
+        <div class="admin-calendar-legend" aria-label="Legenda calendario"><span class="is-appointment">Appuntamenti e call</span><span class="is-domiciliare">Domiciliare</span><span class="is-course">Corsi</span><span class="is-block">Pause e chiusure</span><small>Seleziona il numero del giorno per aprire la vista dettagliata.</small></div>
         {% elif vista_agenda == 'settimana' %}
         <div class="admin-week-scroll" data-admin-week-grid data-week-start-minute="420" data-week-end-minute="1320" data-week-snap-minute="15">
             <div class="admin-week-calendar">
@@ -230,7 +230,7 @@
                     {% set spostabile = spostabile_locale or spostabile_esterno %}
                     {% set compatto = evento.get('week_duration_minutes', 30) <= 30 %}
                     <article
-                        class="admin-week-event admin-week-event-{{ evento.tipo|lower }}{% if compatto %} is-compact{% endif %}{% if spostabile %} is-draggable{% endif %}"
+                        class="admin-week-event admin-week-event-{{ evento.tipo|lower }}{% if evento.tipo == 'Appuntamento' and evento.get('modalita') == 'domiciliare' %} is-domiciliare{% endif %}{% if compatto %} is-compact{% endif %}{% if spostabile %} is-draggable{% endif %}"
                         data-week-event
                         data-event-id="{{ evento.id }}"
                         data-event-type="{{ evento.tipo }}"
@@ -255,7 +255,7 @@
                             <span class="sync-dot sync-{{ evento.sincronizzazione }}" title="{{ evento.sincronizzazione|replace('_', ' ') }}"></span>
                         </div>
                         <strong class="admin-week-event-title">{{ evento.titolo }}</strong>
-                        <small>{{ evento.tipo|replace('CallSonno', 'Call sonno')|replace('IncontroAccompagnamento', 'Incontro')|replace('BloccoAgenda', 'Blocco') }} · {{ evento.stato }}</small>
+                        <small>{{ evento.tipo|replace('CallSonno', 'Call sonno')|replace('IncontroAccompagnamento', 'Incontro')|replace('BloccoAgenda', 'Blocco') }}{% if evento.tipo == 'Appuntamento' and evento.get('modalita') == 'domiciliare' %} · Domiciliare{% endif %} · {{ evento.stato }}</small>
                         {% if evento.url %}<a href="{{ evento.url }}" draggable="false" aria-label="Apri la scheda di {{ evento.titolo }}">Apri scheda</a>{% endif %}
                         {% if spostabile %}<span class="admin-week-drag-hint">{% if spostabile_esterno %}Trascina per spostare su Calendar{% else %}Trascina per spostare{% endif %}</span>{% endif %}
                         {% if evento.tipo in ['Appuntamento', 'Esterno'] %}
@@ -284,18 +284,19 @@
         </div>
         <div class="admin-calendar-legend admin-week-legend" aria-label="Legenda agenda settimanale">
             <span class="is-appointment">Appuntamenti e call</span>
+            <span class="is-domiciliare">Domiciliare</span>
             <span class="is-course">Corsi</span>
             <span class="is-block">Pause e chiusure</span>
-            <small>Appuntamenti confermati ed eventi Calendar/Arzamed si spostano trascinandoli. Lo slot viene ricontrollato prima del salvataggio.</small>
+            <small>Clicca uno spazio libero per preparare un nuovo appuntamento con data e ora selezionate. Appuntamenti confermati ed eventi Calendar/Arzamed si spostano trascinandoli; lo slot viene ricontrollato prima del salvataggio.</small>
         </div>
         {% else %}
             {% for giorno, eventi in agenda_per_giorno.items() %}
             <section class="admin-day">
                 <h3>{{ giorno.strftime('%A %d/%m') }}</h3>
                 {% for evento in eventi %}
-                <article class="admin-agenda-row admin-agenda-{{ evento.tipo|lower }}">
+                <article class="admin-agenda-row admin-agenda-{{ evento.tipo|lower }}{% if evento.tipo == 'Appuntamento' and evento.get('modalita') == 'domiciliare' %} admin-agenda-row-domiciliare{% endif %}">
                     <time>{{ evento.inizio.strftime('%H:%M') }}<span>{{ evento.fine.strftime('%H:%M') }}</span></time>
-                    <div><p class="admin-agenda-type">{{ evento.tipo|replace('CallSonno', 'Call sonno')|replace('IncontroAccompagnamento', 'Incontro')|replace('BloccoAgenda', 'Blocco') }}</p><h4>{% if evento.url %}<a href="{{ evento.url }}">{{ evento.titolo }}</a>{% else %}{{ evento.titolo }}{% endif %}</h4><p>{{ evento.stato }}</p></div>
+                    <div><p class="admin-agenda-type">{{ evento.tipo|replace('CallSonno', 'Call sonno')|replace('IncontroAccompagnamento', 'Incontro')|replace('BloccoAgenda', 'Blocco') }}{% if evento.tipo == 'Appuntamento' and evento.get('modalita') == 'domiciliare' %} · Domiciliare{% endif %}</p><h4>{% if evento.url %}<a href="{{ evento.url }}">{{ evento.titolo }}</a>{% else %}{{ evento.titolo }}{% endif %}</h4><p>{{ evento.stato }}</p></div>
                     <span class="sync-dot sync-{{ evento.sincronizzazione }}" title="{{ evento.sincronizzazione|replace('_', ' ') }}"></span>
                 </article>
                 {% endfor %}
@@ -317,6 +318,13 @@
                         <label>Email <small>facoltativa</small><input name="email" type="email" autocomplete="email"></label>
                     </div>
                     <p class="admin-field-help">Se uno dei contatti manca, ti verrà chiesta conferma prima del salvataggio.</p>
+                    <fieldset class="admin-appointment-mode">
+                        <legend>Modalità</legend>
+                        <div class="admin-appointment-mode-options">
+                            <label><input type="radio" name="modalita" value="studio" checked><span>In studio</span></label>
+                            <label><input type="radio" name="modalita" value="domiciliare"><span>Domiciliare</span></label>
+                        </div>
+                    </fieldset>
                 {% from '_billing_fields.html' import billing_fields %}
                 {{ billing_fields({}, 'agenda-') }}
                     <label>Prestazione<select name="servizio" required><option value="">Seleziona</option>{% for categoria in prestazioni_categorie %}{% for prestazione in categoria.prestazioni %}<option value="{{ prestazione.nome }}">{{ prestazione.nome }} · {{ prestazione.prezzo }}</option>{% endfor %}{% endfor %}</select></label>
