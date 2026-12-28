@@ -34,11 +34,11 @@ SELF_ASSESSMENT_QUESTIONS = (
         'options': ('Simile al solito', 'Tranquilla', 'Intensa', 'Nido o con altri caregiver', 'Diversa dal solito'),
     },
     {
-        'id': 'bedtime_routine', 'group': 'Sera e addormentamento',
+        'id': 'bedtime_routine', 'group': 'Routine serale e addormentamento',
         'label': 'Che cosa avete fatto prima della nanna?', 'type': 'text', 'max_length': 1000,
     },
     {
-        'id': 'settling_support', 'group': 'Sera e addormentamento',
+        'id': 'settling_support', 'group': 'Routine serale e addormentamento',
         'label': 'Come si è addormentato/a e chi era con lui/lei?', 'type': 'text', 'max_length': 1000,
     },
     {
@@ -81,6 +81,46 @@ SELF_ASSESSMENT_QUESTIONS = (
     {
         'id': 'what_got_easier', 'group': 'Osservazioni e progressi',
         'label': 'Che cosa è diventato un po’ più semplice?', 'type': 'text', 'max_length': 1000,
+    },
+    {
+        'id': 'summary_main_difficulty', 'group': 'Riepilogo finale',
+        'label': 'Nel periodo osservato, che cosa ha pesato di più?',
+        'type': 'text', 'max_length': 1000,
+    },
+    {
+        'id': 'summary_observations', 'group': 'Riepilogo finale',
+        'label': 'Qual è la fotografia complessiva del sonno in questo periodo?',
+        'type': 'text', 'max_length': 1500,
+    },
+    {
+        'id': 'summary_helpful_factors', 'group': 'Riepilogo finale',
+        'label': 'Quali cose sembrano aiutare il sonno?',
+        'type': 'text', 'max_length': 1000,
+    },
+    {
+        'id': 'summary_hard_factors', 'group': 'Riepilogo finale',
+        'label': 'Quali cose sembrano rendere il sonno più faticoso?',
+        'type': 'text', 'max_length': 1000,
+    },
+    {
+        'id': 'summary_consult_questions', 'group': 'Riepilogo finale',
+        'label': 'Quali domande o dubbi vuoi portare in consulenza?',
+        'type': 'text', 'max_length': 1000,
+    },
+    {
+        'id': 'evening_routine_started_at', 'group': 'Routine serale e addormentamento',
+        'label': 'A che ora è iniziata la routine serale?',
+        'type': 'text', 'max_length': 200,
+    },
+    {
+        'id': 'evening_put_down_at', 'group': 'Routine serale e addormentamento',
+        'label': 'A che ora è stato messo/a a dormire?',
+        'type': 'text', 'max_length': 200,
+    },
+    {
+        'id': 'evening_fell_asleep_at', 'group': 'Routine serale e addormentamento',
+        'label': 'A che ora si è addormentato/a?',
+        'type': 'text', 'max_length': 200,
     },
 )
 
