@@ -1,5 +1,8 @@
 [run]
 branch = True
+# Flask CLI migrations and other Python child processes are part of the test suite.
+patch = subprocess
+parallel = True
 source = .
 omit =
     tests/*

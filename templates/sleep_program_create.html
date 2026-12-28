@@ -1,0 +1,20 @@
+{% extends "admin_layout.html" %}
+{% block titolo %}Nuovo percorso sonno | S.C. Studio Infermieristico{% endblock %}
+{% block admin_contenuto %}
+<section class="admin-page-header"><div><p class="admin-eyebrow">Dashboard Sonno</p><h1>Nuovo percorso</h1><p>Il diario, se attivato, sarà creato per ciascun bambino selezionato.</p></div></section>
+<section class="admin-surface"><form method="post" class="admin-form-grid">
+<input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+<label class="admin-form-wide" for="sleep-person-search">Cerca tra le persone attive<input id="sleep-person-search" type="search" autocomplete="off" placeholder="Nome o cognome"><small id="sleep-person-search-count" aria-live="polite">{{ people|length }} persone disponibili</small></label>
+<label>Genitore o referente<select name="family_persona_id" required><option value="">Seleziona</option>{% for person in people %}<option value="{{ person.id }}"{% if form_values.get('family_persona_id') == person.id|string %} selected{% endif %}>{{ person.nome_completo }}</option>{% endfor %}</select></label>
+<fieldset class="admin-form-wide"><legend>Bambini</legend><div class="sleep-person-options">{% for person in people %}<label><input type="checkbox" name="child_persona_ids" value="{{ person.id }}"{% if person.id|string in selected_child_ids %} checked{% endif %}> {{ person.nome_completo }}</label>{% endfor %}</div></fieldset>
+<label>Formula<select name="formula"><option value=""{% if not form_values.get('formula') %} selected{% endif %}>Da definire</option><option value="mirata"{% if form_values.get('formula') == 'mirata' %} selected{% endif %}>Consulenza mirata</option><option value="percorso"{% if form_values.get('formula') == 'percorso' %} selected{% endif %}>Percorso personalizzato</option><option value="affiancamento"{% if form_values.get('formula') == 'affiancamento' %} selected{% endif %}>Percorso con affiancamento</option></select></label>
+<label>Come vi hanno conosciuto? <span class="admin-secondary">facoltativo</span><select name="fonte_dichiarata"><option value=""{% if not form_values.get('fonte_dichiarata') %} selected{% endif %}>Non indicato</option>{% for key, label in source_labels.items() %}<option value="{{ key }}"{% if form_values.get('fonte_dichiarata') == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select><small>Provenienza riferita dalla famiglia; separata dai dati tecnici di campagna.</small></label>
+<label>Data di inizio<input type="date" name="started_on" value="{{ form_values.get('started_on', '') }}"></label>
+<label>Scadenza diario<input type="date" name="diary_due_on" value="{{ form_values.get('diary_due_on', '') }}"><small>Per pratiche manuali, inseriscila solo quando hai una data attendibile. Alla scadenza il link viene sospeso; dopo 30 giorni il percorso si chiude.</small></label>
+<label>Importo concordato in euro<input type="text" inputmode="decimal" name="amount_euro" value="{{ form_values.get('amount_euro', '') }}"></label>
+<label class="admin-form-wide"><input type="checkbox" name="diary_enabled"{% if form_values.get('diary_enabled') %} checked{% endif %}> Crea un diario attivo per ogni bambino selezionato</label>
+{% include '_sleep_diary_question_choices.html' %}
+<div class="admin-form-actions"><button class="btn-azione verde" type="submit">Crea percorso</button><a class="btn-azione" href="{{ url_for('sleep_dashboard') }}">Annulla</a></div>
+</form></section>
+<script src="{{ url_for('static', filename='js/sleep-program-create.js') }}?v=1.0" defer></script>
+{% endblock %}

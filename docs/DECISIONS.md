@@ -1290,9 +1290,10 @@ Le condizioni nuove non modificano prenotazioni o pagamenti esistenti.
 ## D-154 — Link Google Meet delle call gratuite nei soli promemoria
 
 - Data: 11 dicembre 2026; scelte confermate dal committente nel grill-me.
-- Un collegamento Meet distinto per ogni appuntamento, con account Google personale gratuito, senza costi aggiuntivi. Il committente conferma che è lo stesso account proprietario del calendario collegato ad Arzamed; autorizzazioni e capacità API restano da verificare.
-- Il link va inserito automaticamente nei promemoria della call (24 e 2 ore), **non nell’email di conferma della prenotazione**. Non inviare un invito Calendar anticipato che aggiri questa scelta.
-- Stato: da implementare e collaudare. L’attuale codice usa `SONNO_CALL_URL` fisso e account di servizio; la creazione per appuntamento e il collegamento dell’account personale non sono configurati. Le prove degli agenti restano simulate; il committente eseguirà quelle Calendar reali, come D-150.
+- Un collegamento Meet distinto per ogni appuntamento, senza costi aggiuntivi, associato all’evento sul calendario personale dello Studio.
+- Il link compare nelle note admin dell’evento e soltanto nel promemoria finale a due ore dalla call; non nell’email di conferma. Non inviare un invito Calendar anticipato che aggiri questa scelta.
+- Aggiornamento del 24 dicembre 2026: il committente autorizza la creazione dei Meet delle call e il relativo collegamento al calendario esistente. L’app usa `conferenceData.createRequest` con un identificativo distinto per call, salva il link recuperato e lo aggiunge alle note dell’evento. Se Google sta ancora generando la conferenza, l’invio finale viene ritentato; se il link resta indisponibile, il registro admin segnala l’esito da verificare.
+- Stato: implementazione locale completata. Upgrade e downgrade della migrazione verificati su SQLite temporaneo e controllo sintattico superato. I test completi dell’app restano bloccati perché il virtualenv non contiene `reportlab`; nessuna prova scrive sul calendario reale e restano valide le prove del committente previste da D-150.
 
 ## D-155 — Edizioni al lancio, materiali e pulizia dei sintetici
 
@@ -1472,3 +1473,12 @@ Nessuna attivazione di gateway, migrazione operativa o pubblicazione implicita.
 - Motivo: il committente richiede di nuovo il feed Instagram aggiornato nella homepage.
 - Conseguenze: Behold si connette al caricamento della homepage secondo la configurazione originale. I collegamenti esterni a Google Maps restano volontari; gli iframe Maps rimangono rimossi.
 - Aggiornamento: supera per il feed Behold la rimozione dei caricamenti automatici descritta il 13 dicembre nella roadmap. La configurazione e gli altri servizi facoltativi non cambiano.
+
+## D-169 — Riepilogo dell’avvio via email
+
+Il 22 dicembre 2026 il committente sostituisce il download TXT di D-167 con
+un’email alla famiglia dopo il primo salvataggio del questionario. Il riepilogo
+riporta formula, data, ora, modalità di avvio, dichiarazione e versioni registrate.
+Le risposte restano escluse. Lo Studio consulta la dichiarazione nella pratica.
+Le condizioni del 22 dicembre aggiornano la consegna. Restano invariate le scelte
+di avvio e le copie già accettate. Vedi [procedura sonno](SLEEP_TERMS.md).

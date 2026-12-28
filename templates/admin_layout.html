@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 
 {% set admin_endpoint = request.endpoint or '' %}
-{% if admin_endpoint == 'dettaglio_paziente_admin' %}
+{% if admin_endpoint in sleep_admin_endpoints %}
+    {% set admin_active_section = 'sonno' %}
+{% elif admin_endpoint == 'dettaglio_paziente_admin' %}
     {% set admin_active_section = 'pazienti' %}
 {% elif admin_endpoint in ['course_recovery_admin', 'aggiorna_stato_iscrizione_corso', 'aggiungi_iscrizione_corso_manuale', 'unisci_corso_admin', 'sposta_iscrizione_corso_admin'] %}
     {% set admin_active_section = 'corsi' %}
@@ -51,6 +53,7 @@
             <a class="admin-shell-nav-link" href="{{ url_for('admin') }}#admin-nuovo-corso" data-admin-shell-link="nuovo-corso"><span class="admin-shell-nav-mark" aria-hidden="true">NC</span><span>Nuovo corso</span></a>
             <a class="admin-shell-nav-link" href="{{ url_for('admin') }}#admin-new-activity-form" data-admin-shell-link="nuova-attivita"><span class="admin-shell-nav-mark" aria-hidden="true">NA</span><span>Nuova attività</span></a>
             {{ admin_nav_link('pazienti', 'Pazienti', 'PA') }}
+            <a class="admin-shell-nav-link{% if admin_active_section == 'sonno' %} attivo{% endif %}" href="{{ url_for('sleep_dashboard') }}"{% if admin_active_section == 'sonno' %} aria-current="page"{% endif %}><span class="admin-shell-nav-mark" aria-hidden="true">SO</span><span>Dashboard Sonno</span></a>
             <details class="admin-shell-more" {% if admin_active_section in ['richieste', 'aziende', 'attivita', 'errori', 'impostazioni', 'prenotazioni', 'call-sonno'] or admin_endpoint == 'sleep_withdrawal.admin' %}open{% endif %}>
                 <summary><span>Altre sezioni</span></summary>
                 <div class="admin-shell-more-links">
@@ -91,4 +94,5 @@
     </div>
 </div>
 <script src="{{ url_for('static', filename='js/admin-shell.js') }}?v=1.0" defer></script>
+<script src="{{ url_for('static', filename='js/admin-azioni.js') }}?v=1.0" defer></script>
 {% endblock %}

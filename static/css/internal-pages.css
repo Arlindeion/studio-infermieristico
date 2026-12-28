@@ -854,3 +854,168 @@
         transform: none;
     }
 }
+/* Family sleep diary */
+.sleep-family-page {
+    width: min(100% - 2rem, 920px);
+    margin: clamp(2rem, 6vw, 5rem) auto;
+    color: var(--verde-scuro);
+}
+
+.sleep-family-header { margin-bottom: 1.5rem; }
+.sleep-family-eyebrow { color: var(--verde-header); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.sleep-family-header h1 { margin: .35rem 0 .75rem; font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.08; }
+.sleep-family-header > p:last-child { max-width: 68ch; line-height: 1.6; }
+.sleep-diary-disclaimer, .sleep-family-form-surface, .sleep-family-history {
+    margin: 1.25rem 0;
+    padding: clamp(1rem, 3vw, 1.5rem);
+    border: 1px solid var(--verde-scuro-a14);
+    border-radius: 16px;
+    background: #fff;
+}
+.sleep-diary-disclaimer { border-left: 5px solid var(--verde-header); background: #f3f6f1; line-height: 1.55; }
+.sleep-family-guidance { margin: 1.25rem 0; padding: clamp(1rem, 3vw, 1.5rem); border: 1px solid var(--verde-scuro-a18); border-left: 5px solid var(--verde-header); border-radius: 16px; background: #fffdf8; }
+.sleep-family-guidance h2 { margin-top: 0; }
+.sleep-family-guidance > div { white-space: pre-wrap; line-height: 1.65; }
+.sleep-self-assessment { display: grid; gap: .75rem; margin: 1rem 0; padding: 1rem; border: 1px solid var(--verde-scuro-a18); border-radius: 12px; background: #f7f8f5; }
+.sleep-self-assessment > p { margin: 0; }
+.sleep-self-assessment > label { display: grid; gap: .35rem; }
+.sleep-self-assessment select, .sleep-self-assessment textarea { width: 100%; padding: .65rem; border: 1px solid #aeb9ad; border-radius: 8px; font: inherit; }
+.sleep-assessment-summary { display: grid; gap: .45rem; margin: .75rem 0; }
+.sleep-assessment-summary > div { display: grid; grid-template-columns: minmax(9rem, .8fr) minmax(0, 1fr); gap: .75rem; padding: .45rem 0; border-top: 1px solid var(--verde-scuro-a12); }
+.sleep-assessment-summary dt { font-weight: 700; }
+.sleep-assessment-summary dd { margin: 0; white-space: pre-wrap; }
+.sleep-calendar { margin: 1rem 0 1.25rem; padding: 1rem; border: 1px solid var(--verde-scuro-a16); border-radius: 14px; background: #fff; }
+.sleep-calendar > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .75rem; }
+.sleep-calendar h2 { margin: 0; font-size: 1.2rem; }
+.sleep-calendar nav { display: flex; align-items: center; gap: 1rem; }
+.sleep-calendar nav a, .sleep-calendar nav span { display: inline-grid; width: 2rem; height: 2rem; place-items: center; border-radius: 50%; color: var(--verde-scuro); font-size: 1.25rem; font-weight: 700; text-decoration: none; }
+.sleep-calendar nav a:hover, .sleep-calendar nav a:focus-visible { outline: 2px solid var(--verde-header); outline-offset: 2px; }
+.sleep-calendar table { width: 100%; border-collapse: separate; border-spacing: .25rem; table-layout: fixed; }
+.sleep-calendar th { padding: .3rem; color: #536257; font-size: .82rem; font-weight: 700; }
+.sleep-calendar td { height: 3.25rem; padding: 0; text-align: center; }
+.sleep-calendar-day { display: inline-flex; min-width: 2.65rem; min-height: 2.65rem; flex-direction: column; align-items: center; justify-content: center; gap: .02rem; border: 1px solid transparent; border-radius: 10px; color: var(--testo); font-weight: 700; text-decoration: none; }
+.sleep-calendar-day span { font-size: .68rem; line-height: .8; }
+.sleep-calendar-day.is-saved { background: #e8efe7; color: #304438; }
+.sleep-calendar-day.is-empty { border-color: #e0e5df; background: #fff; }
+.sleep-calendar-day.is-selected { outline: 2px solid #536e59; outline-offset: 1px; }
+.sleep-calendar-day.is-unavailable { color: #9ba19b; }
+.sleep-calendar-day[href]:hover, .sleep-calendar-day[href]:focus-visible { outline: 2px solid var(--verde-header); outline-offset: 2px; }
+.sleep-calendar-key { display: flex; flex-wrap: wrap; gap: .35rem 1rem; margin: .65rem 0 0; color: #536257; font-size: .8rem; }
+.sleep-family-children { display: grid; gap: .75rem; }
+.sleep-family-child-card { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: 1.1rem 1.25rem; border: 1px solid var(--verde-scuro-a16); border-radius: 14px; background: #fff; color: var(--verde-scuro); font-weight: 700; text-decoration: none; }
+.sleep-family-child-card:hover, .sleep-family-child-card:focus-visible { outline: 3px solid var(--verde-header-a22); outline-offset: 2px; }
+.sleep-family-form { display: grid; gap: 1rem; }
+.sleep-nap-fieldset { display: grid; gap: .8rem; min-width: 0; margin: 0; padding: 1rem; border: 1px solid var(--verde-scuro-a20); border-radius: 12px; }
+.sleep-nap-fieldset > legend { padding: 0 .4rem; font-weight: 750; }
+.sleep-nap-fieldset > p { margin: 0; }
+.sleep-nap-list { display: grid; gap: .8rem; }
+.sleep-nap-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; min-width: 0; margin: 0; padding: 1rem; border: 1px solid var(--verde-scuro-a13); border-radius: 10px; background: #fafbf9; }
+.sleep-nap-row > legend { padding: 0 .35rem; font-weight: 700; }
+.sleep-nap-row label:nth-of-type(n + 5) { grid-column: 1 / -1; }
+.sleep-nap-remove { justify-self: start; padding: .5rem .7rem; border: 1px solid #8e4a4a; border-radius: 8px; background: #fff; color: #733d3d; font: inherit; }
+.sleep-family-form label { display: grid; gap: .4rem; font-weight: 650; }
+.sleep-family-form input, .sleep-family-form select, .sleep-family-form textarea { width: 100%; padding: .8rem; border: 1px solid #aeb8ad; border-radius: 8px; background: #fff; color: var(--testo); font: inherit; }
+.sleep-family-form input::placeholder, .sleep-family-form textarea::placeholder { color: #a0aaa1; opacity: 1; }
+.sleep-family-form input:focus::placeholder, .sleep-family-form textarea:focus::placeholder { color: transparent; }
+.sleep-family-form textarea { resize: vertical; }
+.sleep-family-entry-list { display: grid; gap: .9rem; }
+.sleep-family-entry-list article { padding: 1rem; border-radius: 12px; background: #f7f8f5; }
+.sleep-family-entry-list h3 { margin-top: 0; }
+.sleep-family-entry-list p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sleep-family-back { margin-bottom: 1rem; }
+.sleep-family-back a { color: var(--verde-scuro); }
+
+@media (max-width: 540px) {
+    .sleep-family-child-card { align-items: flex-start; flex-direction: column; }
+    .sleep-nap-row { grid-template-columns: 1fr; }
+    .sleep-nap-row label:nth-of-type(n + 5) { grid-column: auto; }
+    .sleep-calendar { padding: .65rem; }
+    .sleep-calendar table { border-spacing: .1rem; }
+    .sleep-calendar td { height: 2.8rem; }
+    .sleep-calendar-day { min-width: 2.2rem; min-height: 2.2rem; }
+}
+.sleep-stale-entry { margin: 1rem 0; padding: 1rem 1.15rem; border: 1px solid #9a6b22; border-left: 5px solid #9a6b22; border-radius: 12px; background: #fffaf0; }
+.sleep-stale-entry h2 { margin: 0 0 .45rem; font-size: 1.15rem; }
+.sleep-stale-entry > p { margin: 0 0 .8rem; }
+.sleep-stale-entry dl { display: grid; gap: .55rem; margin: .75rem 0 1rem; }
+.sleep-stale-entry dt { font-weight: 700; }
+.sleep-stale-entry dd { margin: .15rem 0 0; white-space: pre-wrap; }
+.sleep-special-events { display: flex; flex-wrap: wrap; gap: .55rem 1rem; padding: 1rem; border: 1px solid var(--verde-scuro-a20); border-radius: 10px; background: #f7f8f5; }
+.sleep-special-events legend { padding: 0 .3rem; font-weight: 700; }
+.sleep-special-events > p { flex-basis: 100%; margin: 0; color: #536257; }
+.sleep-special-events > label { display: inline-flex; align-items: center; gap: .35rem; }
+.sleep-special-events > label:last-child { display: grid; flex-basis: 100%; gap: .25rem; }
+.sleep-save-status { margin: 0; padding: .65rem .8rem; border-left: 3px solid #536e59; background: #f3f6f1; color: #304438; font-size: .9rem; }
+.sleep-save-status[role="alert"] { border-left-color: #9a5c3c; background: #fff5ef; }
+
+/* Shared family diary controls and indicators (not admin-only). */
+.sleep-family-indicators { margin: 1rem 0; padding: 1rem; border: 1px solid var(--verde-scuro-a18); border-radius: 12px; background: #fffdf8; }
+.sleep-family-indicators h2 { margin-top: 0; }
+.sleep-family-indicators > p { color: #536257; }
+.sleep-family-indicators dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .65rem; margin-bottom: 0; }
+.sleep-family-indicators dl > div { padding: .7rem; border-radius: 8px; background: #f3f6f1; }
+.sleep-family-indicators dt { font-size: .88rem; }
+.sleep-family-indicators dd { margin: .25rem 0 0; color: #304438; font-size: 1.15rem; font-weight: 700; }
+.sleep-night-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; min-width: 0; margin: 0; padding: 1rem; border: 1px solid var(--verde-scuro-a13); border-radius: 10px; background: #fafbf9; }
+.sleep-night-row > legend { padding: 0 .35rem; font-weight: 700; }
+.sleep-family-page .btn-azione { display: inline-flex; align-items: center; justify-content: center; min-height: 2.6rem; padding: .55rem .85rem; border: 1px solid #536e59; border-radius: 8px; background: #304438; color: #fff; font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
+.sleep-family-page .btn-azione:focus-visible { outline: 3px solid #91aa96; outline-offset: 2px; }
+@media (max-width: 540px) { .sleep-night-row { grid-template-columns: 1fr; } }
+
+.sleep-theme-picker { display: flex; justify-content: flex-end; gap: .35rem; margin: .25rem 0 .75rem; font-size: .9rem; }
+.sleep-theme-picker a, .sleep-family-shortcuts a { color: var(--verde-scuro); text-decoration: underline; text-underline-offset: .15em; }
+.sleep-family-shortcuts { display: flex; flex-wrap: wrap; gap: .55rem 1rem; margin: -.35rem 0 1rem; }
+.sleep-followup-notice { margin-top: -.6rem; font-size: .9rem; }
+.sleep-night-morning-summary { margin: 1rem 0; padding: 1rem; border: 1px solid var(--verde-scuro-a18); border-radius: 12px; background: #f3f6f1; }
+.sleep-night-morning-summary h2 { margin-top: 0; }
+.sleep-family-form .sleep-diary-disclaimer { position: sticky; top: 5.5rem; z-index: 4; box-shadow: 0 2px 8px var(--nero-a08); }
+/* One palette follows the effective color scheme, including explicit user overrides. */
+body.page-sleep-family { color-scheme: light dark; background: light-dark(#fff, #17211a); }
+body.page-sleep-family[data-sleep-theme="scuro"] { color-scheme: dark; }
+body.page-sleep-family[data-sleep-theme="chiaro"] { color-scheme: light; }
+.sleep-family-page { color: light-dark(#304438, #e6eee8); }
+.sleep-family-page h1, .sleep-family-page h2, .sleep-family-page h3,
+.sleep-family-page label, .sleep-nap-fieldset, .sleep-night-row { color: light-dark(#304438, #e6eee8); }
+.sleep-family-page p, .sleep-calendar th, .sleep-calendar-key,
+.sleep-special-events > p { color: light-dark(#536257, #c4d0c6); }
+.sleep-family-back a, .sleep-calendar nav a, .sleep-calendar nav span,
+.sleep-theme-picker a, .sleep-family-shortcuts a { color: light-dark(#304438, #c5ddca); }
+.sleep-family-form-surface, .sleep-family-history, .sleep-calendar,
+.sleep-family-guidance, .sleep-family-indicators, .sleep-night-morning-summary {
+    background: light-dark(#fff, #1d2921);
+    border-color: light-dark(#d6ddd4, #3e5144);
+    color: light-dark(#304438, #e6eee8);
+}
+.sleep-diary-disclaimer, .sleep-special-events, .sleep-self-assessment,
+.sleep-family-entry-list article, .sleep-family-indicators dl > div {
+    background: light-dark(#f3f6f1, #243329);
+    border-color: light-dark(#d6ddd4, #4a5d4f);
+}
+.sleep-family-form input, .sleep-family-form select, .sleep-family-form textarea,
+.sleep-self-assessment select, .sleep-self-assessment textarea {
+    background: light-dark(#fff, #17211a);
+    border-color: light-dark(#aeb8ad, #617468);
+    color: light-dark(#304438, #f0f4f1);
+}
+.sleep-family-form input::placeholder, .sleep-family-form textarea::placeholder {
+    color: light-dark(#667368, #aab9ad);
+}
+.sleep-family-form input:focus::placeholder, .sleep-family-form textarea:focus::placeholder { color: transparent; }
+.sleep-nap-fieldset, .sleep-nap-row, .sleep-night-row { border-color: light-dark(#d6ddd4, #4a5d4f); }
+.sleep-night-row, .sleep-nap-row { background: light-dark(#fafbf9, #202c24); }
+.sleep-family-indicators > p, .sleep-family-indicators dd { color: light-dark(#304438, #d8e5da); }
+.sleep-calendar-day.is-saved { background: light-dark(#e8efe7, #344a39); color: light-dark(#304438, #eef5ef); }
+.sleep-calendar-day.is-empty { background: light-dark(#fff, #17211a); border-color: light-dark(#e0e5df, #46574a); color: light-dark(#304438, #e6eee8); }
+.sleep-calendar-day.is-unavailable { color: light-dark(#727c73, #9aa79d); }
+.sleep-family-child-card { background: light-dark(#fff, #1d2921); border-color: light-dark(#d6ddd4, #3e5144); color: light-dark(#304438, #e6eee8); }
+.sleep-family-child-card > span { color: light-dark(#304438, #c4d0c6); }
+.sleep-save-status { background: light-dark(#f3f6f1, #26382b); color: light-dark(#304438, #e6eee8); }
+.sleep-save-status[role="alert"] { background: light-dark(#fff5ef, #3a2922); color: light-dark(#733d3d, #ffe4d5); }
+.sleep-stale-entry { background: light-dark(#fffaf0, #362d1b); border-color: light-dark(#9a6b22, #927541); color: light-dark(#304438, #f4ead1); }
+.sleep-nap-remove { background: light-dark(#fff, #2e2424); color: light-dark(#733d3d, #ffe4e4); border-color: light-dark(#8e4a4a, #a86e6e); }
+.sleep-family-page .btn-azione:focus-visible,
+.sleep-calendar nav a:focus-visible,
+.sleep-calendar-day[href]:focus-visible,
+.sleep-family-child-card:focus-visible,
+.sleep-theme-picker a:focus-visible,
+.sleep-family-shortcuts a:focus-visible { outline: 2px solid light-dark(#536e59, #b7d3bc); outline-offset: 2px; }

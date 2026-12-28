@@ -21,6 +21,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 from patient_cutover_preflight import (
     PAZ_A4_ALEMBIC_REVISION,
     POST_A4_DEPLOY_REVISIONS,
+    POST_A4_REQUIRED_TABLES,
     build_patient_cutover_preflight,
 )
 from patient_data import (
@@ -398,6 +399,24 @@ def _create_a4_schema(engine, *, with_patient=False, revision=PAZ_A4_ALEMBIC_REV
             connection.exec_driver_sql("CREATE TABLE agenda_delivery (id INTEGER PRIMARY KEY)")
         if revision in {"c516c0a12001", "d716c0a12001", "e816c0a12001", "f916c0a12001"}:
             connection.exec_driver_sql("CREATE TABLE course_recovery_invitation (id INTEGER PRIMARY KEY)")
+        existing_tables = {
+            row[0] for row in connection.exec_driver_sql(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+        for table_name in POST_A4_REQUIRED_TABLES.get(revision, frozenset()) - existing_tables:
+            connection.exec_driver_sql(
+                f'CREATE TABLE "{table_name}" (id INTEGER PRIMARY KEY)'
+            )
+        if revision == "b2e4f6a8c103":
+            connection.exec_driver_sql(
+                "ALTER TABLE sleep_program_child ADD COLUMN content_purged_at TIMESTAMP"
+            )
+        if revision == "d41f9b7a2c6e":
+            connection.exec_driver_sql(
+                "CREATE TABLE questionario_sonno "
+                "(id INTEGER PRIMARY KEY, sleep_program_child_id INTEGER, delete_after DATE)"
+            )
         if with_patient:
             connection.exec_driver_sql("INSERT INTO persona(id) VALUES (1)")
 
@@ -419,7 +438,11 @@ def test_predeploy_allows_applied_a4_but_strict_diagnostic_still_counts(revision
     assert strict_payload["counts"]["persone_v2"] == 1
 
 
-@pytest.mark.parametrize("revision", ["e8b1c4d7a902", "f3c8a1b6d902", "b7e2d9c4a601"])
+@pytest.mark.parametrize("revision", [
+    "e8b1c4d7a902", "f3c8a1b6d902", "b7e2d9c4a601", "d41f9b7a2c6e",
+    "ea2f7b4c9d10", "f5d3c7a19b42", "71bcf0a2e934", "8d7f3a2c6b10", "2d9a6c4e1f80",
+    "3e1a7c9d5b20",
+])
 def test_predeploy_allows_the_current_post_a4_revision(revision):
     engine = _sqlite_engine()
     _create_a4_schema(engine, with_patient=True, revision=revision)
@@ -439,6 +462,18 @@ def test_predeploy_recognizes_every_post_cutover_migration():
         for migration in scripts.iterate_revisions("heads", PAZ_A4_ALEMBIC_REVISION)
     }
     assert set(POST_A4_DEPLOY_REVISIONS) == descendants
+
+
+def test_predeploy_rejects_questionnaire_schema_without_individual_retention():
+    engine = _sqlite_engine()
+    _create_a4_schema(engine, revision="d41f9b7a2c6e")
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "ALTER TABLE questionario_sonno DROP COLUMN delete_after"
+        )
+    payload = build_patient_cutover_preflight(engine, allow_applied=True)
+    assert payload['status'] == 'bloccato'
+    assert payload['error_code'] == 'PAZ_A3_SCHEMA_INATTESO'
 
 
 @pytest.mark.parametrize("missing_table", [
@@ -590,3 +625,23 @@ def test_python_naming_exception_is_explicit_and_new_patient_modules_use_english
     assert "def find_active_patient_by_tax_code" in service_source
     assert "def load_patient_practice_counts" in service_source
     assert "def build_patient_cutover_preflight" in preflight_source
+
+
+@pytest.mark.parametrize('revision', ['5e2a8c1d7b64', POST_A4_DEPLOY_REVISIONS[-1]])
+def test_predeploy_rejects_missing_sleep_diary_revision_table(revision):
+    engine = _sqlite_engine()
+    _create_a4_schema(engine, revision=revision)
+    with engine.begin() as connection:
+        connection.exec_driver_sql('DROP TABLE sleep_diary_revision')
+    payload = build_patient_cutover_preflight(engine, allow_applied=True)
+    assert payload['status'] == 'bloccato'
+    assert payload['error_code'] == 'PAZ_A3_SCHEMA_INATTESO'
+
+
+def test_predeploy_rejects_missing_participant_retention_marker():
+    engine = _sqlite_engine()
+    _create_a4_schema(engine, revision="b2e4f6a8c103")
+    with engine.begin() as connection:
+        connection.exec_driver_sql("ALTER TABLE sleep_program_child DROP COLUMN content_purged_at")
+    payload = build_patient_cutover_preflight(engine, allow_applied=True)
+    assert payload["error_code"] == "PAZ_A3_SCHEMA_INATTESO"

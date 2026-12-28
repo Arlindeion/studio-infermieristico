@@ -51,6 +51,14 @@ I push al ramo completo attivano entrambi i workflow. I check remoti devono
 essere verificati sulla revisione pubblicata. L’avvio automatico non configura
 la protezione del ramo e non distribuisce il sito.
 
+## Misurazione dei sottoprocessi
+
+La copertura include anche i processi Python avviati dai test, ad esempio le
+migrazioni Flask CLI su SQLite sintetico. `patch = subprocess` e `parallel = True`
+registrano le esecuzioni separate; `coverage combine` unisce i dati prima del
+report e dei gate. Le soglie esistenti non vengono abbassate. Confrontare i
+risultati successivi usando la stessa configurazione di misurazione.
+
 ## Riproduzione locale
 
 In un ambiente virtuale dedicato, con dati esclusivamente sintetici:
@@ -58,6 +66,7 @@ In un ambiente virtuale dedicato, con dati esclusivamente sintetici:
 ```bash
 python -m pip install -r requirements.txt -r requirements-ci.txt
 FLASK_ENV=testing DISABLE_SCHEDULER=true PYTHON_DOTENV_DISABLED=1 python -m coverage run -m pytest -q
+python -m coverage combine
 python -m coverage report
 python -m coverage json -o coverage.json
 python scripts/ci_quality.py coverage coverage.json

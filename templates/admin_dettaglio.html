@@ -110,7 +110,29 @@
             <div><dt>Avvio anticipato</dt><dd>{{ 'Richiesto espressamente' if entita.avvio_anticipato else 'Non richiesto' }}{% if avvio_lavoro_sonno %}<br><small>Avvio consentito: {{ avvio_lavoro_sonno|local_timestamp }}</small>{% endif %}</dd></div>
             <div><dt>Questionario</dt><dd>{% if entita.questionario %}Compilato il {{ entita.questionario.compilato_il|local_timestamp }}{% elif entita.questionario_inviato_il %}Inviato il {{ entita.questionario_inviato_il|local_timestamp }}{% else %}Non inviato{% endif %}</dd></div>
             {% if entita.contract_records %}
-            <div><dt>Copie contrattuali conservate</dt><dd>{% for record in entita.contract_records %}<p><a href="{{ url_for('sleep_contract_download', call_id=entita.id, record_id=record.id) }}">{{ 'Condizioni accettate' if record.kind == 'purchase' else 'Scelta di avvio' }} · {{ record.recorded_at|local_timestamp }}</a></p>{% endfor %}</dd></div>
+            <div><dt>Documenti ed evidenze conservati</dt><dd>
+                {% for record in entita.contract_records %}
+                {% if record.kind == 'purchase' %}
+                <p><a href="{{ url_for('sleep_contract_download', call_id=entita.id, record_id=record.id) }}">Condizioni accettate · {{ record.recorded_at|local_timestamp }}</a></p>
+                {% elif record.kind == 'start_choice' %}
+                {% set start = record.snapshot() %}
+                <details>
+                    <summary>Scelta di avvio · {{ record.recorded_at|local_timestamp }}</summary>
+                    <p>{{ start.label }}</p>
+                    <p>{{ start.declaration }}</p>
+                    <p>Condizioni {{ record.terms_version or 'non registrate' }} · Dichiarazione {{ start.choice_version }}</p>
+                </details>
+                {% elif record.kind == 'privacy_consent' %}
+                {% set consent = record.snapshot() %}
+                <details>
+                    <summary>Consensi del questionario · {{ record.recorded_at|local_timestamp }}</summary>
+                    <p>Dati personali e sanitari: {{ 'acquisito' if consent.health_data_consent else 'non acquisito' }}.</p>
+                    <p>Aggiornamenti su corsi e servizi: {{ 'acquisito' if consent.marketing_consent else 'non acquisito' }}.</p>
+                    <p>Registrazione separata dalle risposte del questionario.</p>
+                </details>
+                {% endif %}
+                {% endfor %}
+            </dd></div>
             {% endif %}
         </dl>
         {% if entita.questionario %}<p><a class="btn-azione blu" href="{{ url_for('visualizza_questionario_sonno_admin', id=entita.id) }}">Leggi questionario</a></p>{% endif %}
@@ -152,9 +174,28 @@
             <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
             <label>Fase del percorso<select name="fase_percorso" required>{% for valore, dati in fasi_percorso_sonno.items() %}<option value="{{ valore }}" {% if entita.fase_percorso == valore %}selected{% endif %}>{{ dati[0] }}</option>{% endfor %}</select></label>
             {% if entita.formula_scelta == 'affiancamento' %}<label>Attivazione WhatsApp<input type="date" name="supporto_whatsapp_attivato_il" value="{{ entita.supporto_whatsapp_attivato_il.strftime('%Y-%m-%d') if entita.supporto_whatsapp_attivato_il else '' }}"></label>{% endif %}
-            <label>Stato pagamento<select name="stato_pagamento" required>{% for stato in ['Confermato', 'Rimborsato parziale', 'Rimborsato'] %}<option {% if entita.stato_pagamento == stato %}selected{% endif %}>{{ stato }}</option>{% endfor %}</select></label>
             <button class="btn" type="submit">Aggiorna percorso</button>
         </form>
+        {% endif %}
+        {% if entita.pagamento_confermato_il %}
+        <section id="sleep-economy" aria-labelledby="sleep-call-economy-title">
+            <h3 id="sleep-call-economy-title">Incassi, rimborsi e call extra</h3>
+            <p>Pagamento originario: {{ entita.pagamento_confermato_il|local_timestamp }} · {{ format_euro(entita.prezzo_centesimi or 0) }} · {{ entita.stato_pagamento }}.</p>
+            <p>Il pagamento originario è già conteggiato dagli esiti online; registra qui solo acconti, saldi, extra o rimborsi aggiuntivi.</p>
+            <form class="admin-form-grid" method="post" action="{{ url_for('sleep_call_transaction_admin', call_id=entita.id) }}">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="submission_key" value="{{ sleep_transaction_submission_key }}">
+                <label>Movimento<select name="kind" required><option value="incasso">Incasso</option><option value="rimborso">Rimborso</option></select></label>
+                <label>Causale<select name="category" required><option value="acconto">Acconto</option><option value="saldo">Saldo</option><option value="upgrade">Upgrade</option><option value="extra">Call extra</option><option value="altro">Altro</option></select></label>
+                <label>Importo in euro<input type="number" name="amount_euro" min="0.01" step="0.01" required></label>
+                <label>Data movimento<input type="date" name="occurred_on" value="{{ sleep_today.isoformat() }}" required></label>
+                <label>Metodo<select name="method" required><option value="contanti">Contanti</option><option value="bonifico">Bonifico</option><option value="carta">Carta</option><option value="online">Online</option><option value="altro">Altro</option></select></label>
+                <label>Riferimento<input name="reference" maxlength="120"></label>
+                <label class="admin-form-wide">Nota breve<input name="note" maxlength="300"></label>
+                <div class="admin-form-actions"><button class="btn-azione verde" type="submit">Registra movimento</button></div>
+            </form>
+            {% if sleep_call_transactions %}<div class="admin-table-wrap"><table class="admin-table tabella-admin"><thead><tr><th>Data</th><th>Tipo</th><th>Causale</th><th>Importo</th><th>Metodo</th><th>Riferimento / nota</th></tr></thead><tbody>{% for movement in sleep_call_transactions %}<tr><td>{{ movement.occurred_on.strftime('%d/%m/%Y') }}</td><td>{{ movement.kind|capitalize }}</td><td>{{ movement.category }}</td><td>{{ format_euro(movement.amount_cents) }}</td><td>{{ movement.method }}</td><td>{{ movement.reference or movement.note or '—' }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+        </section>
         {% endif %}
         {% endif %}
     </section>
@@ -501,6 +542,6 @@ S.C. Studio Infermieristico</textarea></label>
 
     <details class="admin-surface admin-audit"><summary>Registro modifiche ({{ modifiche_admin|length }})</summary><ol class="admin-timeline">{% for modifica in modifiche_admin %}<li><time>{{ modifica.creato_il|local_timestamp }}</time><p>{{ modifica.azione }}</p></li>{% else %}<li>Nessuna modifica registrata.</li>{% endfor %}</ol></details>
 </div>
-<script src="{{ url_for('static', filename='js/admin-azioni.js') }}?v=2.3"></script>
+
 {% if not showcase_mode %}<script src="{{ url_for('static', filename='js/course-editions.js') }}?v=1.3" defer></script>{% endif %}
 {% endblock %}

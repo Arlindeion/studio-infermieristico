@@ -1,0 +1,11 @@
+<details class="sleep-question-picker">
+  <summary>Domande facoltative da includere nel diario</summary>
+  <p>Scegli solo quelle utili a questo percorso. La selezione viene salvata anche se il diario verrà attivato in seguito. Le risposte restano facoltative; puoi cambiare le domande in seguito dalla scheda admin del bambino.</p>
+  {% for group, questions in self_assessment_questions|groupby('group') %}
+  <fieldset><legend>{{ group }}</legend>
+    {% for question in questions %}<label><input type="checkbox" name="self_assessment_question_ids" value="{{ question.id }}"{% if selected_question_ids is defined and question.id in selected_question_ids %} checked{% endif %}> {{ question.label }}</label>{% endfor %}
+  </fieldset>
+  {% endfor %}
+  <label>Domande specifiche per questo percorso<textarea name="custom_question_text" rows="3" maxlength="2010" placeholder="Una domanda per riga">{{ form_values.get('custom_question_text', '') if form_values is defined else '' }}</textarea></label>
+  <small>Puoi scriverne fino a 10, massimo 200 caratteri ciascuna. Le famiglie risponderanno con testo libero.</small>
+</details>

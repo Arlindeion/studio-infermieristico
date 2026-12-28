@@ -68,18 +68,36 @@ def freeze_start_choice(call, choice, recorded_at):
     return record
 
 
+def freeze_questionnaire_consent(call, *, health_data, marketing, recorded_at):
+    """Store questionnaire consent proof separately from the clinical answers."""
+    snapshot = {
+        'record_type': 'questionnaire_privacy_consent',
+        'source': 'questionnaire_sonno',
+        'recorded_at': recorded_at.isoformat(),
+        'health_data_consent': bool(health_data),
+        'health_data_consent_text': (
+            'Ho letto l’informativa privacy e acconsento esplicitamente al trattamento '
+            'dei dati personali e sanitari inseriti per contestualizzare la consulenza educativa.'
+        ),
+        'marketing_consent': bool(marketing),
+        'marketing_consent_text': (
+            'Desidero ricevere aggiornamenti su corsi e servizi. '
+            'Consenso facoltativo e revocabile.'
+        ),
+        'privacy_notice_url': '/privacy',
+    }
+    record = SleepContractRecord(
+        sleep_call_id=call.id,
+        kind='privacy_consent',
+        terms_version=None,
+        recorded_at=recorded_at,
+        snapshot_json=json.dumps(snapshot, ensure_ascii=False, sort_keys=True),
+    )
+    db.session.add(record)
+    return record
+
+
 def latest_start_record(call):
     return db.session.execute(db.select(SleepContractRecord).filter_by(
         sleep_call_id=call.id, kind='start_choice',
     ).order_by(SleepContractRecord.id.desc())).scalars().first()
-
-
-def start_choice_receipt(record):
-    data = record.snapshot()
-    return (
-        'Ricevuta della scelta di avvio — S.C. Studio Infermieristico\n\n'
-        f'Data e ora: {record.recorded_at:%d/%m/%Y %H:%M:%S} UTC\n'
-        f'Condizioni dell’acquisto: {record.terms_version or "Versione precedente non registrata"}\n'
-        f'Versione della dichiarazione: {data["choice_version"]}\n'
-        f'Scelta: {data["label"]}\n\n{data["declaration"]}\n'
-    )

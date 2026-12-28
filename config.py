@@ -72,8 +72,8 @@ class Config:
     # collegamenti assoluti nelle email. In produzione deve essere esplicita,
     # così il sottodominio Render non può diventare accidentalmente canonico.
     PUBLIC_BASE_URL = os.environ.get('PUBLIC_BASE_URL')
-    # Collegamento della videochiamata, incluso nelle conferme delle call sonno
-    # solo quando configurato. In alternativa Selene comunica la modalità.
+    # Link predefinito legacy per i follow-up sonno. Le call gratuite hanno
+    # un link Meet distinto generato dall'evento Google Calendar.
     SONNO_CALL_URL = os.environ.get('SONNO_CALL_URL')
     # D-123: PayPal sospeso fino a nuovo ordine. I link legacy non lo attivano;
     # la ripresa richiede una modifica esplicita e un collaudo dedicato.

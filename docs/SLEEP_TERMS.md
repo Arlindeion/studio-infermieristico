@@ -46,7 +46,7 @@ quelli precedenti. I moduli inviano la versione mostrata: un invio da una vecchi
 pagina viene rifiutato e richiede una nuova lettura. Una vecchia accettazione
 non preseleziona la casella per una versione nuova.
 
-Le copie sono scaricabili dal dettaglio admin della call sonno; l’accesso è
+I PDF di acquisto sono scaricabili dal dettaglio admin della call sonno; l’accesso è
 autenticato e la risposta non è memorizzabile in cache. Il downgrade della
 migrazione `b126c0a12001` è bloccato se la tabella contiene copie.
 
@@ -61,8 +61,10 @@ autorizzazioni già registrate.
 
 La scelta, il testo, la versione della dichiarazione e l’istante vengono salvati
 come record `start_choice`, insieme al questionario, senza intervento di Selene.
-La pagina di conferma permette di scaricare la ricevuta. Un reinvio non modifica
-la scelta già registrata. L’invio non è equiparato alla completa esecuzione del
+Dopo il salvataggio lo Studio invia alla famiglia un riepilogo via email (D-169).
+La pagina conferma la registrazione e segnala eventuali errori di invio.
+La dichiarazione resta consultabile nel dettaglio admin. Un secondo invio del
+modulo conserva la scelta e non genera un altro messaggio. L’invio non è equiparato alla completa esecuzione del
 percorso. Con avvio consentito, il nuovo stato «diario in lavorazione» distingue
 la ricezione del questionario dal diario già elaborato; gli importi contrattuali
 restano quelli approvati, salvi i diritti inderogabili.

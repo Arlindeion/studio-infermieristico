@@ -41,6 +41,10 @@ POSTGRES_MINIMUMS = {
         'test_weaning_families_postgres': 1,
     },
     'agenda-postgres': {'test_agenda_reservation': 24},
+    'sleep-postgres': {
+        'test_sleep_diary_postgres': 1,
+        'test_sleep_economy_postgres': 1,
+    },
 }
 
 

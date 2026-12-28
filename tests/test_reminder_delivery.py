@@ -120,6 +120,164 @@ def test_appointment_scheduler_delivery_is_once_and_retries(app, smtp, monkeypat
     assert site.db.session.get(site.Appuntamento, record.id).stato == 'Confermato'
 
 
+def test_sleep_followup_reminder_is_sent_once_from_durable_delivery_queue(app, smtp):
+    messages, _failures = smtp
+    family = site.Persona(nome='Famiglia Follow-up')
+    family.recapiti.append(site.RecapitoPersona(
+        tipo='email', valore=INBOX, valore_normalizzato=INBOX, principale=True,
+    ))
+    child = site.Persona(nome='Bambino Follow-up')
+    program = site.SleepProgram(
+        family_persona=family, formula='percorso', status='active', diary_enabled=True,
+        diary_due_on=date(2028, 6, 1),
+    )
+    participant = site.SleepProgramChild(program=program, child_persona=child)
+    participant.diary = site.SleepDiary(
+        status='active', due_on=program.diary_due_on,
+        activated_at=NOW.replace(tzinfo=None),
+    )
+    followup = site.SleepFollowupCall(
+        participant=participant, scheduled_at=datetime(2028, 5, 2, 10),
+        duration_minutes=30, status='scheduled',
+    )
+    site.db.session.add_all([family, child, program, participant, followup])
+    site.db.session.commit()
+
+    site.controlla_e_invia_promemoria_call_sonno(adesso=NOW)
+    assert len(messages) == 1
+    assert 'follow-up del 2028-05-02 alle 10:00' in messages[0].get_body().get_content()
+    site.db.session.refresh(followup)
+    assert followup.reminder_24h_sent_at is not None
+    site.controlla_e_invia_promemoria_call_sonno(adesso=NOW)
+    assert len(messages) == 1
+
+
+def test_suspended_sleep_path_does_not_enqueue_or_send_followup_reminder(app, smtp):
+    messages, _failures = smtp
+    family = site.Persona(nome='Famiglia Sospesa')
+    family.recapiti.append(site.RecapitoPersona(
+        tipo='email', valore=INBOX, valore_normalizzato=INBOX, principale=True,
+    ))
+    child = site.Persona(nome='Bambino Sospeso')
+    program = site.SleepProgram(
+        family_persona=family, origin='manual', formula='percorso', status='suspended',
+        diary_due_on=(NOW.date() + timedelta(days=2)),
+    )
+    participant = site.SleepProgramChild(program=program, child_persona=child)
+    followup = site.SleepFollowupCall(
+        participant=participant, scheduled_at=NOW.replace(tzinfo=None) + timedelta(hours=24),
+        duration_minutes=30, status='scheduled',
+    )
+    site.db.session.add_all([family, child, program, participant, followup])
+    site.db.session.commit()
+    site.controlla_e_invia_promemoria_call_sonno(adesso=NOW)
+    assert messages == []
+    assert site.AgendaDelivery.query.filter_by(entity='SleepFollowupCall', entity_id=followup.id).count() == 0
+
+
+def test_expired_sleep_path_does_not_enqueue_followup_reminder(app, smtp):
+    messages, _failures = smtp
+    family = site.Persona(nome='Famiglia Scaduta')
+    family.recapiti.append(site.RecapitoPersona(
+        tipo='email', valore=INBOX, valore_normalizzato=INBOX, principale=True,
+    ))
+    child = site.Persona(nome='Bambino Scaduto')
+    program = site.SleepProgram(
+        family_persona=family, origin='manual', formula='percorso', status='active',
+        diary_due_on=NOW.date(),
+    )
+    participant = site.SleepProgramChild(program=program, child_persona=child)
+    followup = site.SleepFollowupCall(
+        participant=participant, scheduled_at=NOW.replace(tzinfo=None) + timedelta(hours=24),
+        duration_minutes=30, status='scheduled',
+    )
+    site.db.session.add_all([family, child, program, participant, followup])
+    site.db.session.commit()
+
+    site.controlla_e_invia_promemoria_call_sonno(adesso=NOW)
+
+    assert messages == []
+    assert site.AgendaDelivery.query.filter_by(
+        entity='SleepFollowupCall', entity_id=followup.id,
+    ).count() == 0
+
+
+def test_queued_sleep_followup_reminder_becomes_obsolete_after_suspension(app, smtp):
+    messages, _failures = smtp
+    family = site.Persona(nome='Famiglia In Pausa')
+    family.recapiti.append(site.RecapitoPersona(
+        tipo='email', valore=INBOX, valore_normalizzato=INBOX, principale=True,
+    ))
+    child = site.Persona(nome='Bambino In Pausa')
+    program = site.SleepProgram(
+        family_persona=family, origin='manual', formula='percorso', status='active',
+        diary_due_on=NOW.date() + timedelta(days=2),
+    )
+    participant = site.SleepProgramChild(program=program, child_persona=child)
+    followup = site.SleepFollowupCall(
+        participant=participant, scheduled_at=NOW.replace(tzinfo=None) + timedelta(hours=24),
+        duration_minutes=30, status='scheduled',
+    )
+    site.db.session.add_all([family, child, program, participant, followup])
+    site.db.session.commit()
+    start = NOW + timedelta(hours=24)
+    key = site.scheduled_delivery.enqueue(
+        followup, 'followup_call_24', INBOX, start.isoformat(),
+        expires_at=(start - timedelta(hours=2)).astimezone(site.timezone.utc).replace(tzinfo=None),
+    )
+    site.db.session.commit()
+    program.status = 'suspended'
+    site.db.session.commit()
+
+    sent = site.scheduled_delivery.send(
+        key, 'followup_call_24', site._send_agenda_action,
+        now=NOW.astimezone(site.timezone.utc).replace(tzinfo=None),
+    )
+
+    delivery = site.AgendaDelivery.query.filter_by(batch=key, action='followup_call_24').one()
+    assert not sent
+    assert delivery.state == 'obsolete'
+    assert messages == []
+
+
+@pytest.mark.parametrize('action', ['confirm', 'sync'])
+def test_queued_followup_agenda_effect_is_blocked_after_effective_deadline(app, smtp, action):
+    messages, _failures = smtp
+    family = site.Persona(nome='Famiglia Scaduta Dopo Programmazione')
+    family.recapiti.append(site.RecapitoPersona(
+        tipo='email', valore=INBOX, valore_normalizzato=INBOX, principale=True,
+    ))
+    child = site.Persona(nome='Bambino Scaduto Dopo Programmazione')
+    deadline = date.today() + timedelta(days=1)
+    program = site.SleepProgram(
+        family_persona=family, origin='manual', formula='percorso', status='active',
+        diary_due_on=deadline,
+    )
+    participant = site.SleepProgramChild(program=program, child_persona=child)
+    followup = site.SleepFollowupCall(
+        participant=participant, scheduled_at=datetime(2099, 1, 2, 10),
+        duration_minutes=30, status='scheduled',
+    )
+    site.db.session.add_all([family, child, program, participant, followup])
+    site.db.session.commit()
+    site.db.session.refresh(followup)
+    batch = site.agenda_delivery.DeliveryBatch()
+    batch.enqueue(followup, action)
+    site.db.session.commit()
+    key = batch.key
+    after_deadline = site.datetime.combine(
+        deadline, site.datetime.min.time(), tzinfo=site.FUSO_ORARIO,
+    ).astimezone(site.timezone.utc).replace(tzinfo=None)
+    sent = site.scheduled_delivery.send(
+        key, action, site._send_agenda_action, now=after_deadline,
+    )
+
+    delivery = site.AgendaDelivery.query.filter_by(batch=key, action=action).one()
+    assert not sent
+    assert delivery.state == 'obsolete'
+    assert messages == []
+
+
 def test_appointment_window_covers_midnight(app, smtp, monkeypatch):
     monkeypatch.setattr(site, 'local_now', lambda: NOW.replace(hour=0, minute=10))
     appointment(data='2028-05-01', ora='23:50')
@@ -138,7 +296,8 @@ def test_sleep_call_both_deadlines_and_smtp_retry(app, smtp, monkeypatch):
     messages, failures = smtp
     call = site.CallSonno(nome='Persona Prova', telefono='3330000000', email=INBOX,
         eta_bambino_mesi=12, difficolta_principale='Risvegli', stato='Confermata',
-        data='2028-05-02', ora='10:00')
+        data='2028-05-02', ora='10:00',
+        google_meet_url='https://meet.google.com/test-link')
     site.db.session.add(call)
     site.db.session.commit()
     for hours in (24, 2):
@@ -153,7 +312,8 @@ def test_sleep_call_both_deadlines_and_smtp_retry(app, smtp, monkeypatch):
         site.db.session.expire_all()
         assert getattr(call, f'promemoria_email_{hours}h_il') is not None
     assert len(messages) == 2
-    assert all('https://example.invalid/call' in m.get_body().get_content() for m in messages)
+    assert 'nel promemoria finale' in messages[0].get_body().get_content()
+    assert 'https://meet.google.com/test-link' in messages[1].get_body().get_content()
 
 
 def test_courses_and_ten_birth_meetings_retry_and_deduplicate(app, smtp, monkeypatch):
@@ -204,7 +364,8 @@ def test_sleep_call_time_boundaries(app, smtp, hours_before, expected):
     start = NOW + timedelta(hours=hours_before)
     site.db.session.add(site.CallSonno(nome='Persona Prova', telefono='3330000000', email=INBOX,
         eta_bambino_mesi=12, difficolta_principale='Risvegli', stato='Confermata',
-        data=start.date().isoformat(), ora=start.strftime('%H:%M')))
+        data=start.date().isoformat(), ora=start.strftime('%H:%M'),
+        google_meet_url='https://meet.google.com/test-link'))
     site.db.session.commit()
     site.controlla_e_invia_promemoria_call_sonno()
     assert len(smtp[0]) == expected

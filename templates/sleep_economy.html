@@ -1,0 +1,57 @@
+{% extends "admin_layout.html" %}
+{% block titolo %}Economia e statistiche sonno | S.C. Studio Infermieristico{% endblock %}
+{% block admin_contenuto %}
+<section class="admin-page-header">
+  <div><p class="admin-eyebrow">Dashboard Sonno</p><h1>Economia e statistiche</h1><p>Acquisizione, appuntamenti e incassi sono ordinati secondo le rispettive date.</p></div>
+  <a class="btn-azione" href="{{ url_for('sleep_dashboard') }}">Torna alla Dashboard Sonno</a>
+</section>
+<form class="admin-inline-actions" method="get" action="{{ url_for('sleep_economy_admin') }}" aria-label="Seleziona anno">
+  <label for="sleep-report-year">Anno</label><select id="sleep-report-year" name="year">{% for year in range(current_year, 2019, -1) %}<option value="{{ year }}"{% if year == report.year %} selected{% endif %}>{{ year }}</option>{% endfor %}</select><button class="btn-azione verde" type="submit">Mostra</button>
+</form>
+<section class="admin-surface" aria-labelledby="sleep-economy-summary-title">
+  <h2 id="sleep-economy-summary-title">Riepilogo {{ report.year }}</h2>
+  <dl class="sleep-admin-indicators">
+    <div><dt>Richieste di call registrate</dt><dd>{{ report.totals.leads }}</dd></div>
+    <div><dt>Appuntamenti fissati</dt><dd>{{ report.totals.appointments }}</dd></div>
+    <div><dt>Call svolte</dt><dd>{{ report.totals.completed }}</dd></div>
+    <div><dt>Call con pagamento originario confermato</dt><dd>{{ report.totals.paid_calls }}</dd></div>
+    <div><dt>Percorsi manuali avviati</dt><dd>{{ report.totals.manual_programs }}</dd></div>
+    <div><dt>Upgrade registrati</dt><dd>{{ report.totals.upgrades }}</dd></div>
+    <div><dt>Call extra registrate</dt><dd>{{ report.totals.extra_calls }}</dd></div>
+    <div><dt>Affiancamenti WhatsApp avviati</dt><dd>{{ report.totals.whatsapp_started }}</dd></div>
+    <div><dt>Incassi registrati</dt><dd>{{ report.totals.gross_display }}</dd></div>
+    <div><dt>Rimborsi registrati</dt><dd>{{ report.totals.refund_display }}</dd></div>
+    <div><dt>Rimborsi completi da datare</dt><dd>{{ report.totals.unallocated_refund_display }}</dd></div>
+    <div><dt>Incassi netti</dt><dd>{{ report.totals.net_display }}</dd></div>
+    <div><dt>Residuo attuale sui percorsi dell’anno</dt><dd>{{ report.totals.current_residual_display }}</dd></div>
+    <div><dt>Eccedenza attuale sui percorsi dell’anno</dt><dd>{{ report.totals.current_excess_display }}</dd></div>
+  </dl>
+  {% if report.programs_without_agreed_amount %}<p>{{ report.programs_without_agreed_amount }} percorsi non hanno un importo concordato registrato e sono esclusi dai totali di residuo ed eccedenza.</p>{% endif %}
+  {% if report.unreconciled_refunds %}<p class="admin-notice">Ci sono {{ report.unreconciled_refunds }} pagamenti già segnati come rimborsati senza un movimento di rimborso registrato. Nei rimborsi completi l’importo viene sottratto dal netto annuale e mostrato tra i rimborsi da datare; per i parziali il totale netto resta incompleto finché non aggiungi l’importo e la data dalla scheda della call.</p>{% endif %}
+  <p>I pagamenti originari online vengono letti dagli esiti delle call. Acconti, call extra e rimborsi manuali si registrano nella scheda della call o del percorso. Le righe di fatturazione non sostituiscono le registrazioni contabili dello Studio.</p>
+</section>
+<section class="admin-surface" aria-labelledby="sleep-monthly-title">
+  <h2 id="sleep-monthly-title">Andamento mensile</h2>
+  <div class="admin-table-wrap"><table class="admin-table tabella-admin"><thead><tr><th>Mese</th><th>Richieste</th><th>Appuntamenti</th><th>Call svolte</th><th>Pagamenti call confermati</th><th>Percorsi manuali</th><th>Upgrade</th><th>Call extra</th><th>WhatsApp avviati</th><th>Incassi</th><th>Rimborsi</th><th>Netto</th></tr></thead><tbody>
+  {% for row in report.months %}<tr><th scope="row">{{ ['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'][row.month - 1] }}</th><td>{{ row.leads }}</td><td>{{ row.appointments }}</td><td>{{ row.completed }}</td><td>{{ row.paid_calls }}</td><td>{{ row.manual_programs }}</td><td>{{ row.upgrades }}</td><td>{{ row.extra_calls }}</td><td>{{ row.whatsapp_started }}</td><td>{{ row.gross_display }}</td><td>{{ row.refund_display }}</td><td>{{ row.net_display }}</td></tr>{% endfor %}
+  </tbody><tfoot><tr><th>Totale</th><td>{{ report.totals.leads }}</td><td>{{ report.totals.appointments }}</td><td>{{ report.totals.completed }}</td><td>{{ report.totals.paid_calls }}</td><td>{{ report.totals.manual_programs }}</td><td>{{ report.totals.upgrades }}</td><td>{{ report.totals.extra_calls }}</td><td>{{ report.totals.whatsapp_started }}</td><td>{{ report.totals.gross_display }}</td><td>{{ report.totals.refund_display }}</td><td>{{ report.totals.net_display }}</td></tr></tfoot></table></div>
+  <p>Le richieste sono attribuite al mese di registrazione, gli appuntamenti alla data fissata, le call svolte alla data dell’appuntamento e gli incassi/rimborsi alla data effettiva del movimento. Le call con pagamento originario confermato restano conteggiate anche se rimborsate in seguito; i rimborsi sono riportati separatamente. Residuo ed eccedenza sono la posizione attuale dei percorsi avviati nell’anno, non una fotografia storica di fine anno.</p>
+</section>
+<section class="admin-surface" aria-labelledby="sleep-source-title">
+  <h2 id="sleep-source-title">Provenienza dichiarata</h2>
+  <p>Questa informazione viene raccolta o aggiornata manualmente. Richieste, call svolte e pagamenti si riferiscono alla coorte di richieste registrate nell’anno selezionato e il loro esito riflette lo stato attuale; i percorsi manuali sono contati a parte e non entrano nel denominatore delle percentuali. Le UTM tecniche sono riportate nella sezione separata sotto.</p>
+  {% if report.sources_declared %}<div class="admin-table-wrap"><table class="admin-table tabella-admin"><thead><tr><th>Provenienza</th><th>Richieste</th><th>Call svolte</th><th>Pagamenti originari confermati</th><th>Percorsi manuali</th><th>% call svolte</th><th>% pagamento</th></tr></thead><tbody>
+  {% for key, item in report.sources_declared %}<tr><th scope="row">{{ source_labels.get(key, 'Non indicata' if key == 'non_indicata' else key) }}</th><td>{{ item.leads }}</td><td>{{ item.completed }}</td><td>{{ item.paid }}</td><td>{{ item.manual_programs }}</td><td>{{ '%.1f'|format(item.completion_rate * 100) if item.completion_rate is not none else '—' }}{% if item.completion_rate is not none %}%{% endif %}</td><td>{{ '%.1f'|format(item.payment_rate * 100) if item.payment_rate is not none else '—' }}{% if item.payment_rate is not none %}%{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p>Nessuna richiesta registrata nell’anno selezionato.</p>{% endif %}
+  {% if report.source_calls %}<h3>Registra la provenienza dichiarata</h3><div class="admin-table-wrap"><table class="admin-table tabella-admin"><thead><tr><th>Richiesta</th><th>Data</th><th>Provenienza riferita</th></tr></thead><tbody>
+  {% for call in report.source_calls %}<tr><td>{{ call.nome }}</td><td>{{ call.creato_il|local_timestamp }}</td><td><form class="admin-inline-actions" method="post" action="{{ url_for('sleep_economy_source_admin', call_id=call.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="year" value="{{ report.year }}"><label class="admin-secondary" for="source-{{ call.id }}">Provenienza</label><select id="source-{{ call.id }}" name="fonte_dichiarata"><option value="">Non indicata</option>{% for key, label in source_labels.items() %}<option value="{{ key }}"{% if call.fonte_dichiarata == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select><button class="btn-azione" type="submit">Salva</button></form></td></tr>{% endfor %}
+  </tbody></table></div>{% endif %}
+</section>
+<section class="admin-surface" aria-labelledby="sleep-utm-title">
+  <h2 id="sleep-utm-title">Attribuzione tecnica</h2>
+  <p>Riepilogo separato delle UTM già raccolte dal sito. «Non attribuito» significa che la richiesta non conteneva una sorgente tecnica.</p>
+  {% if report.sources_technical %}<div class="admin-table-wrap"><table class="admin-table tabella-admin"><thead><tr><th>Sorgente UTM</th><th>Richieste</th><th>Call svolte</th><th>Pagamenti originari confermati</th><th>% call svolte</th><th>% pagamento</th></tr></thead><tbody>
+  {% for key, item in report.sources_technical %}<tr><th scope="row">{{ 'Non attribuito' if key == 'non_attribuito' else key }}</th><td>{{ item.leads }}</td><td>{{ item.completed }}</td><td>{{ item.paid }}</td><td>{{ '%.1f'|format(item.completion_rate * 100) if item.completion_rate is not none else '—' }}{% if item.completion_rate is not none %}%{% endif %}</td><td>{{ '%.1f'|format(item.payment_rate * 100) if item.payment_rate is not none else '—' }}{% if item.payment_rate is not none %}%{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p>Nessuna attribuzione tecnica nell’anno selezionato.</p>{% endif %}
+</section>
+{% endblock %}

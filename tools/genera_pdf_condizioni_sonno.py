@@ -335,7 +335,7 @@ def _cover_story(styles):
             "Questa è la copia generale delle condizioni. La proposta privata e la conferma via email "
             "riportano la formula scelta, il prezzo, il metodo di pagamento e la versione accettata. "
             "La scelta sull'avvio prima dei 14 giorni viene raccolta nel questionario e conservata "
-            "con una ricevuta separata, scaricabile dopo l'invio.",
+            "nella pratica. Dopo l’invio del questionario riceverai il riepilogo via email.",
             styles["body"],
         )
     )

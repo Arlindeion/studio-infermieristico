@@ -1,0 +1,29 @@
+<section class="sleep-admin-trend" aria-labelledby="sleep-trend-title-{{ participant.id }}">
+  <h3 id="sleep-trend-title-{{ participant.id }}">Andamento delle annotazioni</h3>
+  <p>Conteggio giornaliero dei riposini e dei risvegli inseriti come eventi strutturati. I trattini indicano giornate non compilate; 0 indica una giornata salvata senza eventi in quella sezione.</p>
+  <div class="sleep-admin-trend-scroll">
+    <table>
+      <thead><tr><th scope="col">Data</th><th scope="col">Riposini annotati</th><th scope="col">Risvegli notturni annotati</th></tr></thead>
+      <tbody>{% for day in diary_trends[participant.id] %}
+        <tr>
+          <th scope="row">{{ day.date.strftime('%d/%m') }}</th>
+          {% if day.saved %}
+          <td><label>{{ day.nap_count }} eventi</label><meter aria-label="{{ day.nap_count }} riposini annotati il {{ day.date.strftime('%d/%m/%Y') }}" min="0" max="{{ diary_trend_scales[participant.id].naps }}" value="{{ day.nap_count }}">{{ day.nap_count }}</meter></td>
+          <td><label>{{ day.night_count }} eventi</label><meter aria-label="{{ day.night_count }} risvegli annotati il {{ day.date.strftime('%d/%m/%Y') }}" min="0" max="{{ diary_trend_scales[participant.id].nights }}" value="{{ day.night_count }}">{{ day.night_count }}</meter></td>
+          {% elif day.excluded %}<td class="sleep-trend-excluded">Esclusa dal filtro</td><td class="sleep-trend-excluded">Esclusa dal filtro</td>{% else %}<td class="sleep-trend-missing">— non compilato</td><td class="sleep-trend-missing">— non compilato</td>{% endif %}
+        </tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+<section class="sleep-admin-clock" aria-labelledby="sleep-clock-title-{{ participant.id }}">
+  <h3 id="sleep-clock-title-{{ participant.id }}">Orari degli eventi nelle 24 ore</h3>
+  <p>Conteggio degli inizi dei riposini e degli orari di risveglio, raggruppati per ora nel periodo selezionato. Il grafico non rappresenta la durata del sonno né una media per giornata.</p>
+  <div class="sleep-clock-legend"><span><i class="sleep-clock-swatch sleep-clock-nap"></i>Inizi riposino</span><span><i class="sleep-clock-swatch sleep-clock-wake"></i>Risvegli notturni</span></div>
+  <div class="sleep-clock-rows" aria-label="Distribuzione oraria degli eventi registrati, da mezzanotte alle 23">
+  {% for item in diary_hourly_events[participant.id].hours %}
+    <div class="sleep-clock-row"><span class="sleep-clock-hour">{{ '%02d'|format(item.hour) }}:00</span><span class="sleep-clock-bars" aria-hidden="true"><span class="sleep-clock-bar sleep-clock-nap" style="--bar-width: {{ (item.naps / diary_hourly_events[participant.id].max_count * 100)|round(1) }}%"></span><span class="sleep-clock-bar sleep-clock-wake" style="--bar-width: {{ (item.wakes / diary_hourly_events[participant.id].max_count * 100)|round(1) }}%"></span></span><span class="sleep-clock-counts">{{ item.naps }} riposini · {{ item.wakes }} risvegli</span></div>
+  {% endfor %}
+  </div>
+  <p class="admin-help-text">Orario mancante: {{ diary_hourly_events[participant.id].untimed_naps }} riposini e {{ diary_hourly_events[participant.id].untimed_wakes }} risvegli esclusi dalla distribuzione. Nel dettaglio, gli orari approssimativi sono indicati con «circa»; qui sono inclusi nei conteggi: {{ diary_hourly_events[participant.id].approximate_naps }} inizi di riposino e {{ diary_hourly_events[participant.id].approximate_wakes }} risvegli approssimativi. Conteggi assoluti, senza confronto con valori ideali.</p>
+</section>

@@ -61,6 +61,8 @@ class CallSonno(db.Model):
     ora = db.Column(db.String(10), nullable=False)
     stato = db.Column(db.String(20), default='In attesa', nullable=False, index=True)
     google_event_id = db.Column(db.String(255), nullable=True)
+    google_meet_url = db.Column(db.String(500), nullable=True)
+    google_meet_request_id = db.Column(db.String(100), nullable=True)
     formula_scelta = db.Column(db.String(30), nullable=True)
     proposta_tipo = db.Column(db.String(20), nullable=True)
     proposta_token = db.Column(db.String(96), unique=True, nullable=True, index=True)
@@ -86,6 +88,7 @@ class CallSonno(db.Model):
     utm_medium = db.Column(db.String(100), nullable=True)
     utm_campaign = db.Column(db.String(100), nullable=True)
     utm_content = db.Column(db.String(100), nullable=True)
+    fonte_dichiarata = db.Column(db.String(80), nullable=True)
     creato_il = db.Column(db.DateTime, default=utc_now, nullable=False)
     aggiornato_il = db.Column(db.DateTime, default=utc_now, onupdate=utc_now, nullable=False)
     scadenza_gestione = db.Column(db.DateTime, nullable=True, index=True)
@@ -106,8 +109,12 @@ class QuestionarioSonno(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     call_sonno_id = db.Column(db.Integer, db.ForeignKey('call_sonno.id'), unique=True, nullable=False)
     risposte = db.Column(db.Text, nullable=False)
-    consenso_dati_sanitari = db.Column(db.Boolean, default=False, nullable=False)
-    consenso_marketing = db.Column(db.Boolean, default=False, nullable=False)
+    sleep_program_child_id = db.Column(
+        db.Integer, db.ForeignKey('sleep_program_child.id', ondelete='SET NULL'),
+        nullable=True, index=True,
+    )
+    delete_after = db.Column(db.Date, nullable=True, index=True)
+    sleep_program_child = db.relationship('SleepProgramChild', foreign_keys=[sleep_program_child_id])
     compilato_il = db.Column(db.DateTime, default=utc_now, nullable=False)
     call_sonno = db.relationship(
         'CallSonno',

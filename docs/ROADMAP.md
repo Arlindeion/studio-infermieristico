@@ -1,5 +1,16 @@
 # Roadmap di sviluppo e pubblicazione
 
+## Dashboard Sonno — 26 dicembre 2026
+
+Il lavoro locale della Dashboard Sonno è documentato nella [roadmap dedicata](DASHBOARD_SONNO_ROADMAP.md), con le regressioni di accesso, vita del diario, conservazione, flussi admin e preflight. La chiusura tecnica dei punti non equivale a un rilascio: restano le verifiche di ambiente esplicitate nella roadmap dedicata. Nessun deploy o intervento sul dominio pubblico.
+
+
+## Riepilogo di avvio via email — 22 dicembre 2026
+
+Implementata in locale D-169. Il questionario invia il riepilogo alla famiglia
+e mostra l’esito. La pratica conserva la dichiarazione e il registro email
+permette il reinvio in caso di errore. Nessuna nuova migrazione o pubblicazione.
+
 ## Ripristino del feed Behold — 22 dicembre 2026
 
 Ripristinato il widget Behold della homepage con il feed configurato in

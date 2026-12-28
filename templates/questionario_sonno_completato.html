@@ -11,9 +11,11 @@
     <p><strong>{{ start_data.label }}</strong>. Scelta registrata il {{ start_record.recorded_at|local_timestamp }}.</p>
     {% if start_data.choice == 'wait' %}<p>Analisi e lavoro professionale attenderanno la scadenza dei 14 giorni dalla conferma del pagamento.</p>{% endif %}
     {% endif %}
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+    <p role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+    {% endfor %}
     <div class="sleep-hero-actions">
-        {% if start_record %}<a class="btn" href="{{ url_for('sleep_start_receipt', token=call.token_questionario) }}">Scarica la ricevuta della scelta</a>{% endif %}
-        <a class="btn{% if start_record %} btn-linea{% endif %}" href="/">Torna alla home</a>
+        <a class="btn" href="/">Torna alla home</a>
     </div>
 </section>
 {% endblock %}

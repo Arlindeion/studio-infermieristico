@@ -14,7 +14,7 @@ class SleepContractRecord(db.Model):
     terms_version = db.Column(db.String(20), nullable=True)
     recorded_at = db.Column(db.DateTime, nullable=False, default=utc_now)
     snapshot_json = db.Column(db.Text, nullable=False)
-    pdf_content = db.Column(db.LargeBinary, nullable=True)
+    pdf_content = db.deferred(db.Column(db.LargeBinary, nullable=True))
     sleep_call = db.relationship('CallSonno', backref=db.backref('contract_records', cascade='all, delete-orphan'))
 
     def snapshot(self):

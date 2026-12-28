@@ -27,6 +27,7 @@ Per i controlli automatici di qualità e sicurezza: [QUALITY_CI.md](QUALITY_CI.m
 Per il recupero delle notifiche dei corsi e le riserve con esito incerto: [COURSE_NOTIFICATIONS.md](COURSE_NOTIFICATIONS.md).
 Per le sincronizzazioni persistenti dei corsi e degli incontri: [COURSE_CALENDAR.md](COURSE_CALENDAR.md).
 Per il collaudo cumulativo delle patch e i rischi residui: [REFACTOR_ACCEPTANCE.md](REFACTOR_ACCEPTANCE.md).
+Per la Dashboard Sonno: [specifica](DASHBOARD_SONNO.md) e [roadmap dedicata](DASHBOARD_SONNO_ROADMAP.md).
 Per aggiornare le condizioni sonno senza sovrascrivere le copie accettate: [SLEEP_TERMS.md](SLEEP_TERMS.md).
 
 ## Fonti di verità

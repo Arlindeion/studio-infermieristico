@@ -2,6 +2,7 @@
 
 - 23 dicembre 2026. Rivisti i testi della homepage, di Chi sono, del sonno e della call, dei corsi e dell’open day, delle prestazioni, di Da dove parto? e delle richieste per gruppi. Nella vetrina «Chiedi informazioni» distingue il contatto con lo studio dall’avviso sulle nuove date dei corsi. Aggiornate anche le conferme e le FAQ. I moduli mantengono le stesse funzioni.
 
+- 22 dicembre 2026, D-169. Aggiornati modulo, conferma, email e condizioni sonno. La versione del 21 dicembre resta in archivio.
 - 21 dicembre 2026, D-167: condizioni sonno e PDF aggiornati alla raccolta della scelta nel questionario. Nuovo PDF `output/pdf/condizioni_contrattuali_consulenza_sonno_2026-12-21.pdf`; copie generali versionate in `legal/sleep-terms/`. Per ogni modifica futura applicare [la procedura delle copie conservate](SLEEP_TERMS.md), senza riscrivere le accettazioni precedenti.
 
 - Revisione recesso sonno in corso (D-166): aggiunta la pagina operativa collegata dalle condizioni, con conferma e ricevuta della dichiarazione. PDF e testo contrattuale versionato restano invariati; nessuna copia immutabile definitiva creata. Informativa privacy estesa ai dati minimi del registro recessi, con conservazione ordinaria di 24 mesi.
@@ -247,7 +248,7 @@ I ritagli sono scontornati nel browser con sagome diverse per ogni fotografia. N
 | `output/pdf/consulenza_sonno_opzioni_prezzi_senza_foto.pdf` | Stesso pubblico, senza fotografia iniziale | Versione sorgente preferita; include le tre formule da 75 €, 200 € e 320 € |
 | `output/pdf/consulenza_sonno_formule_e_prezzi.pdf` | Famiglie interessate alle tre formule sonno | Verificato e aggiornato il 13 novembre 2026: prezzi 75/200/320 €, call sul dominio definitivo e terza call entro 75 giorni dall'invio del questionario compilato. Due pagine controllate visivamente; correzioni ripetibili con `tools/update_sleep_offer_pdf.py` |
 | `output/pdf/condizioni_contrattuali_consulenza_sonno_2026-08-31.pdf` | Materiale storico | Copia precedente conservata; non descrive il nuovo flusso di avvio nel questionario |
-| `output/pdf/condizioni_contrattuali_consulenza_sonno_2026-12-21.pdf` | Famiglie che ricevono la proposta privata | Copia generale corrente; scelta di avvio registrata nel questionario con ricevuta separata. Copie individuali conservate secondo `SLEEP_TERMS.md` |
+| `output/pdf/condizioni_contrattuali_consulenza_sonno_2026-12-22.pdf` | Famiglie che ricevono la proposta privata | Copia generale corrente; scelta di avvio registrata nel questionario con riepilogo via email (D-169). Copie individuali conservate secondo `SLEEP_TERMS.md` |
 
 I generatori sono in `tools/genera_pdf_percorso_sonno.py` e `tools/genera_pdf_opzioni_sonno.py`. Se cambiano palette, naming o offerta, aggiornare sia i generatori sia i PDF prodotti.
 

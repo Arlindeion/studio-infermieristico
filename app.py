@@ -1,4 +1,5 @@
 import hashlib
+import calendar as calendar_module
 import logging
 from secure_logging import PRIVATE_TOKEN_PREFIXES, configure_secure_logging, safe_error_label
 import click
@@ -25,6 +26,7 @@ import os
 import secrets
 import threading
 import time
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from collections import defaultdict
 from zoneinfo import ZoneInfo
 import icalendar
@@ -43,7 +45,21 @@ from application_factory import create_core_app
 from application_extensions import exempt_from_application_limit
 from scheduler_lifecycle import start_scheduler_if_enabled
 from studio_models import (
+    SleepDiary as SleepDiary,
+    SleepDiaryArchive as SleepDiaryArchive,
     SleepContractRecord,
+    SleepDiaryDay as SleepDiaryDay,
+    SleepDiaryNap as SleepDiaryNap,
+    SleepDiaryNightEvent as SleepDiaryNightEvent,
+    SleepDiaryPreset as SleepDiaryPreset,
+    SleepDiaryRevision as SleepDiaryRevision,
+    SleepFollowupCall as SleepFollowupCall,
+    SleepFollowupGoal as SleepFollowupGoal,
+    SleepProgram as SleepProgram,
+    SleepProgramChild as SleepProgramChild,
+    SleepProgramDocument as SleepProgramDocument,
+    SleepProgramChange as SleepProgramChange,
+    SleepProgramTransaction as SleepProgramTransaction,
     SleepWithdrawal,
     AgendaDelivery,
     CourseRecoveryInvitation as CourseRecoveryInvitation,
@@ -79,6 +95,7 @@ from studio_models import (
     RichiestaAzienda as RichiestaAzienda,
     SandboxCoursePaymentAttempt as SandboxCoursePaymentAttempt,
     SandboxPaymentAttempt as SandboxPaymentAttempt,
+    SleepFamilyAccess as SleepFamilyAccess,
     SegnalazioneDuplicato as SegnalazioneDuplicato,
     DURATA_SLOT_MINUTI as DURATA_SLOT_MINUTI,
     DURATA_CORSO_DEFAULT_ORE as DURATA_CORSO_DEFAULT_ORE,
@@ -91,8 +108,9 @@ from flask_mail import Message, Mail as Mail
 from endpoint_contract import legacy_endpoint
 from datetime import datetime, date, time as datetime_time, timedelta, timezone
 from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.datastructures import MultiDict
 from sqlalchemy import event, false as sql_false, inspect as sa_inspect, text as sql_text, tuple_
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session as SASession, selectinload
 from agenda_reservation import AgendaBusyError, reserve_new_booking, lock_agenda_writer
 from patient_backfill import (
@@ -149,8 +167,9 @@ from sleep_terms import (
 from payment_sandbox import register_payment_sandbox
 from sleep_withdrawal import register_sleep_withdrawal
 from sleep_contracts import (
-    early_start_choice_required, freeze_purchase, freeze_start_choice,
-    latest_start_record, purchase_record, start_choice_receipt,
+    early_start_choice_required, freeze_purchase, freeze_questionnaire_consent,
+    freeze_start_choice,
+    latest_start_record, purchase_record,
 )
 import course_catalog as catalog
 from nexi_checkout import register_nexi_checkout, nexi_only_mode, checkout_ready, quote_for_edition, read_edition_pricing
@@ -212,6 +231,11 @@ talisman = extensions.talisman
 app.jinja_env.globals.update(academy_choices=tuple(ACADEMY_CHECKBOXES) + ('Altro',), academy_fields=ACADEMY_FIELDS,
                              manual_payments=MANUAL_PAYMENTS, weaning_declaration=WEANING_DECLARATION,
                              weaning_methods=WEANING_METHODS)
+app.jinja_env.globals['sleep_admin_endpoints'] = (
+    'sleep_dashboard', 'sleep_program_create_admin', 'sleep_program_detail_admin',
+    'sleep_followup_prep_admin', 'sleep_economy_admin', 'sleep_economy_source_admin',
+    'sleep_program_transaction_admin', 'sleep_call_transaction_admin',
+)
 app.jinja_env.globals['course_capacity'] = catalog.CAPACITY
 app.jinja_env.globals['course_prices'] = catalog.PRICES
 app.jinja_env.globals['weaning_family_quotes'] = {
@@ -1484,9 +1508,20 @@ def crea_o_aggiorna_evento_calendario(appuntamento):
 def _corpo_evento_da_call_sonno(call):
     inizio, fine = _intervallo_locale(call.data, call.ora, BLOCCO_CALL_SONNO_MINUTI)
     in_attesa = call.stato == 'In attesa'
+    note_meet = (
+        f'Link Google Meet per Selene: {call.google_meet_url}\n'
+        if call.google_meet_url else ''
+    )
+    conferenza = None
+    if call.google_meet_request_id and not call.google_meet_url:
+        conferenza = {'createRequest': {
+            'requestId': call.google_meet_request_id,
+            'conferenceSolutionKey': {'type': 'hangoutsMeet'},
+        }}
     return {
         'summary': f'Call sonno{" (da confermare)" if in_attesa else ""}: {call.nome}',
         'description': (
+            note_meet +
             f'Telefono: {call.telefono}\n'
             f'Email: {call.email}\n'
             f'Stato: {call.stato}\n'
@@ -1496,12 +1531,83 @@ def _corpo_evento_da_call_sonno(call):
         'end': {'dateTime': fine.isoformat(), 'timeZone': 'Europe/Rome'},
         'status': 'tentative' if in_attesa else 'confirmed',
         'transparency': 'opaque',
+        **({'conferenceData': conferenza} if conferenza else {}),
         'extendedProperties': {'private': {
             'studioSource': 'sito-admin',
             'studioEntity': 'CallSonno',
             'studioEntityId': str(call.id),
         }},
     }
+
+
+def _link_meet_da_evento(evento):
+    if not isinstance(evento, dict):
+        return None
+    link = evento.get('hangoutLink')
+    if isinstance(link, str) and link.startswith('https://meet.google.com/'):
+        return link
+    conferenza = evento.get('conferenceData') or {}
+    if not isinstance(conferenza, dict):
+        return None
+    entry_points = conferenza.get('entryPoints') or []
+    if not isinstance(entry_points, list):
+        return None
+    return next((
+        punto.get('uri') for punto in conferenza.get('entryPoints', [])
+        if isinstance(punto, dict) and punto.get('entryPointType') == 'video'
+        and isinstance(punto.get('uri'), str)
+        and punto['uri'].startswith('https://meet.google.com/')
+    ), None)
+
+
+def aggiorna_link_meet_call_sonno(call):
+    """Legge il Meet creato asincronamente e aggiorna le note admin Calendar."""
+    if call.google_meet_url:
+        return True
+    calendar_id = app.config.get('GOOGLE_CALENDAR_ID')
+    servizio = _ottieni_servizio_calendario()
+    if not calendar_id or servizio is None or not call.google_event_id:
+        return False
+    try:
+        evento = _esegui_richiesta_calendario(servizio.events().get(
+            calendarId=calendar_id,
+            eventId=call.google_event_id,
+        ))
+        link = _link_meet_da_evento(evento)
+        conferenza = evento.get('conferenceData') if isinstance(evento, dict) else None
+        richiesta = (conferenza or {}).get('createRequest') if isinstance(conferenza, dict) else None
+        stato_richiesta = (richiesta or {}).get('status') if isinstance(richiesta, dict) else None
+        codice_stato = (stato_richiesta or {}).get('statusCode') if isinstance(stato_richiesta, dict) else None
+        if not link:
+            if codice_stato == 'failure':
+                call.google_meet_request_id = secrets.token_urlsafe(24)
+                db.session.commit()
+                _esegui_richiesta_calendario(servizio.events().patch(
+                    calendarId=calendar_id,
+                    eventId=call.google_event_id,
+                    body=_corpo_evento_da_call_sonno(call),
+                    conferenceDataVersion=1,
+                ))
+            return False
+        call.google_meet_url = link
+        _esegui_richiesta_calendario(servizio.events().patch(
+            calendarId=calendar_id,
+            eventId=call.google_event_id,
+            body=_corpo_evento_da_call_sonno(call),
+            conferenceDataVersion=1,
+        ))
+        call.sincronizzazione = 'sincronizzato'
+        call.difformita_calendario = None
+        db.session.commit()
+        _invalida_cache_calendario()
+        return True
+    except Exception as errore:
+        logger.warning(
+            'Link Meet non ancora recuperabile per call sonno %s (%s).',
+            call.id, safe_error_label(errore), exc_info=True,
+        )
+        db.session.rollback()
+        return False
 
 
 def crea_o_aggiorna_evento_calendario_call_sonno(call):
@@ -1518,20 +1624,39 @@ def crea_o_aggiorna_evento_calendario_call_sonno(call):
             call.id,
         )
         return False
+    if not call.google_meet_url and not call.google_meet_request_id:
+        call.google_meet_request_id = secrets.token_urlsafe(24)
+        db.session.commit()
     corpo = _corpo_evento_da_call_sonno(call)
     try:
         if call.google_event_id:
-            _esegui_richiesta_calendario(servizio.events().patch(
+            evento = _esegui_richiesta_calendario(servizio.events().patch(
                 calendarId=calendar_id,
                 eventId=call.google_event_id,
                 body=corpo,
+                conferenceDataVersion=1,
             ))
         else:
             evento = _esegui_richiesta_calendario(
-                servizio.events().insert(calendarId=calendar_id, body=corpo)
+                servizio.events().insert(
+                    calendarId=calendar_id, body=corpo, conferenceDataVersion=1,
+                )
             )
             call.google_event_id = evento.get('id')
-            db.session.commit()
+        call.google_meet_url = _link_meet_da_evento(evento) or call.google_meet_url
+        if not call.google_meet_url and call.google_event_id:
+            evento = _esegui_richiesta_calendario(servizio.events().get(
+                calendarId=calendar_id,
+                eventId=call.google_event_id,
+            ))
+            call.google_meet_url = _link_meet_da_evento(evento)
+        if call.google_meet_url:
+            _esegui_richiesta_calendario(servizio.events().patch(
+                calendarId=calendar_id,
+                eventId=call.google_event_id,
+                body=_corpo_evento_da_call_sonno(call),
+                conferenceDataVersion=1,
+            ))
         call.sincronizzazione = 'sincronizzato'
         call.difformita_calendario = None
         db.session.commit()
@@ -1592,6 +1717,170 @@ def elimina_evento_calendario_call_sonno(call):
         return True
     except Exception as errore:
         registra_evento('google_calendar', 'errore', 'Errore eliminazione call sonno da Calendar.', 'CallSonno', call.id, {'errore': safe_error_label(errore)})
+        return False
+
+
+def _corpo_evento_da_sleep_followup(call):
+    inizio = call.scheduled_at
+    fine = inizio + timedelta(minutes=call.duration_minutes)
+    nome_bambino = call.participant.child_persona.nome_completo
+    meet_note = f'Link Google Meet per Selene: {call.google_meet_url}\n' if call.google_meet_url else ''
+    conference = None
+    if call.google_meet_request_id and not call.google_meet_url:
+        conference = {'createRequest': {
+            'requestId': call.google_meet_request_id,
+            'conferenceSolutionKey': {'type': 'hangoutsMeet'},
+        }}
+    return {
+        'summary': f'Follow-up sonno: {nome_bambino}',
+        'description': meet_note + 'Call di follow-up del percorso sonno.',
+        'start': {'dateTime': inizio.isoformat(), 'timeZone': 'Europe/Rome'},
+        'end': {'dateTime': fine.isoformat(), 'timeZone': 'Europe/Rome'},
+        'status': 'confirmed',
+        'transparency': 'opaque',
+        **({'conferenceData': conference} if conference else {}),
+        'extendedProperties': {'private': {
+            'studioSource': 'dashboard-sonno',
+            'studioEntity': 'SleepFollowupCall',
+            'studioEntityId': str(call.id),
+        }},
+    }
+
+
+def crea_o_aggiorna_evento_calendario_sleep_followup(call):
+    """Sincronizza il follow-up senza bloccare il salvataggio della pratica."""
+    calendar_id = app.config.get('GOOGLE_CALENDAR_ID')
+    servizio = _ottieni_servizio_calendario()
+    if not calendar_id or servizio is None:
+        call.sincronizzazione = 'errore'
+        registra_evento(
+            'google_calendar', 'avviso',
+            'Follow-up sonno salvato, ma non sincronizzato su Google Calendar.',
+            'SleepFollowupCall', call.id,
+        )
+        return False
+    try:
+        if not call.google_meet_url and not call.google_meet_request_id:
+            call.google_meet_request_id = secrets.token_urlsafe(24)
+            db.session.commit()
+        corpo = _corpo_evento_da_sleep_followup(call)
+        if call.google_event_id:
+            evento = _esegui_richiesta_calendario(servizio.events().patch(
+                calendarId=calendar_id, eventId=call.google_event_id, body=corpo,
+                conferenceDataVersion=1,
+            ))
+        else:
+            evento = _esegui_richiesta_calendario(
+                servizio.events().insert(
+                    calendarId=calendar_id, body=corpo, conferenceDataVersion=1,
+                )
+            )
+            call.google_event_id = evento.get('id')
+        call.google_meet_url = _link_meet_da_evento(evento) or call.google_meet_url
+        if call.google_meet_url:
+            _esegui_richiesta_calendario(servizio.events().patch(
+                calendarId=calendar_id, eventId=call.google_event_id,
+                body=_corpo_evento_da_sleep_followup(call), conferenceDataVersion=1,
+            ))
+        call.sincronizzazione = 'sincronizzato'
+        call.difformita_calendario = None
+        db.session.commit()
+        _invalida_cache_calendario()
+        registra_evento(
+            'google_calendar', 'successo',
+            'Call di follow-up sonno sincronizzata su Google Calendar.',
+            'SleepFollowupCall', call.id,
+            {'google_event_id': call.google_event_id},
+        )
+        return True
+    except Exception as errore:
+        call.sincronizzazione = 'errore'
+        logger.error('Errore Calendar per follow-up sonno %s: %s', call.id, safe_error_label(errore), exc_info=True)
+        registra_evento(
+            'google_calendar', 'errore',
+            'Errore durante la sincronizzazione Calendar del follow-up sonno.',
+            'SleepFollowupCall', call.id,
+            {'errore': safe_error_label(errore)},
+        )
+        return False
+
+
+def aggiorna_link_meet_sleep_followup(call):
+    """Recover a Meet created asynchronously and publish it in Selene's event notes."""
+    if call.google_meet_url:
+        return True
+    calendar_id = app.config.get('GOOGLE_CALENDAR_ID')
+    servizio = _ottieni_servizio_calendario()
+    if not calendar_id or servizio is None or not call.google_event_id:
+        return False
+    try:
+        evento = _esegui_richiesta_calendario(servizio.events().get(
+            calendarId=calendar_id, eventId=call.google_event_id,
+        ))
+        link = _link_meet_da_evento(evento)
+        conference = evento.get('conferenceData') if isinstance(evento, dict) else None
+        create_request = conference.get('createRequest') if isinstance(conference, dict) else None
+        request_status = create_request.get('status') if isinstance(create_request, dict) else None
+        if not link:
+            if isinstance(request_status, dict) and request_status.get('statusCode') == 'failure':
+                call.google_meet_request_id = secrets.token_urlsafe(24)
+                db.session.commit()
+                _esegui_richiesta_calendario(servizio.events().patch(
+                    calendarId=calendar_id, eventId=call.google_event_id,
+                    body=_corpo_evento_da_sleep_followup(call), conferenceDataVersion=1,
+                ))
+            return False
+        call.google_meet_url = link
+        _esegui_richiesta_calendario(servizio.events().patch(
+            calendarId=calendar_id, eventId=call.google_event_id,
+            body=_corpo_evento_da_sleep_followup(call), conferenceDataVersion=1,
+        ))
+        call.sincronizzazione = 'sincronizzato'
+        call.difformita_calendario = None
+        db.session.commit()
+        _invalida_cache_calendario()
+        return True
+    except Exception as errore:
+        logger.warning(
+            'Link Meet non ancora recuperabile per follow-up sonno %s (%s).',
+            call.id, safe_error_label(errore), exc_info=True,
+        )
+        db.session.rollback()
+        return False
+
+
+def elimina_evento_calendario_sleep_followup(call):
+    if not call.google_event_id:
+        return True
+    calendar_id = app.config.get('GOOGLE_CALENDAR_ID')
+    servizio = _ottieni_servizio_calendario()
+    if not calendar_id or servizio is None:
+        call.sincronizzazione = 'errore'
+        registra_evento(
+            'google_calendar', 'errore',
+            'Follow-up annullato, ma l’evento non è stato rimosso da Google Calendar.',
+            'SleepFollowupCall', call.id,
+        )
+        return False
+    try:
+        _esegui_richiesta_calendario(
+            servizio.events().delete(calendarId=calendar_id, eventId=call.google_event_id),
+            ignora_assenza_evento=True,
+        )
+        call.google_event_id = None
+        call.sincronizzazione = 'eliminato'
+        call.difformita_calendario = None
+        db.session.commit()
+        _invalida_cache_calendario()
+        return True
+    except Exception as errore:
+        call.sincronizzazione = 'errore'
+        registra_evento(
+            'google_calendar', 'errore',
+            'Errore durante la rimozione del follow-up sonno da Calendar.',
+            'SleepFollowupCall', call.id,
+            {'errore': safe_error_label(errore)},
+        )
         return False
 
 
@@ -2051,7 +2340,16 @@ def _scadenza_da_form(valore, fallback=None):
     return fallback or prossima_scadenza_lavorativa()
 
 
-def _invia_email_tracciata(msg, entita_tipo=None, entita_id=None, *, commit_before_send=True):
+SLEEP_FAMILY_LINK_EMAIL_BODY = (
+    'Il diario del sonno è attivo. Puoi aprirlo da questo link condiviso con chi '
+    'partecipa alla compilazione in famiglia:\n\n'
+    '{link}\n\n'
+    'La compilazione non è quotidiana né obbligatoria. Gli orari possono essere '
+    'indicativi; non occorre segnare ogni minuto.\n\nS.C. Studio Infermieristico'
+)
+
+
+def _invia_email_tracciata(msg, entita_tipo=None, entita_id=None, *, commit_before_send=True, attempt_started_at=None):
     """Invia via SMTP e conserva la copia per il termine della pratica collegata."""
     destinatario = ', '.join(str(destinatario or '') for destinatario in (msg.recipients or []))
     giorni_conservazione = {
@@ -2066,8 +2364,12 @@ def _invia_email_tracciata(msg, entita_tipo=None, entita_id=None, *, commit_befo
         entita_id=entita_id,
         destinatario=destinatario,
         oggetto=msg.subject or '',
-        corpo=msg.body or '',
+        # SleepProgram emails contain the shared bearer credential. Construct the
+        # operational copy independently, before the first database write.
+        corpo=(SLEEP_FAMILY_LINK_EMAIL_BODY.format(link='[Link riservato: escluso dal registro]')
+               if entita_tipo == 'SleepProgram' else (msg.body or '')),
         stato='in_preparazione',
+        creata_il=attempt_started_at or utc_now(),
         scade_il=utc_now() + timedelta(days=giorni_conservazione),
     )
     db.session.add(record)
@@ -2168,10 +2470,12 @@ def _anonimizza_appuntamento(appuntamento, adesso):
 
 
 def _anonimizza_call_sonno(call, adesso):
-    SleepContractRecord.query.filter_by(sleep_call_id=call.id).delete(synchronize_session=False)
-    call.billing_details = None
-    if call.questionario:
+    # Contract snapshots are append-only evidence and keep their own retention.
+    # Questionnaire answers may still support an active or retained sleep path.
+    program = SleepProgram.query.filter_by(source_call_id=call.id).one_or_none()
+    if call.questionario is not None and program is None:
         db.session.delete(call.questionario)
+    call.billing_details = None
     call.nome = ANONYMIZED_PERSON_PLACEHOLDER
     call.telefono = ''
     call.email = 'privacy-deleted@example.invalid'
@@ -2185,11 +2489,14 @@ def _anonimizza_call_sonno(call, adesso):
     call.riferimento_pagamento = None
     call.token_questionario = None
     call.google_event_id = None
+    call.google_meet_url = None
+    call.google_meet_request_id = None
     call.difformita_calendario = None
     call.utm_source = None
     call.utm_medium = None
     call.utm_campaign = None
     call.utm_content = None
+    call.fonte_dichiarata = None
     call.dati_anonimizzati_il = adesso
     call.persona_v2 = None
     ConsensoPrivacyPaziente.query.filter_by(
@@ -2252,6 +2559,10 @@ def _persona_ha_pratiche_identificabili(persona):
     return False
 
 
+def _sleep_program_has_retained_content():
+    return SleepProgram.children.any(SleepProgramChild.content_purged_at.is_(None))
+
+
 def _persona_v2_ha_pratiche_identificabili(persona):
     return bool(
         Appuntamento.query.filter_by(
@@ -2265,6 +2576,13 @@ def _persona_v2_ha_pratiche_identificabili(persona):
         or IscrizioneCorso.query.filter_by(
             persona_v2_id=persona.id,
             dati_anonimizzati_il=None,
+        ).first()
+        or SleepProgram.query.filter(
+            SleepProgram.family_persona_id == persona.id,
+            _sleep_program_has_retained_content(),
+        ).first()
+        or SleepProgramChild.query.filter_by(
+            child_persona_id=persona.id, content_purged_at=None,
         ).first()
     )
 
@@ -2296,6 +2614,11 @@ def applica_conservazione_privacy(adesso=None):
         CallSonno.stato.in_(['Conclusa', 'Annullata']),
         CallSonno.aggiornato_il <= limite_annuale,
     ):
+        if SleepProgram.query.filter(
+            SleepProgram.source_call_id == call.id,
+            _sleep_program_has_retained_content(),
+        ).first():
+            continue
         _anonimizza_call_sonno(call, riferimento)
         conteggi['call_sonno'] += 1
 
@@ -2441,6 +2764,7 @@ def _entita_admin(tipo, entita_id):
     modelli = {
         'Appuntamento': Appuntamento,
         'CallSonno': CallSonno,
+        'SleepFollowupCall': SleepFollowupCall,
         'IscrizioneCorso': IscrizioneCorso,
         'Corso': Corso,
         'IncontroAccompagnamento': IncontroAccompagnamento,
@@ -2454,6 +2778,8 @@ def _entita_admin(tipo, entita_id):
 def _nome_entita_admin(tipo, entita):
     if tipo in {'Appuntamento', 'CallSonno', 'IscrizioneCorso'}:
         return entita.nome
+    if tipo == 'SleepFollowupCall':
+        return f'Follow-up sonno · {entita.participant.child_persona.nome_completo}'
     if tipo == 'RichiestaAzienda':
         return f'{entita.organizzazione} · {entita.referente}'
     if tipo in {'Corso', 'BloccoAgenda'}:
@@ -2479,6 +2805,7 @@ def _modelli_sincronizzabili():
     return [
         ('Appuntamento', Appuntamento, lambda elemento: elemento.stato == 'Confermato' and elemento.archiviato_il is None, _corpo_evento_da_appuntamento),
         ('CallSonno', CallSonno, lambda elemento: elemento.stato in {'In attesa', 'Confermata'} and elemento.archiviata_il is None, _corpo_evento_da_call_sonno),
+        ('SleepFollowupCall', SleepFollowupCall, lambda elemento: elemento.status == 'scheduled', _corpo_evento_da_sleep_followup),
         ('Corso', Corso, lambda elemento: elemento.stato != 'Annullato' and elemento.archiviato_il is None, _corpo_evento_da_corso),
         ('IncontroAccompagnamento', IncontroAccompagnamento, lambda elemento: elemento.archiviato_il is None, _corpo_evento_da_incontro),
         ('BloccoAgenda', BloccoAgenda, lambda elemento: elemento.archiviato_il is None, _corpo_evento_da_blocco),
@@ -2495,6 +2822,7 @@ def _sincronizza_entita_calendar(tipo, entita):
     sincronizzatori = {
         'Appuntamento': crea_o_aggiorna_evento_calendario,
         'CallSonno': crea_o_aggiorna_evento_calendario_call_sonno,
+        'SleepFollowupCall': crea_o_aggiorna_evento_calendario_sleep_followup,
         'Corso': crea_o_aggiorna_evento_calendario_corso,
         'IncontroAccompagnamento': crea_o_aggiorna_evento_calendario_incontro,
         'BloccoAgenda': crea_o_aggiorna_evento_calendario_blocco,
@@ -3533,6 +3861,7 @@ def slot_occupato_db(
     ignore_call_id=None,
     ignore_appuntamento_id=None,
     lock=False,
+    ignore_followup_id=None,
 ):
     """Controlla sovrapposizioni con prestazioni, call e corsi salvati."""
     try:
@@ -3544,7 +3873,10 @@ def slot_occupato_db(
         lock_agenda_writer(db.session, Appuntamento.__table__)
 
     days = agenda_dates(intervallo_richiesto)
-    if individual_booking_conflict(intervallo_richiesto, days, ignore_call_id, ignore_appuntamento_id):
+    if individual_booking_conflict(
+        intervallo_richiesto, days, ignore_call_id, ignore_appuntamento_id,
+        ignore_followup_id=ignore_followup_id,
+    ):
         return True
 
     corsi = Corso.query.filter(Corso.data.in_(days), Corso.stato != 'Annullato').all()
@@ -3588,7 +3920,10 @@ def agenda_dates(interval):
     return [first.isoformat(), start.date().isoformat(), end.date().isoformat()]
 
 
-def individual_booking_conflict(intervallo_richiesto, days, ignore_call_id=None, ignore_appuntamento_id=None):
+def individual_booking_conflict(
+    intervallo_richiesto, days, ignore_call_id=None, ignore_appuntamento_id=None,
+    *, ignore_followup_id=None,
+):
     appuntamenti_query = Appuntamento.query.filter(
         Appuntamento.data.in_(days),
         Appuntamento.stato != 'Annullato',
@@ -3621,6 +3956,21 @@ def individual_booking_conflict(intervallo_richiesto, days, ignore_call_id=None,
         ):
             return True
 
+    followup_query = SleepFollowupCall.query.join(SleepProgramChild).filter(
+        SleepFollowupCall.status == 'scheduled',
+        SleepFollowupCall.scheduled_at.isnot(None),
+    )
+    if ignore_followup_id is not None:
+        followup_query = followup_query.filter(SleepFollowupCall.id != ignore_followup_id)
+    for followup in followup_query.all():
+        if followup.data not in days:
+            continue
+        if _intervalli_si_sovrappongono(
+            intervallo_richiesto,
+            _intervallo_locale(followup.data, followup.ora, followup.duration_minutes),
+        ):
+            return True
+
     return False
 
 
@@ -3640,7 +3990,10 @@ def check_admin_schedule(item):
     except (TypeError, ValueError, OverflowError):
         abort(400, description='Verifica data e ora dell’attività.')
     with db.session.no_autoflush:
-        if individual_booking_conflict(interval, agenda_dates(interval)):
+        if individual_booking_conflict(
+            interval, agenda_dates(interval),
+            ignore_followup_id=item.id if isinstance(item, SleepFollowupCall) else None,
+        ):
             db.session.rollback()
             abort(409, description='L’intervallo si sovrappone a un appuntamento o a una call.')
 
@@ -3687,6 +4040,12 @@ def _send_agenda_action(record, action, context=None):
             'alert': invia_email_alert_call_sonno,
             'cancel': invia_email_annullamento_call_sonno,
             'delete': elimina_evento_calendario_call_sonno,
+        }
+    elif isinstance(record, SleepFollowupCall):
+        handlers = {
+            'sync': crea_o_aggiorna_evento_calendario_sleep_followup,
+            'delete': elimina_evento_calendario_sleep_followup,
+            'confirm': send_sleep_followup_confirmation,
         }
     else:
         handlers = {
@@ -4120,6 +4479,18 @@ def proteggi_staging():
     )
 
 
+def _sleep_family_app_enabled():
+    default = '1' if app.config.get('APP_ENV') in {'development', 'testing'} else '0'
+    return os.environ.get('SLEEP_FAMILY_APP_ENABLED', default).strip().lower() in {'1', 'true', 'on', 'yes'}
+
+
+@app.before_request
+def family_sleep_release_switch():
+    """Pause all family endpoints, including existing authenticated sessions."""
+    if (request.endpoint or '').startswith('sleep_family_') and not _sleep_family_app_enabled():
+        abort(404)
+
+
 @app.after_request
 def applica_header_sicurezza_risposta(response):
     # Le URL con token privati non devono finire in cache, indici o Referer.
@@ -4283,12 +4654,7 @@ def invia_email_alert_call_sonno(call):
 
 def invia_email_conferma_call_sonno(call, modificata=False):
     try:
-        call_url = app.config.get('SONNO_CALL_URL')
-        istruzioni = (
-            f'Collegamento per la call: {call_url}\n'
-            if call_url
-            else 'Ti comunicherò la modalità di collegamento prima della call.\n'
-        )
+        istruzioni = 'Il collegamento Google Meet arriverà nel promemoria finale, due ore prima della call.\n'
         msg = Message(
             subject='Call sonno confermata - S.C. Studio Infermieristico',
             recipients=[call.email],
@@ -4472,6 +4838,81 @@ def invia_email_questionario_sonno(call):
         return False
 
 
+def send_sleep_family_access_link(program, token):
+    if not _sleep_family_app_enabled():
+        return False
+    family = program.family_persona
+    recipient = program.source_call.email if program.source_call else (family.email if family else None)
+    if not recipient or (family and family.dati_anonimizzati_il):
+        return False
+    link = url_for('sleep_family_entry', token=token, _external=True)
+    message = Message(
+        subject='Link al diario del sonno · S.C. Studio Infermieristico',
+        recipients=[recipient],
+        body=SLEEP_FAMILY_LINK_EMAIL_BODY.format(link=link),
+    )
+    program_id = program.id
+    try:
+        return _invia_email_tracciata(message, 'SleepProgram', program_id)
+    except Exception as error:
+        db.session.rollback()
+        registra_evento(
+            'email', 'errore', 'Email link diario del sonno non inviata.',
+            'SleepProgram', program_id, {'errore': safe_error_label(error)},
+        )
+        return False
+
+
+def send_sleep_followup_confirmation(followup):
+    program = followup.participant.program
+    family = program.family_persona
+    recipient = program.source_call.email if program.source_call else (family.email if family else None)
+    if not recipient or (family and family.dati_anonimizzati_il):
+        return False
+    name = program.source_call.nome if program.source_call else (family.nome_completo if family else 'genitore')
+    connection = (
+        f'Collegamento Google Meet: {followup.google_meet_url}'
+        if followup.google_meet_url else
+        'Riceverai il collegamento Google Meet nel promemoria finale, due ore prima della call.'
+    )
+    payment = f'Pay by Link per la call extra: {followup.payment_link}\n\n' if followup.payment_link else ''
+    message = Message(
+        subject='Conferma call di follow-up · S.C. Studio Infermieristico',
+        recipients=[recipient],
+        body=(f'Gentile {name},\n\nla call di follow-up è programmata per '
+              f'{followup.data} alle {followup.ora} ({followup.duration_minutes} minuti).\n\n'
+              f'{connection}\n\n{payment}Per modifiche, contatta lo Studio.\n\nS.C. Studio Infermieristico'),
+    )
+    return _invia_email_tracciata(message, 'SleepFollowupCall', followup.id)
+
+
+def send_sleep_start_summary(call, record):
+    try:
+        data = record.snapshot()
+        message = Message(
+            subject='Consulenza sonno – riepilogo dell’avvio',
+            recipients=[call.email],
+            body=(
+                'Abbiamo ricevuto il tuo questionario. Conserva questa email come riepilogo '
+                'delle modalità di avvio della consulenza.\n\n'
+                f'Formula: {FORMULE_SONNO[call.formula_scelta]}\n'
+                f'Data e ora di registrazione: {format_local_timestamp(record.recorded_at, "%d/%m/%Y %H:%M:%S %Z")}\n'
+                f'Avvio: {data["label"]}\n\n{data["declaration"]}\n\n'
+                f'Condizioni dell’acquisto: {record.terms_version or "Versione precedente non registrata"}\n'
+                f'Versione della dichiarazione: {data["choice_version"]}\n\n'
+                'S.C. Studio Infermieristico'
+            ),
+        )
+        return _invia_email_tracciata(message, 'CallSonno', call.id)
+    except Exception as error:
+        db.session.rollback()
+        registra_evento(
+            'email', 'errore', 'Riepilogo dell’avvio non inviato alla famiglia. Verificare la consegna.',
+            'CallSonno', call.id, {'errore': safe_error_label(error)},
+        )
+        return False
+
+
 def invia_email_alert_questionario_sonno_compilato(call):
     try:
         dettaglio = public_url(_url_dettaglio_admin('CallSonno', call.id))
@@ -4502,12 +4943,18 @@ def invia_email_alert_questionario_sonno_compilato(call):
 def invia_email_promemoria_call_sonno(call, ore_prima):
     """Invia un promemoria neutro per una call sonno già confermata."""
     try:
-        call_url = app.config.get('SONNO_CALL_URL')
-        collegamento = (
-            f'Collegamento: {call_url}\n\n'
-            if call_url
-            else 'Trovi le modalità di collegamento nell’email di conferma.\n\n'
-        )
+        if ore_prima == 2:
+            if not aggiorna_link_meet_call_sonno(call):
+                agenda_delivery.mark_not_submitted()
+                registra_evento(
+                    'email', 'avviso',
+                    'Promemoria finale call sonno in attesa: link Google Meet non ancora disponibile.',
+                    'CallSonno', call.id,
+                )
+                return False
+            collegamento = f'Collegamento Google Meet: {call.google_meet_url}\n\n'
+        else:
+            collegamento = 'Riceverai il collegamento Google Meet nel promemoria finale, due ore prima della call.\n\n'
         msg = Message(
             subject='Promemoria appuntamento - S.C. Studio Infermieristico',
             recipients=[call.email],
@@ -4529,6 +4976,56 @@ def invia_email_promemoria_call_sonno(call, ore_prima):
             f'Email promemoria call sonno {ore_prima}h non inviata.',
             'CallSonno',
             call.id,
+            {'errore': safe_error_label(errore)},
+        )
+        return False
+
+
+def invia_email_promemoria_followup_sonno(followup, ore_prima):
+    """Send a neutral reminder for a follow-up call already on the admin agenda."""
+    program = followup.participant.program
+    family = program.family_persona
+    email = program.source_call.email if program.source_call else (family.email if family else None)
+    if not email or (family and family.dati_anonimizzati_il) or (
+        program.source_call and program.source_call.dati_anonimizzati_il
+    ):
+        return False
+    recipient_name = (
+        program.source_call.nome if program.source_call
+        else family.nome_completo if family else 'genitore'
+    )
+    if ore_prima == 2:
+        if not aggiorna_link_meet_sleep_followup(followup):
+            agenda_delivery.mark_not_submitted()
+            registra_evento(
+                'google_calendar', 'avviso',
+                'Promemoria finale follow-up in attesa: il link Google Meet non è ancora disponibile.',
+                'SleepFollowupCall', followup.id,
+            )
+            return False
+        link = f'Collegamento Google Meet: {followup.google_meet_url}\n\n'
+    else:
+        link = 'Riceverai il collegamento Google Meet nel promemoria finale, due ore prima della call.\n\n'
+    payment = f'Pay by Link per la call extra: {followup.payment_link}\n\n' if followup.payment_link else ''
+    try:
+        msg = Message(
+            subject='Promemoria appuntamento - S.C. Studio Infermieristico',
+            recipients=[email],
+            body=(
+                f'Gentile {recipient_name},\n\n'
+                f'ti ricordiamo la call di follow-up del {followup.data} alle {followup.ora}.\n'
+                f'Durata indicativa: {followup.duration_minutes} minuti.\n\n'
+                f'{link}{payment}Se non puoi partecipare, avvisaci appena possibile.\n\n'
+                'S.C. Studio Infermieristico'
+            ),
+        )
+        _invia_email_tracciata(msg, 'SleepFollowupCall', followup.id)
+        return True
+    except Exception as errore:
+        registra_evento(
+            'email', 'errore',
+            f'Email promemoria follow-up sonno {ore_prima}h non inviata.',
+            'SleepFollowupCall', followup.id,
             {'errore': safe_error_label(errore)},
         )
         return False
@@ -5190,6 +5687,8 @@ def controlla_e_invia_promemoria_call_sonno(adesso=None):
             start, _ = _intervallo_locale(call.data, call.ora, DURATA_CALL_SONNO_MINUTI)
         except (TypeError, ValueError):
             continue
+        if call.google_event_id and not call.google_meet_url:
+            aggiorna_link_meet_call_sonno(call)
         remaining = (start - adesso).total_seconds()
         hours = 2 if 0 < remaining <= 7200 else 24 if 7200 < remaining <= 86400 else None
         if hours is None or getattr(call, f'promemoria_email_{hours}h_il') is not None:
@@ -5201,6 +5700,43 @@ def controlla_e_invia_promemoria_call_sonno(adesso=None):
         db.session.commit()
         scheduled_delivery.send(key, action, _send_agenda_action,
             now=adesso.astimezone(timezone.utc).replace(tzinfo=None))
+
+    followups = SleepFollowupCall.query.filter(
+        SleepFollowupCall.status == 'scheduled',
+        SleepFollowupCall.scheduled_at >= adesso.replace(tzinfo=None),
+        SleepFollowupCall.scheduled_at <= (adesso + timedelta(hours=24)).replace(tzinfo=None),
+    ).all()
+    for followup in followups:
+        if not scheduled_delivery.sleep_followup_is_active(
+            followup, today=adesso.date(),
+        ):
+            continue
+        program = followup.participant.program
+        family = program.family_persona
+        email = program.source_call.email if program.source_call else (family.email if family else None)
+        if not email or (family and family.dati_anonimizzati_il) or (
+            program.source_call and program.source_call.dati_anonimizzati_il
+        ):
+            continue
+        try:
+            start, _ = _intervallo_locale(followup.data, followup.ora, followup.duration_minutes)
+        except (TypeError, ValueError):
+            continue
+        remaining = (start - adesso).total_seconds()
+        hours = 2 if 0 < remaining <= 7200 else 24 if 7200 < remaining <= 86400 else None
+        if hours is None or getattr(followup, f'reminder_{hours}h_sent_at') is not None:
+            continue
+        action = f'followup_call_{hours}'
+        expires = start if hours == 2 else start - timedelta(hours=2)
+        key = scheduled_delivery.enqueue(
+            followup, action, email, start.isoformat(),
+            expires_at=expires.astimezone(timezone.utc).replace(tzinfo=None),
+        )
+        db.session.commit()
+        scheduled_delivery.send(
+            key, action, _send_agenda_action,
+            now=adesso.astimezone(timezone.utc).replace(tzinfo=None),
+        )
 
 
 def esegui_ricordi_24h_con_contesto():
@@ -5248,6 +5784,8 @@ def complete_appointments_command():
 def esegui_manutenzione_admin_con_contesto():
     with app.app_context():
         elimina_email_scadute()
+        advance_sleep_program_lifecycle()
+        purge_expired_sleep_diaries()
         applica_conservazione_privacy()
 
 
@@ -7002,7 +7540,7 @@ def questionario_sonno(token):
             return render_questionnaire(request.form)
 
         submitted_at = utc_now()
-        freeze_start_choice(call, choice, submitted_at)
+        start_record = freeze_start_choice(call, choice, submitted_at)
         if choice != 'legacy':
             call.avvio_anticipato = choice == 'early'
             call.avvio_anticipato_accettato_il = submitted_at if choice == 'early' else None
@@ -7010,13 +7548,18 @@ def questionario_sonno(token):
                 and call.fase_percorso in {None, 'non_avviato'}):
             call.fase_percorso = 'diario_in_lavorazione'
 
-        db.session.add(QuestionarioSonno(
+        questionnaire = QuestionarioSonno(
             call_sonno=call,
             risposte=json.dumps(risposte, ensure_ascii=False),
-            consenso_dati_sanitari=True,
-            consenso_marketing=bool(request.form.get('consenso_marketing')),
             compilato_il=submitted_at,
-        ))
+        )
+        db.session.add(questionnaire)
+        freeze_questionnaire_consent(
+            call, health_data=True,
+            marketing=bool(request.form.get('consenso_marketing')),
+            recorded_at=submitted_at,
+        )
+        record_questionnaire_submission(call, submitted_at, questionnaire)
         db.session.add(AttivitaAdmin(
             titolo=f'Leggere il questionario di {call.nome}',
             scadenza=as_local_time(_data_avvio_lavoro_sonno(call) or submitted_at).replace(tzinfo=None),
@@ -7031,28 +7574,15 @@ def questionario_sonno(token):
             if call.questionario:
                 return redirect(url_for('questionario_sonno', token=token))
             raise
+        if send_sleep_start_summary(call, start_record):
+            flash('Ti abbiamo inviato via email il riepilogo dell’avvio della consulenza.', 'success')
+        else:
+            flash('Non abbiamo potuto confermare l’invio del riepilogo via email. Il questionario è salvato. Se non ricevi il riepilogo, contatta lo Studio.', 'error')
         invia_email_alert_questionario_sonno_compilato(call)
         registra_evento('questionario_sonno', 'successo', 'Questionario sonno compilato.', 'CallSonno', call.id)
         return redirect(url_for('questionario_sonno', token=token))
 
     return render_questionnaire({})
-
-
-@app.route('/questionario-sonno/<token>/ricevuta-avvio')
-def sleep_start_receipt(token):
-    if not re.fullmatch(r'[A-Za-z0-9_-]{32,96}', token):
-        abort(404)
-    call = CallSonno.query.filter_by(token_questionario=token).first_or_404()
-    record = latest_start_record(call)
-    if not record or not call.questionario:
-        abort(404)
-    response = make_response(start_choice_receipt(record))
-    response.headers['Content-Type'] = 'text/plain; charset=utf-8'
-    response.headers['Content-Disposition'] = 'attachment; filename="ricevuta-avvio-consulenza-sonno.txt"'
-    response.headers['Cache-Control'] = 'no-store, private'
-    response.headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
-    response.headers['Referrer-Policy'] = 'no-referrer'
-    return response
 
 
 def _panoramica_corsi(corsi):
@@ -7902,6 +8432,11 @@ def dettaglio_admin(tipo, entita_id):
         if tipo == 'CallSonno'
         else None
     )
+    sleep_call_transactions = (
+        SleepProgramTransaction.query.filter_by(call_sonno_id=entita.id)
+        .order_by(SleepProgramTransaction.occurred_on.desc(), SleepProgramTransaction.id.desc()).all()
+        if tipo == 'CallSonno' else []
+    )
     callback = entita if tipo == 'IscrizioneCorso' and entita.tipo_richiesta == 'ricontatto' and not showcase_enabled() else None
     return render_template(
         'admin_dettaglio.html',
@@ -7945,6 +8480,11 @@ def dettaglio_admin(tipo, entita_id):
         fasi_percorso_sonno=FASI_PERCORSO_SONNO,
         stati_pagamento_sonno=STATI_PAGAMENTO_SONNO,
         avvio_lavoro_sonno=avvio_lavoro_sonno,
+        sleep_call_transactions=sleep_call_transactions,
+        sleep_transaction_categories=SLEEP_TRANSACTION_CATEGORIES,
+        sleep_payment_methods=SLEEP_PAYMENT_METHODS,
+        sleep_today=local_today(),
+        sleep_transaction_submission_key=secrets.token_urlsafe(24),
         paypal_sandbox_payment=(paypal_sleep_sandbox['latest'](entita.id) if tipo == 'CallSonno' else None),
         format_euro=format_euro,
     )
@@ -10617,10 +11157,6 @@ def sleep_contract_download(call_id, record_id):
         response = make_response(record.pdf_content)
         response.headers['Content-Type'] = 'application/pdf'
         filename = 'condizioni-accettate.pdf'
-    elif record.kind == 'start_choice':
-        response = make_response(start_choice_receipt(record))
-        response.headers['Content-Type'] = 'text/plain; charset=utf-8'
-        filename = 'ricevuta-avvio.txt'
     else:
         abort(404)
     response.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
@@ -10691,12 +11227,8 @@ def aggiorna_percorso_sonno_admin(id):
         return redirect(detail_url)
 
     phase = request.form.get('fase_percorso', '').strip()
-    payment_status = request.form.get('stato_pagamento', '').strip()
     if phase not in FASI_PERCORSO_SONNO:
         flash('Seleziona una fase valida del percorso.', 'error')
-        return redirect(detail_url)
-    if payment_status not in {'Confermato', 'Rimborsato parziale', 'Rimborsato'}:
-        flash('Seleziona uno stato di pagamento valido.', 'error')
         return redirect(detail_url)
 
     whatsapp_date = request.form.get('supporto_whatsapp_attivato_il', '').strip()
@@ -10725,14 +11257,12 @@ def aggiorna_percorso_sonno_admin(id):
         return redirect(detail_url)
 
     call.fase_percorso = phase
-    call.stato_pagamento = payment_status
     call.supporto_whatsapp_attivato_il = whatsapp_started_at
     db.session.commit()
     registra_modifica(
         'aggiornamento_percorso_sonno', 'CallSonno', call.id,
         {
             'fase': phase,
-            'stato_pagamento': payment_status,
             'supporto_whatsapp_attivato_il': whatsapp_date or None,
         },
     )
@@ -12641,6 +13171,2887 @@ start_scheduler_if_enabled(
     debug=app.debug,
     environ=os.environ,
 )
+
+# ─── DASHBOARD SONNO · primo accesso amministrativo ───
+from sleep_program_service import (
+    advance_sleep_program_lifecycle,
+    create_manual_program,
+    get_or_create_program_for_call,
+    get_active_family_access,
+    issue_family_access,
+    manage_participant_diary,
+    _diary_is_effectively_active,
+    manage_program_diaries,
+    purge_expired_sleep_diaries,
+    participant_content_expired,
+    record_questionnaire_submission,
+    assign_questionnaire_to_participant,
+    revoke_family_access,
+    SleepProgramValidationError,
+)
+from studio_models import (
+    SleepDiary, SleepDiaryDraft, SleepDiaryNap, SleepDiaryNightEvent, SleepDiaryPhase, SleepDiaryRevision, SleepFollowupCall, SleepFollowupGoal,
+    SleepDiaryPreset, SleepProgram, SleepProgramChild, SleepProgramDocument,
+)
+from sleep_diary_pdf import build_sleep_diary_pdf
+from sleep_diary_merge import merge_snapshots, parse_snapshot, serialize_snapshot, snapshot_from_entry
+from sleep_diary_metrics import summarize_sleep_days
+from sleep_diary_form import parallel_form_rows, validate_nap_rows, validate_night_rows
+from sleep_economy import (
+    PAYMENT_METHODS as SLEEP_PAYMENT_METHODS,
+    SOURCE_LABELS as SLEEP_SOURCE_LABELS,
+    TRANSACTION_CATEGORIES as SLEEP_TRANSACTION_CATEGORIES,
+    annual_report as sleep_annual_report,
+    record_transaction as record_sleep_transaction,
+    record_upgrade as record_sleep_upgrade,
+    effective_program_terms as effective_sleep_program_terms,
+    program_financial_position as sleep_program_financial_position,
+    SleepEconomyValidationError,
+)
+from sleep_diary_questions import (
+    NAP_EXPERIENCES, NAP_HELPFUL_METHODS, QUESTION_BY_ID, build_custom_questions,
+    STANDARD_DIARY_MODELS, combine_question_ids,
+    read_custom_questions,
+    SELF_ASSESSMENT_QUESTIONS, SPECIAL_EVENTS,
+)
+
+PUBLISHABLE_SLEEP_INDICATORS = {
+    'completed_days': 'Giornate compilate',
+    'nap_count': 'Riposini completi su quelli annotati',
+    'average_nap_minutes': 'Durata media dei riposini completi',
+    'night_event_count': 'Risvegli strutturati inseriti',
+    'average_awake_minutes': 'Tempo medio di riaddormentamento',
+}
+
+
+def _read_published_sleep_indicator_ids(raw_value):
+    try:
+        value = json.loads(raw_value or '[]')
+    except (TypeError, ValueError):
+        return set()
+    if not isinstance(value, list):
+        return set()
+    return {item for item in value if isinstance(item, str) and item in PUBLISHABLE_SLEEP_INDICATORS}
+
+
+def _sleep_phase_for_day(participant, observed_on, entry=None):
+    """Use the configuration valid on the observed date, preserving saved versions."""
+    if entry is not None and entry.phase_id:
+        phase = db.session.get(SleepDiaryPhase, entry.phase_id)
+        if phase is not None and phase.program_child_id == participant.id and phase.status == 'active':
+            return phase
+    return SleepDiaryPhase.query.filter(
+        SleepDiaryPhase.program_child_id == participant.id,
+        SleepDiaryPhase.status == 'active',
+        SleepDiaryPhase.effective_from <= observed_on,
+    ).order_by(SleepDiaryPhase.effective_from.desc(), SleepDiaryPhase.id.desc()).first()
+
+
+def _sleep_phase_payload(participant, phase=None):
+    if phase is not None:
+        raw_ids = phase.question_ids
+        raw_custom = phase.custom_questions
+        night_mode = phase.night_detail_mode
+        nap_end_enabled = phase.nap_end_enabled
+        guidance = phase.family_guidance
+    else:
+        raw_ids = participant.self_assessment_question_ids
+        raw_custom = participant.self_assessment_custom_questions
+        night_mode = 'detailed'
+        nap_end_enabled = True
+        guidance = participant.family_guidance_published
+    try:
+        selected_ids = json.loads(raw_ids or '[]')
+    except (TypeError, ValueError):
+        selected_ids = []
+    selected_ids = {
+        question_id for question_id in selected_ids
+        if isinstance(question_id, str) and question_id in QUESTION_BY_ID
+    } if isinstance(selected_ids, list) else set()
+    return {
+        'question_ids': selected_ids,
+        'custom_questions': read_custom_questions(raw_custom),
+        'night_detail_mode': night_mode if night_mode in {'summary', 'detailed'} else 'detailed',
+        'nap_end_enabled': bool(nap_end_enabled),
+        'family_guidance': guidance,
+    }
+
+
+def _ensure_sleep_phase_baseline(participant, before_date):
+    """Snapshot legacy configuration before the first dated change."""
+    if SleepDiaryPhase.query.filter_by(program_child_id=participant.id, status='active').first():
+        return
+    anchor = before_date
+    if participant.diary and participant.diary.activated_at:
+        anchor = as_local_time(participant.diary.activated_at).date()
+    if anchor >= before_date:
+        return
+    phase = SleepDiaryPhase(
+        participant=participant,
+        effective_from=anchor,
+        status='active',
+        question_ids=participant.self_assessment_question_ids or '[]',
+        custom_questions=participant.self_assessment_custom_questions or '[]',
+        night_detail_mode='detailed',
+        nap_end_enabled=True,
+        family_guidance=participant.family_guidance_published,
+        activated_at=utc_now(),
+    )
+    db.session.add(phase)
+
+
+def _activate_sleep_phase(participant, phase):
+    db.session.add(phase)
+    phase.status = 'active'
+    phase.activated_at = utc_now()
+    db.session.flush()
+    phases = SleepDiaryPhase.query.filter_by(
+        program_child_id=participant.id, status='active',
+    ).all()
+    latest = max(phases, key=lambda item: (item.effective_from, item.id or 0))
+    participant.self_assessment_question_ids = latest.question_ids
+    participant.self_assessment_custom_questions = latest.custom_questions
+    participant.family_guidance_published = latest.family_guidance
+    participant.family_guidance_published_at = phase.activated_at if latest.family_guidance else None
+    incompatible = set()
+    if latest.night_detail_mode == 'summary':
+        incompatible.update({'night_event_count', 'average_awake_minutes'})
+    if not latest.nap_end_enabled:
+        incompatible.update({'nap_count', 'average_nap_minutes'})
+    if incompatible:
+        published = _read_published_sleep_indicator_ids(participant.published_sleep_indicator_ids)
+        remaining = published - incompatible
+        participant.published_sleep_indicator_ids = json.dumps(sorted(remaining)) if remaining else None
+        if not remaining:
+            participant.published_sleep_indicator_period_days = None
+
+
+def _selected_sleep_question_ids(form):
+    groups = [form.getlist('question_ids')]
+    for model_id in form.getlist('model_ids'):
+        model = STANDARD_DIARY_MODELS.get(model_id)
+        if model:
+            groups.append(model['question_ids'])
+    return combine_question_ids(*groups)
+
+
+def _claim_sleep_diary_day_version(entry_id, expected_updated_at):
+    """Atomically reserve an existing diary day for one submitted version."""
+    claimed_at = utc_now()
+    if claimed_at <= expected_updated_at:
+        claimed_at = expected_updated_at + timedelta(microseconds=1)
+    result = db.session.execute(
+        SleepDiaryDay.__table__.update()
+        .where(
+            SleepDiaryDay.id == entry_id,
+            SleepDiaryDay.updated_at == expected_updated_at,
+        )
+        .values(updated_at=claimed_at)
+    )
+    return result.rowcount == 1
+
+
+def _claim_active_sleep_diary_write(access_id, access_hash, diary_id):
+    """Lock the shared family access and active diary through the write commit."""
+    access_claim = db.session.execute(
+        db.update(SleepFamilyAccess).where(
+            SleepFamilyAccess.id == access_id,
+            SleepFamilyAccess.token_hash == access_hash,
+            SleepFamilyAccess.revoked_at.is_(None),
+        ).values(
+            revoked_at=SleepFamilyAccess.revoked_at,
+        ).execution_options(synchronize_session=False)
+    )
+    if access_claim.rowcount != 1:
+        return False
+    diary_claim = db.session.execute(
+        db.update(SleepDiary).where(
+            SleepDiary.id == diary_id,
+            SleepDiary.status == 'active',
+            SleepDiary.program_child_id.in_(
+                db.select(SleepProgramChild.id).join(SleepProgram).where(
+                    SleepProgram.status == 'active',
+                    db.or_(
+                        db.and_(SleepDiary.due_on.is_(None), db.or_(SleepProgram.diary_due_on.is_(None), SleepProgram.diary_due_on > local_today())),
+                        SleepDiary.due_on > local_today(),
+                    ),
+                )
+            ),
+        ).values(
+            status=SleepDiary.status,
+        ).execution_options(synchronize_session=False)
+    )
+    return diary_claim.rowcount == 1
+
+
+@app.route('/admin/sonno')
+@login_required
+def sleep_dashboard():
+    programs = SleepProgram.query.order_by(SleepProgram.updated_at.desc()).all()
+    today_rome = datetime.now(ZoneInfo('Europe/Rome')).date()
+    effective_program_terms_by_id = {
+        program.id: effective_sleep_program_terms(program, today_rome)[0]
+        for program in programs
+    }
+    reopen_programs = {}
+    sleep_admin_alerts = []
+    for program in programs:
+        closed_diaries = [
+            child.diary for child in program.children
+            if child.diary is not None and child.diary.status == 'closed'
+        ]
+        eligible = bool(closed_diaries) and all(
+            diary.closed_at is not None
+            and today_rome <= diary.closed_at.date() + timedelta(days=30)
+            and (diary.delete_after is None or today_rome < diary.delete_after)
+            for diary in closed_diaries
+        )
+        eligible_without_diary = (
+            not program.diary_enabled
+            and program.status == 'closed'
+            and program.closed_at is not None
+            and today_rome <= program.closed_at.date() + timedelta(days=30)
+            and (program.delete_after is None or today_rome < program.delete_after)
+        )
+        suspended_can_reopen = (
+            program.status == 'suspended'
+            and program.diary_due_on is not None
+            and today_rome <= program.diary_due_on + timedelta(days=30)
+        )
+        reopen_programs[program.id] = eligible or eligible_without_diary or suspended_can_reopen
+        if (program.questionnaire_submitted_on is not None
+                and program.formula in {'percorso', 'affiancamento'}
+                and program.status == 'active'):
+            for elapsed_day in (60, 70):
+                alert_on = program.questionnaire_submitted_on + timedelta(days=elapsed_day)
+                alert_until = alert_on + timedelta(days=10 if elapsed_day == 60 else 5)
+                if alert_on <= today_rome < min(
+                    alert_until, program.questionnaire_submitted_on + timedelta(days=75),
+                ):
+                    for child in program.children:
+                        if child.diary is not None and child.diary.status == 'active':
+                            sleep_admin_alerts.append({
+                                'kind': 'deadline',
+                                'program': program,
+                                'participant': child,
+                                'elapsed_day': elapsed_day,
+                            })
+        for child in program.children:
+            diary = child.diary
+            if (diary is not None and diary.status == 'closed'
+                    and diary.delete_after is not None
+                    and diary.delete_after - timedelta(days=15) <= today_rome < diary.delete_after):
+                sleep_admin_alerts.append({
+                    'kind': 'deletion',
+                    'program': program,
+                    'participant': child,
+                    'delete_after': diary.delete_after,
+                    'archive_ready': diary.archive is not None,
+                })
+        if (not program.diary_enabled and program.status == 'closed'
+                and program.delete_after is not None
+                and program.delete_after - timedelta(days=15) <= today_rome < program.delete_after):
+            sleep_admin_alerts.append({
+                'kind': 'program_deletion',
+                'program': program,
+                'delete_after': program.delete_after,
+            })
+    try:
+        alert_preferences = json.loads(current_user.sleep_alert_preferences or '{}')
+    except (TypeError, ValueError):
+        alert_preferences = {}
+    alert_preferences = {
+        'deadline': alert_preferences.get('deadline', True) is not False,
+        'deletion': alert_preferences.get('deletion', True) is not False,
+    } if isinstance(alert_preferences, dict) else {'deadline': True, 'deletion': True}
+    try:
+        read_alert_values = json.loads(current_user.sleep_alerts_read or '[]')
+    except (TypeError, ValueError):
+        read_alert_values = []
+    read_alert_keys = {
+        item for item in read_alert_values if isinstance(item, str)
+    } if isinstance(read_alert_values, list) else set()
+    for alert in sleep_admin_alerts:
+        if alert['kind'] == 'deadline':
+            alert['key'] = f"deadline:{alert['program'].id}:{alert['participant'].id}:{alert['elapsed_day']}"
+        elif alert['kind'] == 'deletion':
+            alert['key'] = f"deletion:diary:{alert['program'].id}:{alert['participant'].id}:{alert['delete_after'].isoformat()}"
+        else:
+            alert['key'] = f"deletion:program:{alert['program'].id}:{alert['delete_after'].isoformat()}"
+        alert['is_read'] = alert['key'] in read_alert_keys
+    show_read_alerts = request.args.get('show_read') == '1'
+    sleep_admin_alerts = [
+        alert for alert in sleep_admin_alerts
+        if alert_preferences['deadline' if alert['kind'] == 'deadline' else 'deletion']
+        and (show_read_alerts or not alert['is_read'])
+    ]
+    paid_calls = CallSonno.query.filter(
+        CallSonno.pagamento_confermato_il.isnot(None),
+        CallSonno.formula_scelta.in_(['mirata', 'percorso', 'affiancamento']),
+    ).order_by(CallSonno.pagamento_confermato_il.desc()).limit(100).all()
+    linked_call_ids = {program.source_call_id for program in programs if program.source_call_id}
+    paid_calls = [call for call in paid_calls if call.id not in linked_call_ids]
+    people = Persona.query.filter(
+        Persona.dati_anonimizzati_il.is_(None), Persona.archiviato_il.is_(None),
+    ).order_by(Persona.cognome, Persona.nome).all()
+    return render_template(
+        'sleep_dashboard.html', programs=programs, paid_calls=paid_calls, people=people,
+        effective_program_terms_by_id=effective_program_terms_by_id,
+        reopen_programs=reopen_programs,
+        today_rome=today_rome,
+        sleep_admin_alerts=sleep_admin_alerts,
+        sleep_alert_preferences=alert_preferences,
+        show_read_alerts=show_read_alerts,
+        self_assessment_questions=SELF_ASSESSMENT_QUESTIONS,
+    )
+
+
+@app.route('/admin/sonno/avvisi', methods=['POST'])
+@login_required
+def sleep_dashboard_alerts_admin():
+    if not validate_csrf_token():
+        abort(400)
+    action = request.form.get('alert_action', '')
+    if action == 'preferences':
+        current_user.sleep_alert_preferences = json.dumps({
+            'deadline': request.form.get('deadline') == 'on',
+            'deletion': request.form.get('deletion') == 'on',
+        })
+        db.session.commit()
+        flash('Preferenze degli avvisi salvate.', 'success')
+    elif action in {'read', 'unread'}:
+        key = request.form.get('alert_key', '').strip()
+        if not key or len(key) > 160 or not re.fullmatch(r'[a-z0-9:-]+', key):
+            abort(400)
+        try:
+            saved_keys = json.loads(current_user.sleep_alerts_read or '[]')
+        except (TypeError, ValueError):
+            saved_keys = []
+        keys = {item for item in saved_keys if isinstance(item, str)} if isinstance(saved_keys, list) else set()
+        if action == 'read':
+            keys.add(key)
+        else:
+            keys.discard(key)
+        current_user.sleep_alerts_read = json.dumps(sorted(keys)[-300:]) if keys else None
+        db.session.commit()
+        flash('Avviso segnato come letto.' if action == 'read' else 'Avviso riportato tra quelli da leggere.', 'success')
+    else:
+        abort(400)
+    return redirect(url_for('sleep_dashboard', show_read='1' if request.form.get('show_read') == '1' else None))
+
+
+@app.route('/admin/sonno/percorso/<int:program_id>')
+@login_required
+def sleep_program_detail_admin(program_id):
+    program = db.session.get(SleepProgram, program_id)
+    if program is None:
+        abort(404)
+    today_rome = datetime.now(ZoneInfo('Europe/Rome')).date()
+    effective_formula, effective_amount_cents = effective_sleep_program_terms(program, today_rome)
+    excluded_event = request.args.get('exclude_event', '')
+    if excluded_event not in SPECIAL_EVENTS:
+        excluded_event = ''
+    custom_period = False
+    period_start = period_end = None
+    if request.args.get('start') and request.args.get('end'):
+        try:
+            custom_start = date.fromisoformat(request.args['start'])
+            custom_end = date.fromisoformat(request.args['end'])
+            custom_days = (custom_end - custom_start).days + 1
+            if 1 <= custom_days <= 90 and custom_end <= today_rome:
+                period_start, period_end = custom_start, custom_end
+                period_days = custom_days
+                custom_period = True
+        except ValueError:
+            pass
+    if not custom_period:
+        period_days = request.args.get('days', default=30, type=int)
+        if period_days not in {7, 14, 30}:
+            period_days = 30
+        period_end = today_rome
+        period_start = period_end - timedelta(days=period_days - 1)
+    diary_entries = {}
+    diary_assessment_answers = {}
+    diary_assessment_catalog = dict(QUESTION_BY_ID)
+    for participant in program.children:
+        diary_assessment_catalog.update({
+            question['id']: question for question in read_custom_questions(
+                participant.self_assessment_custom_questions,
+            )
+        })
+    diary_special_events = {}
+    diary_previous_night_dates = {}
+    diary_indicators = {}
+    diary_metric_summary = {}
+    diary_hourly_events = {}
+    diary_indicator_dates = {}
+    published_sleep_indicator_ids = {}
+    published_sleep_indicator_period_days = {}
+    for participant in program.children:
+        published_sleep_indicator_ids[participant.id] = _read_published_sleep_indicator_ids(
+            participant.published_sleep_indicator_ids
+        )
+        published_sleep_indicator_period_days[participant.id] = (
+            participant.published_sleep_indicator_period_days
+            if participant.published_sleep_indicator_period_days in {7, 14, 30} else 14
+        )
+        if participant.diary:
+            query = SleepDiaryDay.query.filter_by(sleep_diary_id=participant.diary.id).filter(
+                SleepDiaryDay.observed_on >= period_start,
+                SleepDiaryDay.observed_on <= period_end,
+            )
+            diary_entries[participant.id] = query.order_by(
+                SleepDiaryDay.observed_on.desc(),
+            ).all()
+            indicator_entries = []
+            for entry in diary_entries[participant.id]:
+                try:
+                    event_ids = json.loads(entry.special_events or '[]')
+                except (TypeError, ValueError):
+                    event_ids = []
+                if not excluded_event or not (
+                    isinstance(event_ids, list) and excluded_event in event_ids
+                ):
+                    indicator_entries.append(entry)
+            diary_indicator_dates[participant.id] = {
+                entry.observed_on for entry in indicator_entries
+            }
+            hourly_naps = [0] * 24
+            hourly_wakes = [0] * 24
+            untimed_naps = 0
+            untimed_wakes = 0
+            approximate_naps = 0
+            approximate_wakes = 0
+            for entry in indicator_entries:
+                for nap in entry.naps:
+                    if nap.start_time_approximate:
+                        approximate_naps += 1
+                    if nap.started_at is None:
+                        untimed_naps += 1
+                    else:
+                        hourly_naps[nap.started_at.hour] += 1
+                for night_event in entry.night_events:
+                    if night_event.woke_time_approximate:
+                        approximate_wakes += 1
+                    if night_event.woke_at is None:
+                        untimed_wakes += 1
+                    else:
+                        hourly_wakes[night_event.woke_at.hour] += 1
+            hourly_max = max(hourly_naps + hourly_wakes, default=0) or 1
+            diary_hourly_events[participant.id] = {
+                'hours': [
+                    {'hour': hour, 'naps': hourly_naps[hour], 'wakes': hourly_wakes[hour]}
+                    for hour in range(24)
+                ],
+                'max_count': hourly_max,
+                'untimed_naps': untimed_naps,
+                'untimed_wakes': untimed_wakes,
+                'approximate_naps': approximate_naps,
+                'approximate_wakes': approximate_wakes,
+            }
+            for entry in diary_entries[participant.id]:
+                try:
+                    saved_special_events = json.loads(entry.special_events or '[]')
+                except (TypeError, ValueError):
+                    saved_special_events = []
+                diary_special_events[entry.id] = [
+                    SPECIAL_EVENTS[key] for key in saved_special_events
+                    if isinstance(saved_special_events, list) and isinstance(key, str) and key in SPECIAL_EVENTS
+                ] if isinstance(saved_special_events, list) else []
+                diary_previous_night_dates[entry.id] = entry.observed_on - timedelta(days=1)
+                try:
+                    answers = json.loads(entry.self_assessment_answers or '{}')
+                except (TypeError, ValueError):
+                    answers = {}
+                diary_assessment_answers[entry.id] = {
+                    question_id: answer for question_id, answer in answers.items()
+                    if question_id in diary_assessment_catalog and isinstance(answer, str) and answer
+                } if isinstance(answers, dict) else {}
+            completed_days = len(indicator_entries)
+            metric_summary = summarize_sleep_days(indicator_entries)
+            diary_metric_summary[participant.id] = metric_summary
+            night_events = [event for entry in indicator_entries for event in entry.night_events]
+            approximate_nap_durations = sum(
+                nap.start_time_approximate or nap.end_time_approximate
+                for entry in indicator_entries for nap in entry.naps
+                if nap.duration_minutes is not None
+            )
+            approximate_awake_durations = sum(
+                event.woke_time_approximate or event.resettled_time_approximate
+                for event in night_events if event.awake_minutes is not None
+            )
+            all_naps = [nap for entry in indicator_entries for nap in entry.naps]
+            timed_wakes = sum(event.woke_at is not None for event in night_events)
+            diary_indicators[participant.id] = {
+                'completed_days': completed_days,
+                'nap_count': metric_summary['nap_count_total'],
+                'nap_total_count': len(all_naps),
+                'average_nap_minutes': (
+                    round(metric_summary['nap_minutes_total'] / metric_summary['nap_duration_samples'])
+                    if metric_summary['nap_duration_samples'] else None
+                ),
+                'average_nap_sample_count': metric_summary['nap_duration_samples'],
+                'approximate_nap_duration_count': approximate_nap_durations,
+                'night_event_count': len(night_events),
+                'timed_night_event_count': timed_wakes,
+                'average_awake_minutes': (
+                    round(metric_summary['average_awake_minutes_per_complete_night'])
+                    if metric_summary['average_awake_minutes_per_complete_night'] is not None else None
+                ),
+                'average_awake_sample_count': metric_summary['awake_minutes_nights'],
+                'approximate_awake_duration_count': approximate_awake_durations,
+            }
+        else:
+            diary_entries[participant.id] = []
+            indicator_entries = []
+            diary_indicator_dates[participant.id] = set()
+            diary_hourly_events[participant.id] = {
+                'hours': [
+                    {'hour': hour, 'naps': 0, 'wakes': 0} for hour in range(24)
+                ],
+                'max_count': 1, 'untimed_naps': 0, 'untimed_wakes': 0,
+                'approximate_naps': 0, 'approximate_wakes': 0,
+            }
+            diary_indicators[participant.id] = {
+                'completed_days': 0, 'nap_count': 0, 'average_nap_minutes': None,
+                'nap_total_count': 0, 'average_nap_sample_count': 0,
+                'approximate_nap_duration_count': 0,
+                'night_event_count': 0, 'timed_night_event_count': 0,
+                'average_awake_minutes': None, 'average_awake_sample_count': 0,
+                'approximate_awake_duration_count': 0,
+            }
+            diary_metric_summary[participant.id] = summarize_sleep_days([])
+    diary_trends = {}
+    diary_trend_scales = {}
+    for participant in program.children:
+        entries_by_date = {entry.observed_on: entry for entry in diary_entries[participant.id]}
+        indicator_dates = diary_indicator_dates[participant.id]
+        trend_days = []
+        for offset in range(period_days):
+            observed_on = period_start + timedelta(days=offset)
+            entry = entries_by_date.get(observed_on)
+            trend_days.append({
+                'date': observed_on,
+                'saved': entry is not None,
+                'excluded': entry is not None and observed_on not in indicator_dates,
+                'nap_count': len(entry.naps) if entry is not None and observed_on in indicator_dates else None,
+                'night_count': len(entry.night_events) if entry is not None and observed_on in indicator_dates else None,
+            })
+        max_naps = max((item['nap_count'] or 0 for item in trend_days), default=0)
+        max_nights = max((item['night_count'] or 0 for item in trend_days), default=0)
+        for item in trend_days:
+            item['nap_width'] = round(item['nap_count'] / max_naps * 100) if item['nap_count'] is not None and max_naps else 0
+            item['night_width'] = round(item['night_count'] / max_nights * 100) if item['night_count'] is not None and max_nights else 0
+        diary_trends[participant.id] = trend_days
+        diary_trend_scales[participant.id] = {
+            'naps': max_naps or 1,
+            'nights': max_nights or 1,
+        }
+    entry_local_updated_at = {
+        entry.id: as_local_time(entry.updated_at)
+        for entries in diary_entries.values() for entry in entries if entry.updated_at
+    }
+    diary_helpful_methods = {}
+    for entries in diary_entries.values():
+        for entry in entries:
+            try:
+                method_ids = json.loads(entry.helpful_methods or '[]')
+            except (TypeError, ValueError):
+                method_ids = []
+            labels = [NAP_HELPFUL_METHODS[item] for item in method_ids if isinstance(item, str) and item in NAP_HELPFUL_METHODS] if isinstance(method_ids, list) else []
+            if entry.helpful_methods_other:
+                labels.append(entry.helpful_methods_other)
+            diary_helpful_methods[entry.id] = labels
+    diary_trend_combined_scales = {
+        'naps': max((
+            day['nap_count'] or 0
+            for days_for_child in diary_trends.values() for day in days_for_child
+        ), default=0) or 1,
+        'nights': max((
+            day['night_count'] or 0
+            for days_for_child in diary_trends.values() for day in days_for_child
+        ), default=0) or 1,
+    }
+    entry_sections = {}
+    diary_revision_summaries = {}
+    revision_section_labels = {
+        'naps': 'Riposini', 'nights': 'Risvegli notturni',
+        'special_events': 'Eventi particolari', 'special_events_note': 'Dettagli sugli eventi',
+        'self_assessment_answers': 'Autovalutazioni', 'compiler_role': 'Chi ha compilato',
+        'sleep_settler': 'Chi ha consolato o addormentato', 'nap_times': 'Note sui riposi',
+        'night_wakes': 'Sera e notte', 'mood': 'Umore', 'helpful_comfort': 'Conforto e riposo caregiver',
+        'questions_for_followup': 'Domande per la prossima call',
+        'last_feeding_time': 'Ultima poppata', 'helpful_methods': 'Che cosa ha aiutato',
+        'helpful_methods_other': 'Che cosa ha aiutato', 'pre_cry_cue': 'Segnali prima del pianto',
+        'calming_help': 'Calma', 'handoff_notes': 'Passaggio di consegne',
+    }
+    for entries in diary_entries.values():
+        for entry in entries:
+            sections = []
+            if entry.naps or entry.nap_times:
+                sections.append('Riposini')
+            if entry.night_events or entry.night_wakes:
+                sections.append('Notte')
+            if entry.mood:
+                sections.append('Umore')
+            if entry.morning_wake_time or entry.out_of_bed_time:
+                sections.append('Mattino')
+            if (entry.last_feeding_time or entry.helpful_methods or entry.helpful_methods_other
+                    or entry.pre_cry_cue or entry.calming_help or entry.handoff_notes):
+                sections.append('Che cosa ha aiutato')
+            if diary_special_events.get(entry.id) or entry.special_events_note:
+                sections.append('Eventi particolari')
+            if entry.helpful_comfort:
+                sections.append('Conforto e riposo caregiver')
+            if entry.questions_for_followup:
+                sections.append('Domande per la prossima call')
+            if entry.self_assessment_answers:
+                sections.append('Autovalutazioni')
+            if entry.compiler_role or entry.sleep_settler:
+                sections.append('Chi ha compilato / consolato')
+            entry_sections[entry.id] = sections
+            for revision in entry.revisions:
+                try:
+                    changed = json.loads(revision.changed_sections or '[]')
+                except (TypeError, ValueError):
+                    changed = []
+                try:
+                    revision_snapshot = json.dumps(
+                        json.loads(revision.snapshot), ensure_ascii=False, indent=2,
+                    )
+                except (TypeError, ValueError):
+                    revision_snapshot = '{}'
+                diary_revision_summaries[revision.id] = {
+                    'created_at': as_local_time(revision.created_at),
+                    'editor': revision.compiler_role or 'non indicato',
+                    'snapshot': revision_snapshot,
+                    'sections': [
+                        revision_section_labels.get(key, key)
+                        for key in changed if isinstance(key, str)
+                    ],
+                }
+    diary_lifecycle = {}
+    today_rome = datetime.now(ZoneInfo('Europe/Rome')).date()
+    for participant in program.children:
+        diary = participant.diary
+        if diary is None or diary.closed_at is None:
+            diary_lifecycle[participant.id] = None
+            continue
+        reopen_until = diary.closed_at.date() + timedelta(days=30)
+        if diary.delete_after is not None:
+            reopen_until = min(reopen_until, diary.delete_after - timedelta(days=1))
+        diary_lifecycle[participant.id] = {
+            'reopen_until': reopen_until,
+            'can_reopen': today_rome <= reopen_until,
+            'closed_on': diary.closed_at.date(),
+        }
+    economy_position = sleep_program_financial_position(program)
+    balance_cents = economy_position['residual_cents'] - economy_position['excess_cents'] \
+        if economy_position['residual_cents'] is not None else None
+    response = make_response(render_template(
+        'sleep_program_detail.html', program=program, diary_entries=diary_entries,
+        effective_formula=effective_formula, effective_amount_cents=effective_amount_cents,
+        diary_trends=diary_trends,
+        diary_trend_scales=diary_trend_scales,
+        diary_trend_combined_scales=diary_trend_combined_scales,
+        diary_assessment_answers=diary_assessment_answers,
+        diary_special_events=diary_special_events,
+        diary_previous_night_dates=diary_previous_night_dates,
+        entry_local_updated_at=entry_local_updated_at, diary_indicators=diary_indicators,
+        diary_metric_summary=diary_metric_summary,
+        diary_hourly_events=diary_hourly_events,
+        entry_sections=entry_sections, diary_lifecycle=diary_lifecycle,
+        diary_revision_summaries=diary_revision_summaries,
+        diary_helpful_methods=diary_helpful_methods,
+        self_assessment_catalog=diary_assessment_catalog,
+        sleep_nap_experience_catalog=NAP_EXPERIENCES,
+        period_days=period_days, period_start=period_start, period_end=period_end,
+        custom_period=custom_period, today_rome=today_rome,
+        excluded_event=excluded_event, special_event_catalog=SPECIAL_EVENTS,
+        published_sleep_indicator_ids=published_sleep_indicator_ids,
+        published_sleep_indicator_period_days=published_sleep_indicator_period_days,
+        publishable_sleep_indicators=PUBLISHABLE_SLEEP_INDICATORS,
+        formula_labels=FORMULE_SONNO,
+        sleep_transaction_categories=SLEEP_TRANSACTION_CATEGORIES,
+        sleep_payment_methods=SLEEP_PAYMENT_METHODS,
+        sleep_transaction_submission_key=secrets.token_urlsafe(24),
+        format_euro=format_euro,
+        economy_balance_cents=balance_cents,
+        economy_overpayment_cents=economy_position['excess_cents'],
+        economy_unreconciled_partial_refund=economy_position['unreconciled_partial_refund'],
+        source_call_transactions=(
+            SleepProgramTransaction.query.filter_by(call_sonno_id=program.source_call_id)
+            .order_by(SleepProgramTransaction.occurred_on.desc(), SleepProgramTransaction.id.desc()).all()
+            if program.source_call_id else []
+        ),
+        sleep_plan_recovery_ready={
+            document.id: (
+                document.email_status == 'sending'
+                and (document.email_started_at is None
+                     or utc_now() - document.email_started_at >= timedelta(minutes=10))
+            )
+            for participant in program.children for document in participant.plan_documents
+        },
+    ))
+    response.headers['Cache-Control'] = 'no-store, private'
+    response.headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
+    return response
+
+
+@app.route(
+    '/admin/sonno/percorso/<int:program_id>/bambino/<int:participant_id>/piano',
+    methods=['POST'],
+)
+@login_required
+def sleep_program_document_upload_admin(program_id, participant_id):
+    if not _csrf_admin_valido():
+        abort(400)
+    participant = SleepProgramChild.query.filter_by(
+        id=participant_id, sleep_program_id=program_id,
+    ).one_or_none()
+    if participant is None:
+        abort(404)
+    if participant_content_expired(participant):
+        abort(410, description='Il periodo di conservazione di questa pratica è terminato.')
+    uploaded = request.files.get('plan_pdf')
+    if uploaded is None or not uploaded.filename:
+        flash('Seleziona il PDF del piano.', 'error')
+        return redirect(url_for('sleep_program_detail_admin', program_id=program_id))
+    filename = os.path.basename(uploaded.filename).strip()
+    content = uploaded.read(15 * 1024 * 1024 + 1)
+    if (not filename.lower().endswith('.pdf') or not content.startswith(b'%PDF-')
+            or len(content) > 15 * 1024 * 1024):
+        flash('Carica un PDF valido, massimo 15 MB.', 'error')
+        return redirect(url_for('sleep_program_detail_admin', program_id=program_id))
+    next_version = max((document.version for document in participant.plan_documents), default=0) + 1
+    document = SleepProgramDocument(
+        participant=participant,
+        version=next_version,
+        original_filename=filename[:255],
+        sha256=hashlib.sha256(content).hexdigest(),
+        pdf_content=content,
+        email_status='draft',
+    )
+    db.session.add(document)
+    db.session.commit()
+    flash(f'Piano PDF caricato come versione {next_version}. Controlla destinatario e testo prima dell’invio.', 'success')
+    return redirect(url_for('sleep_program_detail_admin', program_id=program_id) + f'#sleep-plan-{participant_id}')
+
+
+@app.route('/admin/sonno/statistiche')
+@login_required
+def sleep_economy_admin():
+    current_year = datetime.now(ZoneInfo('Europe/Rome')).year
+    year = request.args.get('year', type=int, default=current_year)
+    if year < 2000 or year > current_year + 1:
+        year = current_year
+    return render_template(
+        'sleep_economy.html', report=sleep_annual_report(year),
+        current_year=current_year, formula_labels=FORMULE_SONNO,
+        source_labels=SLEEP_SOURCE_LABELS,
+    )
+
+
+@app.route('/admin/sonno/statistiche/call/<int:call_id>/fonte', methods=['POST'])
+@login_required
+def sleep_economy_source_admin(call_id):
+    if not _csrf_admin_valido():
+        abort(400)
+    call = db.get_or_404(CallSonno, call_id)
+    source = request.form.get('fonte_dichiarata', '').strip()
+    if source and source not in SLEEP_SOURCE_LABELS:
+        abort(400)
+    call.fonte_dichiarata = source or None
+    db.session.commit()
+    flash('Provenienza dichiarata aggiornata.', 'success')
+    return redirect(url_for('sleep_economy_admin', year=request.form.get('year', type=int)))
+
+
+def _sleep_amount_cents_from_form():
+    raw_amount = request.form.get('amount_euro', '').strip().replace(',', '.')
+    try:
+        amount = Decimal(raw_amount)
+    except (InvalidOperation, ValueError):
+        raise SleepEconomyValidationError('Inserisci un importo in euro valido.')
+    if not amount.is_finite() or amount <= 0:
+        raise SleepEconomyValidationError('L’importo deve essere maggiore di zero.')
+    cents = int((amount * 100).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
+    if cents > 2_147_483_647:
+        raise SleepEconomyValidationError('L’importo inserito è troppo alto.')
+    return cents
+
+
+@app.route('/admin/sonno/<int:program_id>/movimento', methods=['POST'])
+@login_required
+def sleep_program_transaction_admin(program_id):
+    if not _csrf_admin_valido():
+        abort(400)
+    program = db.get_or_404(SleepProgram, program_id)
+    try:
+        occurred_on = date.fromisoformat(request.form.get('occurred_on', ''))
+        record_sleep_transaction(
+            program, kind=request.form.get('kind', ''),
+            category=request.form.get('category', ''),
+            amount_cents=_sleep_amount_cents_from_form(), occurred_on=occurred_on,
+            method=request.form.get('method', ''),
+            reference=request.form.get('reference', ''), note=request.form.get('note', ''),
+            submission_key=request.form.get('submission_key'),
+        )
+    except (ValueError, SleepEconomyValidationError) as error:
+        flash(str(error) or 'Controlla i dati del movimento.', 'error')
+    else:
+        flash('Movimento economico registrato.', 'success')
+    return redirect(url_for('sleep_program_detail_admin', program_id=program.id) + '#sleep-economy')
+
+
+@app.route('/admin/call-sonno/<int:call_id>/movimento', methods=['POST'])
+@login_required
+def sleep_call_transaction_admin(call_id):
+    if not _csrf_admin_valido():
+        abort(400)
+    call = db.get_or_404(CallSonno, call_id)
+    try:
+        occurred_on = date.fromisoformat(request.form.get('occurred_on', ''))
+        record_sleep_transaction(
+            call, kind=request.form.get('kind', ''),
+            category=request.form.get('category', ''),
+            amount_cents=_sleep_amount_cents_from_form(), occurred_on=occurred_on,
+            method=request.form.get('method', ''),
+            reference=request.form.get('reference', ''), note=request.form.get('note', ''),
+            submission_key=request.form.get('submission_key'),
+        )
+    except (ValueError, SleepEconomyValidationError) as error:
+        flash(str(error) or 'Controlla i dati del movimento.', 'error')
+    else:
+        flash('Movimento economico registrato e stato pagamento riconciliato.', 'success')
+    return redirect(_url_dettaglio_admin('CallSonno', call.id) + '#sleep-economy')
+
+
+@app.route('/admin/sonno/<int:program_id>/upgrade', methods=['POST'])
+@login_required
+def sleep_program_upgrade_admin(program_id):
+    if not _csrf_admin_valido():
+        abort(400)
+    program = db.get_or_404(SleepProgram, program_id)
+    try:
+        effective_on = date.fromisoformat(request.form.get('effective_on', ''))
+        amount_raw = request.form.get('amount_euro', '').strip().replace(',', '.')
+        amount = Decimal(amount_raw)
+        if not amount.is_finite() or amount < 0:
+            raise SleepEconomyValidationError('L’importo concordato non è valido.')
+        amount_cents = int((amount * 100).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
+        if amount_cents > 2_147_483_647:
+            raise SleepEconomyValidationError('L’importo concordato è troppo alto.')
+        record_sleep_upgrade(
+            program, formula=request.form.get('formula', ''), amount_cents=amount_cents,
+            effective_on=effective_on, note=request.form.get('note', ''),
+        )
+    except (ValueError, InvalidOperation, SleepEconomyValidationError) as error:
+        flash(str(error) or 'Controlla i dati dell’upgrade.', 'error')
+    else:
+        flash('Upgrade registrato manualmente; importo e decorrenza aggiornati.', 'success')
+    return redirect(url_for('sleep_program_detail_admin', program_id=program.id) + '#sleep-economy')
+
+
+@app.route(
+    '/admin/sonno/percorso/<int:program_id>/bambino/<int:participant_id>/piano/<int:document_id>.pdf',
+)
+@login_required
+def sleep_program_document_download_admin(program_id, participant_id, document_id):
+    document = SleepProgramDocument.query.join(SleepProgramChild).filter(
+        SleepProgramChild.id == participant_id,
+        SleepProgramChild.sleep_program_id == program_id,
+        SleepProgramDocument.id == document_id,
+    ).one_or_none()
+    if document is None:
+        abort(404)
+    if hashlib.sha256(document.pdf_content).hexdigest() != document.sha256:
+        logger.error('Sleep plan PDF checksum mismatch for document %s.', document.id)
+        abort(500)
+    response = make_response(document.pdf_content)
+    response.headers['Content-Type'] = 'application/pdf'
+    response.headers['Content-Disposition'] = f'attachment; filename="piano-sonno-{participant_id}-v{document.version}.pdf"'
+    response.headers['Cache-Control'] = 'no-store, private'
+    response.headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    return response
+
+
+def _sleep_plan_attempt_record(document):
+    if document.email_started_at is None:
+        return None
+    # New records carry the exact claim timestamp; older records created after
+    # their claim remain compatible. Never use a record from an earlier claim.
+    return EmailOperativa.query.filter(
+        EmailOperativa.entita_tipo == 'SleepProgramDocument',
+        EmailOperativa.entita_id == document.id,
+        EmailOperativa.creata_il >= document.email_started_at,
+    ).order_by(EmailOperativa.creata_il.desc(), EmailOperativa.id.desc()).first()
+
+
+def _finish_sleep_plan_attempt(document_id, started_at, **values):
+    """Compare-and-set: a stale request must not overwrite a newer claim."""
+    result = db.session.execute(db.update(SleepProgramDocument).where(
+        SleepProgramDocument.id == document_id,
+        SleepProgramDocument.email_status == 'sending',
+        SleepProgramDocument.email_started_at == started_at,
+    ).values(**values))
+    db.session.commit()
+    return result.rowcount == 1
+
+
+@app.route(
+    '/admin/sonno/percorso/<int:program_id>/bambino/<int:participant_id>/piano/<int:document_id>/invia',
+    methods=['POST'],
+)
+@login_required
+def sleep_program_document_send_admin(program_id, participant_id, document_id):
+    if not _csrf_admin_valido():
+        abort(400)
+    document = SleepProgramDocument.query.join(SleepProgramChild).filter(
+        SleepProgramChild.id == participant_id,
+        SleepProgramChild.sleep_program_id == program_id,
+        SleepProgramDocument.id == document_id,
+    ).one_or_none()
+    if document is None:
+        abort(404)
+    if participant_content_expired(document.participant):
+        abort(410, description="Il periodo di conservazione di questa pratica è terminato.")
+    if request.form.get('reconcile_delivery') == 'yes' or request.form.get('resolve_uncertain') == 'yes':
+        if document.email_status != 'sending':
+            abort(400)
+        tracked = _sleep_plan_attempt_record(document)
+        values = None
+        if tracked is not None and tracked.stato in {'inviata', 'soppressa'}:
+            values = dict(email_status='sent', sent_at=tracked.inviata_il or utc_now(), email_error=None)
+            message = 'Il registro conferma la consegna al servizio email; il piano è stato riconciliato come inviato.'
+        elif tracked is not None and tracked.stato == 'fallita':
+            values = dict(email_status='failed', email_error=tracked.errore or 'Invio rifiutato dal servizio email.')
+            message = 'Il registro conferma il mancato invio. Puoi correggere i dati e riprovare.'
+        elif request.form.get('resolve_uncertain') == 'yes':
+            if request.form.get('confirm_not_received') != 'yes':
+                abort(400)
+            if (document.email_started_at is not None
+                    and utc_now() - document.email_started_at < timedelta(minutes=10)):
+                flash('Il tentativo è ancora nella finestra di attesa. Ricontrolla tra qualche minuto prima di autorizzare un nuovo invio.', 'error')
+            else:
+                values = dict(email_status='failed', email_error='Esito verificato manualmente: email non trovata nella casella.')
+                message = 'Esito registrato. Ora puoi correggere o ripetere l’invio.'
+        else:
+            flash('Il registro non contiene un esito definitivo. Verifica casella e invii prima di autorizzare un nuovo tentativo.', 'error')
+        if values is not None:
+            if _finish_sleep_plan_attempt(document.id, document.email_started_at, **values):
+                flash(message, 'success')
+            else:
+                flash('Lo stato del tentativo è cambiato. Ricarica la scheda prima di riprovare.', 'error')
+        return redirect(url_for('sleep_program_detail_admin', program_id=program_id) + f'#sleep-plan-{participant_id}')
+    recipient = request.form.get('recipient', '').strip()
+    subject = request.form.get('subject', '').strip()
+    body = request.form.get('body', '').strip()
+    activate_and_send = request.form.get('activate_and_send') == 'yes'
+    new_deadline_value = request.form.get('new_deadline', '').strip()
+    if (not _email_valida(recipient) or len(recipient) > 255
+            or not subject or len(subject) > 255 or not body
+            or request.form.get('confirm_send') != 'yes'):
+        flash('Controlla indirizzo, oggetto e testo e conferma l’invio.', 'error')
+        return redirect(url_for('sleep_program_detail_admin', program_id=program_id) + f'#sleep-plan-{participant_id}')
+    claim = db.session.execute(
+        db.update(SleepProgramDocument).where(
+            SleepProgramDocument.id == document.id,
+            SleepProgramDocument.email_status.in_(['draft', 'failed']),
+        ).values(
+            recipient=recipient,
+            email_subject=subject,
+            email_body=body,
+            email_status='sending',
+            email_error=None,
+            email_started_at=utc_now(),
+        )
+    )
+    if claim.rowcount != 1:
+        flash(
+            'Questo invio risulta già completato o ancora in corso. Controlla la casella e lo stato prima di procedere.',
+            'error',
+        )
+        return redirect(url_for('sleep_program_detail_admin', program_id=program_id) + f'#sleep-plan-{participant_id}')
+    db.session.commit()
+    db.session.refresh(document)
+    started_at = document.email_started_at
+    try:
+        message = Message(
+            subject=document.email_subject,
+            recipients=[document.recipient],
+            body=document.email_body,
+        )
+        message.attach(
+            filename=document.original_filename,
+            content_type='application/pdf',
+            data=document.pdf_content,
+        )
+        _invia_email_tracciata(message, 'SleepProgramDocument', document.id, attempt_started_at=started_at)
+    except Exception as error:
+        db.session.rollback()
+        _finish_sleep_plan_attempt(document_id, started_at, email_status='failed', email_error=safe_error_label(error))
+        flash('Invio non riuscito. Il PDF è conservato; controlla lo stato prima di riprovare.', 'error')
+    else:
+        if not _finish_sleep_plan_attempt(document_id, started_at, email_status='sent', sent_at=utc_now(), email_error=None):
+            flash('Il servizio email ha accettato il tentativo, ma lo stato è cambiato. Verifica il registro prima di riprovare.', 'error')
+            return redirect(url_for('sleep_program_detail_admin', program_id=program_id) + f'#sleep-plan-{participant_id}')
+        if activate_and_send:
+            try:
+                program = db.session.get(SleepProgram, program_id)
+                if not program.diary_enabled:
+                    raise SleepProgramValidationError('Il percorso non prevede un diario famiglia.')
+                new_deadline = date.fromisoformat(new_deadline_value) if new_deadline_value else None
+                manage_program_diaries(program, 'activate', new_deadline=new_deadline)
+                family_token = issue_family_access(program)
+                link_email_sent = send_sleep_family_access_link(program, family_token)
+            except (ValueError, SleepProgramValidationError) as error:
+                flash(
+                    'Il piano è stato inviato, ma non è stato possibile attivare il diario: '
+                    + (str(error) or 'controlla lo stato del percorso.'),
+                    'error',
+                )
+            else:
+                flash(
+                    'Piano inviato, diario attivato e link mandato alla famiglia.'
+                    if link_email_sent else
+                    'Piano inviato e diario attivato; invio del link non riuscito, recupera il link dalla Dashboard Sonno.',
+                    'success' if link_email_sent else 'error',
+                )
+        else:
+            flash('Piano inviato e registrato. La registrazione indica la consegna al servizio email, non la lettura.', 'success')
+    return redirect(url_for('sleep_program_detail_admin', program_id=program_id) + f'#sleep-plan-{participant_id}')
+
+
+@app.route(
+    '/admin/sonno/percorso/<int:program_id>/bambino/<int:participant_id>/indicatori-pubblicati',
+    methods=['POST'],
+)
+@login_required
+def sleep_indicator_publish_admin(program_id, participant_id):
+    if not validate_csrf_token():
+        abort(400)
+    participant = SleepProgramChild.query.filter_by(
+        id=participant_id, sleep_program_id=program_id,
+    ).one_or_none()
+    if participant is None or participant.diary is None:
+        abort(404)
+    if participant_content_expired(participant):
+        abort(410, description="Il periodo di conservazione di questa pratica è terminato.")
+    selected_ids = {
+        item for item in request.form.getlist('indicator_ids')
+        if item in PUBLISHABLE_SLEEP_INDICATORS
+    }
+    current_phase = _sleep_phase_for_day(participant, local_today())
+    current_mode = current_phase.night_detail_mode if current_phase else 'detailed'
+    incompatible = selected_ids & {'night_event_count', 'average_awake_minutes'}
+    if current_mode == 'summary' and incompatible:
+        flash(
+            'Gli indicatori di risvegli e riaddormentamento richiedono la modalità notturna dettagliata. '
+            'I dati già raccolti restano archiviati.', 'error',
+        )
+        return redirect(url_for('sleep_program_detail_admin', program_id=program_id))
+    period_days = request.form.get('period_days', type=int)
+    if period_days not in {7, 14, 30}:
+        period_days = 14
+    participant.published_sleep_indicator_ids = json.dumps(sorted(selected_ids)) if selected_ids else None
+    participant.published_sleep_indicator_period_days = period_days if selected_ids else None
+    db.session.commit()
+    flash(
+        'Riepiloghi selezionati condivisi nella pagina famiglia.' if selected_ids
+        else 'Tutti gli indicatori sono stati rimossi dalla pagina famiglia.',
+        'success',
+    )
+    return redirect(url_for('sleep_program_detail_admin', program_id=program_id))
+
+
+@app.route('/admin/sonno/percorso/<int:program_id>/follow-up')
+@login_required
+def sleep_followup_prep_admin(program_id):
+    program = db.session.get(SleepProgram, program_id)
+    if program is None:
+        abort(404)
+    period_days = request.args.get('days', default=14, type=int)
+    if period_days not in {7, 14, 30}:
+        period_days = 14
+    period_end = datetime.now(ZoneInfo('Europe/Rome')).date()
+    period_start = period_end - timedelta(days=period_days - 1)
+    diary_entries = {}
+    diary_assessment_answers = {}
+    followup_questions = {}
+    followup_note_updated_at = {}
+    self_assessment_config = {}
+    custom_self_assessment_questions = {}
+    sleep_phase_drafts = {}
+    sleep_active_phases = {}
+    sleep_night_detail_modes = {}
+    sleep_nap_end_enabled = {}
+    sleep_family_guidance = {}
+    published_indicator_ids = {}
+    self_assessment_catalog = dict(QUESTION_BY_ID)
+    sleep_diary_presets = SleepDiaryPreset.query.order_by(SleepDiaryPreset.name.asc()).all()
+    effective_formula, _effective_amount = effective_sleep_program_terms(program, period_end)
+    call_quota = {'mirata': 1, 'percorso': 3, 'affiancamento': 5}.get(effective_formula)
+    for participant in program.children:
+        sleep_phase_drafts[participant.id] = SleepDiaryPhase.query.filter_by(
+            program_child_id=participant.id, status='draft',
+        ).order_by(SleepDiaryPhase.effective_from.desc(), SleepDiaryPhase.created_at.desc()).all()
+        current_phase = SleepDiaryPhase.query.filter(
+            SleepDiaryPhase.program_child_id == participant.id,
+            SleepDiaryPhase.status == 'active',
+            SleepDiaryPhase.effective_from <= period_end,
+        ).order_by(SleepDiaryPhase.effective_from.desc(), SleepDiaryPhase.id.desc()).first()
+        sleep_active_phases[participant.id] = SleepDiaryPhase.query.filter_by(
+            program_child_id=participant.id, status='active',
+        ).order_by(SleepDiaryPhase.effective_from.desc(), SleepDiaryPhase.id.desc()).all()
+        current_payload = _sleep_phase_payload(participant, current_phase)
+        custom_self_assessment_questions[participant.id] = current_payload['custom_questions']
+        self_assessment_config[participant.id] = current_payload['question_ids']
+        sleep_night_detail_modes[participant.id] = (
+            current_phase.night_detail_mode if current_phase else 'detailed'
+        )
+        sleep_nap_end_enabled[participant.id] = (
+            current_phase.nap_end_enabled if current_phase else True
+        )
+        sleep_family_guidance[participant.id] = current_payload['family_guidance']
+        published_indicator_ids[participant.id] = _read_published_sleep_indicator_ids(
+            participant.published_sleep_indicator_ids,
+        )
+        participant_catalog = dict(QUESTION_BY_ID)
+        participant_catalog.update({question['id']: question for question in custom_self_assessment_questions[participant.id]})
+        for phase in SleepDiaryPhase.query.filter_by(
+            program_child_id=participant.id, status='active',
+        ).all():
+            participant_catalog.update({
+                question['id']: question for question in read_custom_questions(phase.custom_questions)
+            })
+        self_assessment_catalog.update({
+            key: value for key, value in participant_catalog.items()
+            if key not in QUESTION_BY_ID
+        })
+        if participant.diary:
+            entries = SleepDiaryDay.query.filter(
+                SleepDiaryDay.sleep_diary_id == participant.diary.id,
+                SleepDiaryDay.observed_on >= period_start,
+                SleepDiaryDay.observed_on <= period_end,
+            ).order_by(SleepDiaryDay.observed_on.desc()).all()
+        else:
+            entries = []
+        diary_entries[participant.id] = entries
+        for entry in entries:
+            try:
+                answers = json.loads(entry.self_assessment_answers or '{}')
+            except (TypeError, ValueError):
+                answers = {}
+            diary_assessment_answers[entry.id] = {
+                question_id: answer for question_id, answer in answers.items()
+                if question_id in participant_catalog and isinstance(answer, str) and answer
+            } if isinstance(answers, dict) else {}
+        followup_note_updated_at[participant.id] = (
+            as_local_time(participant.admin_followup_note_updated_at)
+            if participant.admin_followup_note_updated_at else None
+        )
+        followup_questions[participant.id] = [
+            entry for entry in entries if entry.questions_for_followup
+        ]
+    response = make_response(render_template(
+        'sleep_followup_prep.html', program=program, diary_entries=diary_entries,
+        diary_assessment_answers=diary_assessment_answers,
+        followup_questions=followup_questions, period_days=period_days,
+        followup_note_updated_at=followup_note_updated_at,
+        self_assessment_config=self_assessment_config,
+        custom_self_assessment_questions=custom_self_assessment_questions,
+        sleep_phase_drafts=sleep_phase_drafts,
+        sleep_active_phases=sleep_active_phases,
+        sleep_night_detail_modes=sleep_night_detail_modes,
+        sleep_nap_end_enabled=sleep_nap_end_enabled,
+        sleep_family_guidance=sleep_family_guidance,
+        published_indicator_ids=published_indicator_ids,
+        standard_diary_models=STANDARD_DIARY_MODELS,
+        self_assessment_questions=SELF_ASSESSMENT_QUESTIONS,
+        self_assessment_catalog=self_assessment_catalog,
+        sleep_diary_presets=sleep_diary_presets,
+        call_quota=call_quota,
+        today_rome=period_end,
+        period_start=period_start, period_end=period_end,
+    ))
+    response.headers['Cache-Control'] = 'no-store, private'
+    response.headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
+    return response
+
+
+@app.route(
+    '/admin/sonno/percorso/<int:program_id>/bambino/<int:participant_id>/nota-follow-up',
+    methods=['POST'],
+)
+@login_required
+def sleep_followup_note_admin(program_id, participant_id):
+    if not validate_csrf_token():
+        abort(400)
+    participant = SleepProgramChild.query.filter_by(
+        id=participant_id, sleep_program_id=program_id,
+    ).one_or_none()
+    if participant is None:
+        abort(404)
+    if participant_content_expired(participant):
+        abort(410, description='Il periodo di conservazione di questa pratica è terminato.')
+    note = request.form.get('admin_followup_note', '').strip()
+    if len(note) > 10000:
+        flash('La nota privata non può superare 10.000 caratteri.', 'error')
+    else:
+        participant.admin_followup_note = note or None
+        participant.admin_followup_note_updated_at = utc_now() if note else None
+        db.session.commit()
+        flash('Nota privata del follow-up aggiornata.', 'success')
+    period_days = request.form.get('days', default=14, type=int)
+    if period_days not in {7, 14, 30}:
+        period_days = 14
+    return redirect(url_for(
+        'sleep_followup_prep_admin', program_id=program_id, days=period_days,
+    ))
+
+
+@app.route(
+    '/admin/sonno/percorso/<int:program_id>/bambino/<int:participant_id>/indicazioni-famiglia',
+    methods=['POST'],
+)
+@login_required
+def sleep_followup_guidance_admin(program_id, participant_id):
+    if not validate_csrf_token():
+        abort(400)
+    participant = SleepProgramChild.query.filter_by(
+        id=participant_id, sleep_program_id=program_id,
+    ).one_or_none()
+    if participant is None:
+        abort(404)
+    if participant_content_expired(participant):
+        abort(410, description='Il periodo di conservazione di questa pratica è terminato.')
+    action = request.form.get('guidance_action', '')
+    draft = request.form.get('family_guidance_draft', '').strip()
+    try:
+        effective_from = date.fromisoformat(
+            request.form.get('effective_from', '') or local_today().isoformat(),
+        )
+    except ValueError:
+        flash('Indica una data di decorrenza valida per le indicazioni.', 'error')
+        return redirect(url_for('sleep_followup_prep_admin', program_id=program_id, days=14))
+    if action in {'save_draft', 'publish'} and len(draft) > 20000:
+        flash('Le indicazioni non possono superare 20.000 caratteri.', 'error')
+    elif action == 'save_draft':
+        participant.family_guidance_draft = draft or None
+        participant.family_guidance_updated_at = utc_now()
+        db.session.commit()
+        flash('Bozza delle indicazioni salvata. La famiglia non può ancora vederla.', 'success')
+    elif action == 'publish':
+        if not draft or draft != (participant.family_guidance_draft or ''):
+            flash('Salva la bozza e ricontrollala prima di pubblicare le indicazioni.', 'error')
+        else:
+            _ensure_sleep_phase_baseline(participant, effective_from)
+            current_phase = _sleep_phase_for_day(participant, effective_from)
+            phase = SleepDiaryPhase(
+                participant=participant, effective_from=effective_from, status='active',
+                question_ids=(current_phase.question_ids if current_phase else participant.self_assessment_question_ids or '[]'),
+                custom_questions=(current_phase.custom_questions if current_phase else participant.self_assessment_custom_questions or '[]'),
+                night_detail_mode=current_phase.night_detail_mode if current_phase else 'detailed',
+                nap_end_enabled=current_phase.nap_end_enabled if current_phase else True,
+                family_guidance=draft,
+            )
+            _activate_sleep_phase(participant, phase)
+            db.session.commit()
+            flash('Indicazioni pubblicate come nuova fase dalla data scelta.', 'success')
+    elif action == 'unpublish':
+        _ensure_sleep_phase_baseline(participant, effective_from)
+        current_phase = _sleep_phase_for_day(participant, effective_from)
+        phase = SleepDiaryPhase(
+            participant=participant, effective_from=effective_from, status='active',
+            question_ids=(current_phase.question_ids if current_phase else participant.self_assessment_question_ids or '[]'),
+            custom_questions=(current_phase.custom_questions if current_phase else participant.self_assessment_custom_questions or '[]'),
+            night_detail_mode=current_phase.night_detail_mode if current_phase else 'detailed',
+            nap_end_enabled=current_phase.nap_end_enabled if current_phase else True,
+            family_guidance=None,
+        )
+        _activate_sleep_phase(participant, phase)
+        db.session.commit()
+        flash('Indicazioni rimosse dalla data scelta; la bozza e le fasi precedenti sono conservate.', 'success')
+    else:
+        abort(400)
+    period_days = request.form.get('days', default=14, type=int)
+    if period_days not in {7, 14, 30}:
+        period_days = 14
+    return redirect(url_for(
+        'sleep_followup_prep_admin', program_id=program_id, days=period_days,
+    ))
+
+
+@app.route(
+    '/admin/sonno/percorso/<int:program_id>/bambino/<int:participant_id>/autovalutazioni',
+    methods=['POST'],
+)
+@login_required
+def sleep_self_assessment_config_admin(program_id, participant_id):
+    if not validate_csrf_token():
+        abort(400)
+    participant = SleepProgramChild.query.filter_by(
+        id=participant_id, sleep_program_id=program_id,
+    ).one_or_none()
+    if participant is None:
+        abort(404)
+    if participant_content_expired(participant):
+        abort(410, description='Il periodo di conservazione di questa pratica è terminato.')
+    action = request.form.get('config_action', 'apply')
+    if action in {'save', 'save_draft'}:
+        selected_ids = _selected_sleep_question_ids(request.form)
+        try:
+            effective_from = date.fromisoformat(request.form.get('effective_from', '') or local_today().isoformat())
+            period_start_value = request.form.get('period_start', '').strip()
+            period_end_value = request.form.get('period_end', '').strip()
+            period_start = date.fromisoformat(period_start_value) if period_start_value else None
+            period_end = date.fromisoformat(period_end_value) if period_end_value else None
+        except ValueError:
+            flash('Controlla la data di decorrenza e il periodo facoltativo.', 'error')
+            return redirect(url_for('sleep_followup_prep_admin', program_id=program_id, days=14))
+        if bool(period_start) != bool(period_end) or (period_start and period_end < period_start):
+            flash('Il periodo facoltativo richiede entrambe le date e la data finale non può precedere quella iniziale.', 'error')
+            return redirect(url_for('sleep_followup_prep_admin', program_id=program_id, days=14))
+        prior_phase = _sleep_phase_for_day(participant, effective_from)
+        prior_payload = _sleep_phase_payload(participant, prior_phase)
+        try:
+            custom_questions = build_custom_questions(
+                request.form.get('custom_question_text', ''), participant.id,
+            )
+        except ValueError as error:
+            flash(str(error), 'error')
+            return redirect(url_for('sleep_followup_prep_admin', program_id=program_id, days=14))
+        phase = SleepDiaryPhase(
+            participant=participant,
+            effective_from=effective_from,
+            period_start=period_start,
+            period_end=period_end,
+            status='draft' if action == 'save_draft' else 'active',
+            question_ids=json.dumps(selected_ids),
+            custom_questions=json.dumps(custom_questions, ensure_ascii=False),
+            night_detail_mode=(request.form.get('night_detail_mode')
+                               if request.form.get('night_detail_mode') in {'summary', 'detailed'} else 'detailed'),
+            nap_end_enabled=request.form.get('nap_end_enabled') == 'on',
+            family_guidance=prior_payload['family_guidance'],
+        )
+        if action == 'save':
+            _ensure_sleep_phase_baseline(participant, effective_from)
+            _activate_sleep_phase(participant, phase)
+            flash('Fase attivata dalla data scelta. Le configurazioni precedenti e le risposte restano conservate.', 'success')
+        else:
+            db.session.add(phase)
+            flash('Bozza salvata. Non sarà visibile alla famiglia finché non la attivi.', 'success')
+        db.session.commit()
+    elif action == 'activate_draft':
+        phase = SleepDiaryPhase.query.filter_by(
+            id=request.form.get('phase_id', type=int),
+            program_child_id=participant.id, status='draft',
+        ).one_or_none()
+        if phase is None:
+            abort(404)
+        _ensure_sleep_phase_baseline(participant, phase.effective_from)
+        _activate_sleep_phase(participant, phase)
+        db.session.commit()
+        flash('Fase attivata. Le risposte e le fasi precedenti restano conservate.', 'success')
+    elif action == 'save_preset':
+        name = request.form.get('preset_name', '').strip()
+        selected_ids = _selected_sleep_question_ids(request.form)
+        if not name or len(name) > 80:
+            flash('Inserisci un nome del modello di massimo 80 caratteri.', 'error')
+        elif not selected_ids:
+            flash('Seleziona almeno una domanda da salvare nel modello.', 'error')
+        elif db.session.query(SleepDiaryPreset.id).filter(
+            db.func.lower(SleepDiaryPreset.name) == name.lower(),
+        ).first():
+            flash('Esiste già un modello con questo nome.', 'error')
+        else:
+            db.session.add(SleepDiaryPreset(
+                name=name, question_ids=json.dumps(sorted(selected_ids)),
+            ))
+            db.session.commit()
+            flash('Modello salvato senza dati o risposte della famiglia.', 'success')
+    elif action == 'apply':
+        preset = db.session.get(SleepDiaryPreset, request.form.get('preset_id', type=int))
+        if preset is None:
+            abort(404)
+        try:
+            selected_ids = json.loads(preset.question_ids)
+        except (TypeError, ValueError):
+            selected_ids = []
+        selected_ids = combine_question_ids(selected_ids) if isinstance(selected_ids, list) else ()
+        effective_from = date.fromisoformat(request.form.get('effective_from', '') or local_today().isoformat())
+        _ensure_sleep_phase_baseline(participant, effective_from)
+        prior_phase = _sleep_phase_for_day(participant, effective_from)
+        phase = SleepDiaryPhase(
+            participant=participant, effective_from=effective_from, status='active',
+            question_ids=json.dumps(selected_ids),
+            custom_questions=(prior_phase.custom_questions if prior_phase else participant.self_assessment_custom_questions or '[]'),
+            night_detail_mode=prior_phase.night_detail_mode if prior_phase else 'detailed',
+            family_guidance=prior_phase.family_guidance if prior_phase else participant.family_guidance_published,
+            nap_end_enabled=prior_phase.nap_end_enabled if prior_phase else True,
+        )
+        _activate_sleep_phase(participant, phase)
+        db.session.commit()
+        flash('Modello applicato come nuova fase con decorrenza. Le risposte precedenti restano conservate.', 'success')
+    else:
+        abort(400)
+    return redirect(url_for('sleep_followup_prep_admin', program_id=program_id, days=14))
+
+
+@app.route(
+    '/admin/sonno/percorso/<int:program_id>/bambino/<int:participant_id>/obiettivi-follow-up',
+    methods=['POST'],
+)
+@login_required
+def sleep_followup_goal_admin(program_id, participant_id):
+    if not validate_csrf_token():
+        abort(400)
+    participant = SleepProgramChild.query.filter_by(
+        id=participant_id, sleep_program_id=program_id,
+    ).one_or_none()
+    if participant is None:
+        abort(404)
+    if participant_content_expired(participant):
+        abort(410, description='Il periodo di conservazione di questa pratica è terminato.')
+    action = request.form.get('goal_action', 'add')
+    period_days = request.form.get('days', default=14, type=int)
+    if period_days not in {7, 14, 30}:
+        period_days = 14
+    if action == 'add':
+        description = request.form.get('description', '').strip()
+        if not description:
+            flash('Scrivi l’obiettivo prima di salvarlo.', 'error')
+        elif len(description) > 300:
+            flash('L’obiettivo non può superare 300 caratteri.', 'error')
+        else:
+            participant.followup_goals.append(SleepFollowupGoal(description=description))
+            db.session.commit()
+            flash('Obiettivo del follow-up aggiunto.', 'success')
+    elif action == 'toggle':
+        goal = SleepFollowupGoal.query.filter_by(
+            id=request.form.get('goal_id', type=int), program_child_id=participant.id,
+        ).one_or_none()
+        if goal is None:
+            abort(404)
+        goal.completed_at = None if goal.completed_at else utc_now()
+        db.session.commit()
+        flash('Stato dell’obiettivo aggiornato.', 'success')
+    else:
+        abort(400)
+    return redirect(url_for(
+        'sleep_followup_prep_admin', program_id=program_id, days=period_days,
+    ))
+
+
+@app.route(
+    '/admin/sonno/percorso/<int:program_id>/bambino/<int:participant_id>/call-follow-up',
+    methods=['POST'],
+)
+@login_required
+def sleep_followup_call_admin(program_id, participant_id):
+    if not validate_csrf_token():
+        abort(400)
+    participant = SleepProgramChild.query.filter_by(
+        id=participant_id, sleep_program_id=program_id,
+    ).one_or_none()
+    if participant is None:
+        abort(404)
+    if participant_content_expired(participant):
+        abort(410, description="Il periodo di conservazione di questa pratica è terminato.")
+    program = participant.program
+    period_days = request.form.get('days', default=14, type=int)
+    if period_days not in {7, 14, 30}:
+        period_days = 14
+    action = request.form.get('call_action', 'schedule')
+    recovery_origin = None
+    if action in {'schedule', 'recovery'}:
+        if not scheduled_delivery.sleep_followup_participant_is_active(participant, today=local_today()):
+            flash('Puoi programmare call solo per un percorso attivo e non scaduto.', 'error')
+            return redirect(url_for('sleep_followup_prep_admin', program_id=program_id, days=period_days))
+        quota_kind = 'included'
+        payment_link = None
+        if action == 'recovery':
+            recovery_origin = SleepFollowupCall.query.join(SleepProgramChild).filter(
+                SleepFollowupCall.id == request.form.get('call_id', type=int),
+                SleepProgramChild.sleep_program_id == program_id,
+                SleepFollowupCall.status == 'cancelled',
+            ).with_for_update().one_or_none()
+            if recovery_origin is None:
+                abort(404)
+            if SleepFollowupCall.query.filter_by(replaces_call_id=recovery_origin.id).first():
+                flash('Per questa call è già stato programmato un recupero.', 'error')
+                return redirect(url_for('sleep_followup_prep_admin', program_id=program_id, days=period_days))
+            quota_kind = recovery_origin.quota_kind
+            payment_link = recovery_origin.payment_link
+        else:
+            quota_kind = request.form.get('quota_kind', 'included').strip()
+            payment_link = request.form.get('payment_link', '').strip() or None
+            if quota_kind not in {'included', 'extra'}:
+                flash('Seleziona una tipologia di call valida.', 'error')
+                return redirect(url_for('sleep_followup_prep_admin', program_id=program_id, days=period_days))
+            if quota_kind == 'extra':
+                parsed_payment_link = urlsplit(payment_link or '')
+                if parsed_payment_link.scheme != 'https' or not parsed_payment_link.netloc or parsed_payment_link.username:
+                    flash('Per una call extra inserisci il Pay by Link HTTPS generato dallo Studio.', 'error')
+                    return redirect(url_for('sleep_followup_prep_admin', program_id=program_id, days=period_days))
+            else:
+                payment_link = None
+        if program.status != 'active':
+            flash('Puoi programmare un follow-up solo per un percorso attivo.', 'error')
+            return redirect(url_for('sleep_followup_prep_admin', program_id=program_id, days=period_days))
+        limits = {'mirata': 1, 'percorso': 3, 'affiancamento': 5}
+        effective_formula, _effective_amount = effective_sleep_program_terms(program, local_today())
+        included_limit = limits.get(effective_formula)
+        if included_limit is None and quota_kind == 'included':
+            flash('Per questa formula non è configurato un numero di call incluse.', 'error')
+            return redirect(url_for('sleep_followup_prep_admin', program_id=program_id, days=period_days))
+        reserved = SleepFollowupCall.query.join(SleepProgramChild).filter(
+            SleepProgramChild.sleep_program_id == program_id,
+            SleepFollowupCall.status == 'scheduled',
+            SleepFollowupCall.quota_kind == 'included',
+        ).count()
+        completed = SleepFollowupCall.query.join(SleepProgramChild).filter(
+            SleepProgramChild.sleep_program_id == program_id,
+            SleepFollowupCall.status == 'completed',
+            SleepFollowupCall.quota_kind == 'included',
+        ).count()
+        if quota_kind == 'included' and reserved + completed >= included_limit:
+            flash('Le call incluse risultano già programmate o svolte. Verifica la quota prima di aggiungerne un’altra.', 'error')
+            return redirect(url_for('sleep_followup_prep_admin', program_id=program_id, days=period_days))
+        try:
+            scheduled_at = datetime.strptime(
+                f"{request.form.get('scheduled_on', '')} {request.form.get('scheduled_time', '')}",
+                '%Y-%m-%d %H:%M',
+            )
+            duration = int(request.form.get('duration_minutes', '30'))
+            if duration not in {30, 45, 60} or scheduled_at <= datetime.now(ZoneInfo('Europe/Rome')).replace(tzinfo=None):
+                raise ValueError
+        except (TypeError, ValueError):
+            flash('Inserisci una data futura e una durata valida (30, 45 o 60 minuti).', 'error')
+            return redirect(url_for('sleep_followup_prep_admin', program_id=program_id, days=period_days))
+        call = SleepFollowupCall(
+            participant=participant, scheduled_at=scheduled_at,
+            duration_minutes=duration, status='scheduled',
+            quota_kind=quota_kind, payment_link=payment_link,
+            replaces_call=recovery_origin,
+        )
+        try:
+            check_admin_schedule(call)
+            with db.session.no_autoflush:
+                interval_busy = slot_occupato_db(
+                    call.data, call.ora, call.duration_minutes, lock=True,
+                )
+                scheduled_calls = SleepFollowupCall.query.filter_by(status='scheduled').all()
+            if interval_busy:
+                raise ValueError('L’intervallo si sovrappone a un altro impegno in agenda.')
+            with db.session.no_autoflush:
+                reserved_now = SleepFollowupCall.query.join(SleepProgramChild).filter(
+                    SleepProgramChild.sleep_program_id == program_id,
+                    SleepFollowupCall.status == 'scheduled',
+                    SleepFollowupCall.quota_kind == 'included',
+                ).count()
+                completed_now = SleepFollowupCall.query.join(SleepProgramChild).filter(
+                    SleepProgramChild.sleep_program_id == program_id,
+                    SleepFollowupCall.status == 'completed',
+                    SleepFollowupCall.quota_kind == 'included',
+                ).count()
+            if quota_kind == 'included' and reserved_now + completed_now >= included_limit:
+                raise ValueError('La quota delle call incluse è stata raggiunta. Ricarica il percorso.')
+            interval = _intervallo_locale(call.data, call.ora, call.duration_minutes)
+            if any(_intervalli_si_sovrappongono(
+                interval,
+                _intervallo_locale(existing.data, existing.ora, existing.duration_minutes),
+            ) for existing in scheduled_calls):
+                raise ValueError('L’intervallo si sovrappone a un altro follow-up già programmato.')
+        except (ValueError, AgendaBusyError) as error:
+            flash(
+                'Agenda momentaneamente occupata. Ricarica e riprova.'
+                if isinstance(error, AgendaBusyError) else str(error),
+                'error',
+            )
+        else:
+            db.session.add(call)
+            batch = agenda_delivery.DeliveryBatch()
+            batch.enqueue(call, 'sync', 'confirm')
+            db.session.commit()
+            calendar_ok = _run_agenda_effect(batch, 'sync')
+            confirmation_sent = _run_agenda_effect(batch, 'confirm')
+            flash(
+                'Call programmata; conferma email e sincronizzazione Calendar riuscite.'
+                if calendar_ok and confirmation_sent else
+                'Call programmata. Verifica gli effetti email e Calendar nel registro admin.',
+                'success' if calendar_ok and confirmation_sent else 'error',
+            )
+    else:
+        call = SleepFollowupCall.query.join(SleepProgramChild).filter(
+            SleepFollowupCall.id == request.form.get('call_id', type=int),
+            SleepProgramChild.sleep_program_id == program_id,
+        ).one_or_none()
+        if call is None:
+            abort(404)
+        if action == 'save_note':
+            call.note = request.form.get('note', '').strip()[:5000] or None
+            db.session.commit()
+            flash('Appunti della call salvati nell’area admin.', 'success')
+        elif action == 'reschedule' and call.status == 'scheduled':
+            if not scheduled_delivery.sleep_followup_participant_is_active(participant, today=local_today()):
+                flash('Non puoi riprogrammare una call in un percorso sospeso o scaduto.', 'error')
+                return redirect(url_for('sleep_followup_prep_admin', program_id=program_id, days=period_days))
+            try:
+                scheduled_at = datetime.strptime(
+                    f"{request.form.get('scheduled_on', '')} {request.form.get('scheduled_time', '')}",
+                    '%Y-%m-%d %H:%M',
+                )
+                duration = int(request.form.get('duration_minutes', str(call.duration_minutes)))
+                if duration not in {30, 45, 60} or scheduled_at <= datetime.now(ZoneInfo('Europe/Rome')).replace(tzinfo=None):
+                    raise ValueError
+            except (TypeError, ValueError):
+                flash('Inserisci una data futura e una durata valida (30, 45 o 60 minuti).', 'error')
+                return redirect(url_for('sleep_followup_prep_admin', program_id=program_id, days=period_days))
+            old_scheduled_at, old_duration = call.scheduled_at, call.duration_minutes
+            call.scheduled_at, call.duration_minutes = scheduled_at, duration
+            call.reminder_24h_sent_at = None
+            call.reminder_2h_sent_at = None
+            try:
+                check_admin_schedule(call)
+                if slot_occupato_db(
+                    call.data, call.ora, call.duration_minutes,
+                    lock=True, ignore_followup_id=call.id,
+                ):
+                    raise ValueError('L’intervallo si sovrappone a un altro impegno in agenda.')
+                interval = _intervallo_locale(call.data, call.ora, call.duration_minutes)
+                other_calls = SleepFollowupCall.query.filter_by(status='scheduled').all()
+                if any(
+                    existing.id != call.id and _intervalli_si_sovrappongono(
+                        interval,
+                        _intervallo_locale(existing.data, existing.ora, existing.duration_minutes),
+                    ) for existing in other_calls
+                ):
+                    raise ValueError('L’intervallo si sovrappone a un altro follow-up già programmato.')
+            except (ValueError, AgendaBusyError) as error:
+                call.scheduled_at, call.duration_minutes = old_scheduled_at, old_duration
+                flash(
+                    'Agenda momentaneamente occupata. Ricarica e riprova.'
+                    if isinstance(error, AgendaBusyError) else str(error),
+                    'error',
+                )
+            else:
+                batch = agenda_delivery.DeliveryBatch()
+                batch.enqueue(call, 'sync')
+                db.session.commit()
+                calendar_ok = _run_agenda_effect(batch, 'sync')
+                flash(
+                    'Call riprogrammata e sincronizzata con Calendar; resta la stessa call inclusa.'
+                    if calendar_ok else
+                    'Call riprogrammata; la sincronizzazione con Calendar è in attesa di verifica nel registro admin.',
+                    'success' if calendar_ok else 'error',
+                )
+        elif action == 'complete' and call.status == 'scheduled':
+            call.status = 'completed'
+            call.completed_at = utc_now()
+            db.session.commit()
+            flash('Call registrata come svolta e conteggiata nella quota.', 'success')
+        elif action == 'cancel' and call.status == 'scheduled':
+            call.status = 'cancelled'
+            batch = agenda_delivery.DeliveryBatch()
+            batch.enqueue(call, 'delete')
+            db.session.commit()
+            calendar_ok = _run_agenda_effect(batch, 'delete')
+            flash(
+                'Call annullata e rimossa da Calendar; non viene conteggiata nella quota.'
+                if calendar_ok else
+                'Call annullata. La rimozione da Calendar è in attesa di verifica nel registro admin.',
+                'success' if calendar_ok else 'error',
+            )
+        else:
+            abort(400)
+    return redirect(url_for(
+        'sleep_followup_prep_admin', program_id=program_id, days=period_days,
+    ))
+
+
+@app.route('/admin/sonno/percorso/<int:program_id>/bambino/<int:participant_id>/archivio.pdf')
+@login_required
+def sleep_diary_archive_pdf_admin(program_id, participant_id):
+    program = db.session.get(SleepProgram, program_id)
+    if program is None:
+        abort(404)
+    participant = SleepProgramChild.query.filter_by(
+        id=participant_id, sleep_program_id=program.id,
+    ).one_or_none()
+    if participant is None or participant.diary is None:
+        abort(404)
+    archive = participant.diary.archive
+    if archive is not None:
+        pdf = archive.pdf_content
+        if hashlib.sha256(pdf).hexdigest() != archive.sha256:
+            logger.error('Archived sleep diary PDF checksum mismatch for diary %s.', participant.diary.id)
+            abort(500)
+    else:
+        pdf = build_sleep_diary_pdf(participant)
+    response = make_response(pdf)
+    response.headers['Content-Type'] = 'application/pdf'
+    response.headers['Content-Disposition'] = (
+        f'attachment; filename="diario-sonno-{program.id}-{participant.id}.pdf"'
+    )
+    response.headers['Cache-Control'] = 'no-store, private'
+    response.headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    return response
+
+
+@app.route('/admin/sonno/nuovo', methods=['GET', 'POST'])
+@login_required
+def sleep_program_create_admin():
+    people = Persona.query.filter(
+        Persona.dati_anonimizzati_il.is_(None), Persona.archiviato_il.is_(None),
+    ).order_by(Persona.cognome, Persona.nome, Persona.id).all()
+    if request.method == 'POST':
+        if not _csrf_admin_valido():
+            abort(400)
+        try:
+            child_ids = [int(value) for value in request.form.getlist('child_persona_ids')]
+            selected_question_ids = {
+                value for value in request.form.getlist('self_assessment_question_ids')
+                if value in QUESTION_BY_ID
+            }
+            if len(selected_question_ids) != len(request.form.getlist('self_assessment_question_ids')):
+                raise ValueError('Controlla le domande selezionate per il diario.')
+            amount_raw = request.form.get('amount_euro', '').strip().replace(',', '.')
+            amount_cents = None
+            if amount_raw:
+                try:
+                    amount_euro = Decimal(amount_raw)
+                except (InvalidOperation, ValueError):
+                    raise ValueError('Inserisci un importo in euro valido.')
+                if not amount_euro.is_finite() or amount_euro < 0:
+                    raise ValueError('L’importo concordato deve essere un numero pari o superiore a zero.')
+                if amount_euro > Decimal('21474836.47'):
+                    raise ValueError('L’importo concordato inserito è troppo alto.')
+                try:
+                    amount_cents = int((amount_euro * 100).quantize(
+                        Decimal('1'), rounding=ROUND_HALF_UP,
+                    ))
+                except InvalidOperation:
+                    raise ValueError('Inserisci un importo in euro valido.')
+            diary_enabled = request.form.get('diary_enabled') == 'on'
+            deadline_raw = request.form.get('diary_due_on', '').strip()
+            diary_due_on = date.fromisoformat(deadline_raw) if deadline_raw else None
+            if diary_enabled and diary_due_on is None:
+                raise SleepProgramValidationError(
+                    'Per attivare il diario indica una scadenza attendibile. Puoi creare il percorso senza diario e attivarlo dopo.'
+                )
+            program = create_manual_program(
+                family_persona_id=int(request.form.get('family_persona_id', '')),
+                child_persona_ids=child_ids,
+                formula=request.form.get('formula', '').strip() or None,
+                started_on=(date.fromisoformat(request.form['started_on'])
+                            if request.form.get('started_on') else None),
+                diary_due_on=diary_due_on,
+                agreed_amount_cents=amount_cents,
+                fonte_dichiarata=request.form.get('fonte_dichiarata', '').strip() or None,
+                diary_enabled=diary_enabled,
+                self_assessment_question_ids=selected_question_ids,
+                custom_question_text=request.form.get('custom_question_text', ''),
+            )
+        except (ValueError, TypeError, SleepProgramValidationError) as error:
+            flash(str(error) or 'Controlla i dati inseriti.', 'error')
+        else:
+            flash('Percorso sonno creato.', 'success')
+            return redirect(url_for('sleep_dashboard'))
+    return render_template(
+        'sleep_program_create.html', people=people,
+        self_assessment_questions=SELF_ASSESSMENT_QUESTIONS,
+        source_labels=SLEEP_SOURCE_LABELS,
+        form_values=request.form,
+        selected_child_ids=set(request.form.getlist('child_persona_ids')),
+        selected_question_ids=set(request.form.getlist('self_assessment_question_ids')),
+    )
+
+
+@app.route('/admin/sonno/<int:program_id>/azione', methods=['POST'])
+@login_required
+def sleep_program_action_admin(program_id):
+    if not _csrf_admin_valido():
+        abort(400)
+    program = db.session.get(SleepProgram, program_id)
+    if program is None:
+        abort(404)
+    action = request.form.get('action', '')
+    try:
+        manage_program_diaries(
+            program, action,
+            extension_days=int(request.form.get('extension_days', '0') or 0)
+            if action in {'extend', 'extend_retention'} else None,
+            new_deadline=(date.fromisoformat(request.form['new_deadline'])
+                          if action == 'activate' and request.form.get('new_deadline') else None),
+        )
+        new_family_token = (
+            issue_family_access(program)
+            if action == 'activate' and program.diary_enabled else None
+        )
+        family_link_email_sent = (
+            send_sleep_family_access_link(program, new_family_token)
+            if new_family_token else None
+        )
+        if action == 'close':
+            revoke_family_access(program)
+    except (ValueError, SleepProgramValidationError) as error:
+        flash(str(error) or 'Azione non valida.', 'error')
+    else:
+        flash(
+            'Conservazione del diario prorogata di 30 giorni.'
+            if action == 'extend_retention' and request.form.get('extension_days') == '30'
+            else 'Scadenza aggiornata.' if action == 'extend_retention'
+            else 'Percorso aggiornato.',
+            'success',
+        )
+        if new_family_token:
+            flash(
+                'Link del diario inviato alla famiglia.' if family_link_email_sent else
+                'Invio del link non riuscito. Genera un nuovo link dopo aver verificato il recapito email.',
+                'success' if family_link_email_sent else 'error',
+            )
+    return redirect(url_for('sleep_dashboard'))
+
+
+@app.route('/admin/sonno/percorso/<int:program_id>/bambino/<int:participant_id>/diario', methods=['POST'])
+@login_required
+def sleep_participant_diary_action_admin(program_id, participant_id):
+    if not _csrf_admin_valido():
+        abort(400)
+    participant = db.session.get(SleepProgramChild, participant_id)
+    if participant is None or participant.program.id != program_id:
+        abort(404)
+    program = participant.program
+    action = request.form.get('action', '')
+    try:
+        manage_participant_diary(
+            participant, action,
+            extension_days=int(request.form.get('extension_days', '0') or 0)
+            if action in {'extend', 'extend_retention'} else None,
+            new_deadline=(date.fromisoformat(request.form['new_deadline'])
+                          if action == 'activate' and request.form.get('new_deadline') else None),
+        )
+        if action == 'activate' and program.diary_enabled:
+            token = issue_family_access(program)
+            sent = send_sleep_family_access_link(program, token)
+            flash(
+                'Link famiglia rinnovato e inviato.' if sent else
+                'Link famiglia rinnovato. L’invio email non è riuscito: verifica il recapito.',
+                'success' if sent else 'error',
+            )
+        elif action == 'close' and not any(
+            _diary_is_effectively_active(program, child.diary, local_today())
+            for child in program.children
+        ):
+            revoke_family_access(program)
+    except (ValueError, SleepProgramValidationError) as error:
+        flash(str(error) or 'Azione non valida.', 'error')
+    else:
+        if action != 'activate':
+            flash('Diario del bambino aggiornato.', 'success')
+    return redirect(url_for('sleep_program_detail_admin', program_id=program_id))
+
+
+@app.route(
+    '/admin/sonno/percorso/<int:program_id>/questionario/<int:participant_id>/assegna',
+    methods=['POST'],
+)
+@login_required
+def sleep_questionnaire_scope_admin(program_id, participant_id):
+    if not _csrf_admin_valido():
+        abort(400)
+    program = db.session.get(SleepProgram, program_id)
+    participant = db.session.get(SleepProgramChild, participant_id)
+    if program is None or participant is None or participant.sleep_program_id != program.id:
+        abort(404)
+    try:
+        assign_questionnaire_to_participant(program, participant)
+        db.session.commit()
+    except SleepProgramValidationError as error:
+        db.session.rollback()
+        flash(str(error), 'error')
+    else:
+        flash(
+            'Questionario associato al bambino. La scadenza è legata alla sua conservazione individuale.',
+            'success',
+        )
+    return redirect(url_for('sleep_program_detail_admin', program_id=program.id))
+
+
+@app.route('/admin/sonno/<int:program_id>/link', methods=['POST'])
+@login_required
+def sleep_program_issue_link_admin(program_id):
+    if not _csrf_admin_valido():
+        abort(400)
+    program = db.session.get(SleepProgram, program_id)
+    if program is None:
+        abort(404)
+    try:
+        token = issue_family_access(program)
+    except SleepProgramValidationError as error:
+        flash(str(error), 'error')
+        return redirect(url_for('sleep_dashboard'))
+    sent = send_sleep_family_access_link(program, token)
+    flash(
+        'Link del diario inviato alla famiglia.' if sent else
+        'Invio del link non riuscito. Verifica email e destinatario, poi genera un nuovo link.',
+        'success' if sent else 'error',
+    )
+    return redirect(url_for('sleep_dashboard'))
+
+
+@app.route('/admin/sonno/<int:program_id>/revoca-link', methods=['POST'])
+@login_required
+def sleep_program_revoke_link_admin(program_id):
+    if not _csrf_admin_valido():
+        abort(400)
+    program = db.session.get(SleepProgram, program_id)
+    if program is None:
+        abort(404)
+    revoke_family_access(program)
+    flash('Link famiglia revocato.', 'success')
+    return redirect(url_for('sleep_dashboard'))
+
+
+@app.route('/sonno/<token>')
+def sleep_family_entry(token):
+    access = get_active_family_access(token)
+    if access is None:
+        abort(404)
+    access_hash = hashlib.sha256(token.encode('utf-8')).hexdigest()
+    if session.get('sleep_family_access_hash') != access_hash:
+        session['sleep_family_draft_key'] = secrets.token_urlsafe(32)
+    elif not session.get('sleep_family_draft_key'):
+        session['sleep_family_draft_key'] = secrets.token_urlsafe(32)
+    session['sleep_family_access_id'] = access.id
+    session['sleep_family_access_hash'] = access_hash
+    legacy_editor_key = hashlib.sha256(
+        session['sleep_family_draft_key'].encode('utf-8'),
+    ).hexdigest()
+    diary_ids = [child.diary.id for child in access.program.children if child.diary is not None]
+    if diary_ids:
+        SleepDiaryDraft.query.filter(
+            SleepDiaryDraft.sleep_diary_id.in_(diary_ids),
+            SleepDiaryDraft.editor_key == '',
+        ).update(
+            {SleepDiaryDraft.editor_key: legacy_editor_key},
+            synchronize_session=False,
+        )
+        db.session.commit()
+    response = redirect(url_for('sleep_family_home'))
+    response.headers['Cache-Control'] = 'no-store, private'
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    return response
+
+
+def _sleep_family_draft_editor_key():
+    editor_key = session.get('sleep_family_draft_key')
+    if not isinstance(editor_key, str) or not editor_key:
+        editor_key = secrets.token_urlsafe(32)
+        session['sleep_family_draft_key'] = editor_key
+    return hashlib.sha256(editor_key.encode('utf-8')).hexdigest()
+
+
+@app.route('/diario-sonno')
+def sleep_family_home():
+    access_id = session.get('sleep_family_access_id')
+    access = db.session.get(SleepFamilyAccess, access_id) if access_id else None
+    active_children = []
+    if (
+        access and access.revoked_at is None
+        and session.get('sleep_family_access_hash') == access.token_hash
+    ):
+        active_children = [
+            participant for participant in access.program.children
+            if _diary_is_effectively_active(access.program, participant.diary, local_today())
+        ]
+    if not active_children:
+        session.pop('sleep_family_access_id', None)
+        session.pop('sleep_family_access_hash', None)
+        abort(404)
+    response = make_response(render_template(
+        'sleep_family_home.html', program=access.program, active_children=active_children,
+        today=local_today(),
+        upcoming_call=SleepFollowupCall.query.filter(
+            SleepFollowupCall.program_child_id.in_([child.id for child in active_children]),
+            SleepFollowupCall.status == 'scheduled',
+            SleepFollowupCall.scheduled_at >= datetime.now(ZoneInfo('Europe/Rome')).replace(tzinfo=None),
+        ).order_by(SleepFollowupCall.scheduled_at.asc()).first(),
+    ))
+    response.headers['Cache-Control'] = 'no-store, private'
+    response.headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    return response
+
+
+@app.route('/diario-sonno/tema/<theme>')
+def sleep_family_theme(theme):
+    if theme not in {'chiaro', 'scuro', 'sistema'}:
+        abort(404)
+    response = redirect(request.referrer if request.referrer and request.referrer.startswith(request.host_url) else url_for('sleep_family_home'))
+    response.set_cookie(
+        'sleep_family_theme', theme, max_age=31536000, httponly=True,
+        secure=request.is_secure, samesite='Lax', path='/diario-sonno',
+    )
+    return response
+
+
+@app.route('/diario-sonno/bambino/<int:participant_id>/bozza', methods=['POST'])
+def sleep_family_diary_autosave(participant_id):
+    access_id = session.get('sleep_family_access_id')
+    access = db.session.get(SleepFamilyAccess, access_id) if access_id else None
+    participant = db.session.get(SleepProgramChild, participant_id)
+    access_hash = session.get('sleep_family_access_hash')
+    if (access is None or access.revoked_at is not None or participant is None
+            or access_hash != access.token_hash
+            or participant.program.id != access.sleep_program_id
+            or not _diary_is_effectively_active(participant.program, participant.diary, local_today())):
+        abort(404)
+    if not validate_csrf_token():
+        abort(400)
+    editor_key = _sleep_family_draft_editor_key()
+    raw_day = request.form.get('observed_on', '')
+    try:
+        observed_on = date.fromisoformat(raw_day)
+    except ValueError:
+        abort(400)
+    earliest = as_local_time(participant.diary.activated_at).date() if participant.diary.activated_at else None
+    if observed_on > local_today() or (earliest and observed_on < earliest):
+        abort(400)
+    payload = {
+        key: values[:30]
+        for key, values in request.form.lists()
+        if key not in {'_csrf_token', 'csrf_token'} and len(key) <= 80
+    }
+    serialized = json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
+    if len(serialized.encode('utf-8')) > 30000 or len(payload) > 80:
+        abort(413)
+    try:
+        if not _claim_active_sleep_diary_write(access.id, access_hash, participant.diary.id):
+            db.session.rollback()
+            abort(409)
+        draft = SleepDiaryDraft.query.filter_by(
+            sleep_diary_id=participant.diary.id, observed_on=observed_on,
+            editor_key=editor_key,
+        ).one_or_none()
+        if draft is None:
+            draft = SleepDiaryDraft(
+                sleep_diary_id=participant.diary.id, observed_on=observed_on,
+                editor_key=editor_key,
+            )
+            db.session.add(draft)
+        draft.payload = serialized
+        draft.updated_at = utc_now()
+        db.session.commit()
+    except OperationalError:
+        db.session.rollback()
+        abort(409, description='Non è stato possibile aggiornare la bozza. Riprova tra poco.')
+    return jsonify({'saved': True, 'updated_at': draft.updated_at.isoformat()})
+
+
+@app.route('/diario-sonno/bambino/<int:participant_id>/copia-eventi', methods=['POST'])
+def sleep_family_copy_common_events(participant_id):
+    access_id = session.get('sleep_family_access_id')
+    access = db.session.get(SleepFamilyAccess, access_id) if access_id else None
+    source_child = db.session.get(SleepProgramChild, request.form.get('source_child_id', type=int))
+    target_child = db.session.get(SleepProgramChild, participant_id)
+    token_hash = session.get('sleep_family_access_hash')
+    if (access is None or access.revoked_at is not None or token_hash != access.token_hash
+            or source_child is None or target_child is None
+            or source_child.program.id != access.sleep_program_id
+            or target_child.program.id != access.sleep_program_id
+            or source_child.id == target_child.id
+            or not _diary_is_effectively_active(source_child.program, source_child.diary, local_today())
+            or not _diary_is_effectively_active(target_child.program, target_child.diary, local_today())):
+        abort(404)
+    if not validate_csrf_token():
+        abort(400)
+    try:
+        observed_on = date.fromisoformat(request.form.get('observed_on', ''))
+    except ValueError:
+        abort(400)
+    source_entry = SleepDiaryDay.query.filter_by(
+        sleep_diary_id=source_child.diary.id, observed_on=observed_on,
+    ).one_or_none()
+    if source_entry is None:
+        abort(404)
+    source_events = source_entry.special_events or '[]'
+    source_note = source_entry.special_events_note or ''
+    try:
+        parsed_events = json.loads(source_events)
+    except (TypeError, ValueError):
+        parsed_events = []
+    if not isinstance(parsed_events, list):
+        parsed_events = []
+    source_events = json.dumps([key for key in SPECIAL_EVENTS if key in parsed_events], ensure_ascii=False)
+    try:
+        if not _claim_active_sleep_diary_write(access.id, token_hash, target_child.diary.id):
+            db.session.rollback()
+            abort(409)
+        target_entry = SleepDiaryDay.query.filter_by(
+            sleep_diary_id=target_child.diary.id, observed_on=observed_on,
+        ).one_or_none()
+        if target_entry is None:
+            target_entry = SleepDiaryDay(diary=target_child.diary, observed_on=observed_on)
+            db.session.add(target_entry)
+        target_entry.special_events = source_events
+        target_entry.special_events_note = source_note or None
+        updated = serialize_snapshot(snapshot_from_entry(target_entry))
+        db.session.add(SleepDiaryRevision(
+            day=target_entry, changed_sections=json.dumps(['special_events', 'special_events_note']),
+            snapshot=updated,
+        ))
+        db.session.commit()
+    except OperationalError:
+        db.session.rollback()
+        abort(409, description='Non è stato possibile copiare gli eventi. Riprova tra poco.')
+    flash('Gli eventi comuni sono stati copiati. La giornata del fratello o della sorella resta indipendente e puoi modificarla.', 'success')
+    return redirect(url_for(
+        'sleep_family_child_diary', participant_id=target_child.id,
+        day=observed_on.isoformat(),
+    ))
+
+
+@app.route('/diario-sonno/bambino/<int:participant_id>', methods=['GET', 'POST'])
+def sleep_family_child_diary(participant_id):
+    access_id = session.get('sleep_family_access_id')
+    access = db.session.get(SleepFamilyAccess, access_id) if access_id else None
+    participant = db.session.get(SleepProgramChild, participant_id)
+    if (
+        access is None or access.revoked_at is not None or participant is None
+        or session.get('sleep_family_access_hash') != access.token_hash
+        or participant.program.id != access.sleep_program_id
+    ):
+        session.pop('sleep_family_access_id', None)
+        session.pop('sleep_family_access_hash', None)
+        abort(404)
+    if not _diary_is_effectively_active(participant.program, participant.diary, local_today()):
+        abort(404)
+    verified_access_id = access.id
+    verified_access_hash = session.get('sleep_family_access_hash')
+    verified_diary_id = participant.diary.id
+    editor_key = _sleep_family_draft_editor_key()
+    resumable_draft = None
+    selected_entry = None
+    submitted_date = request.form.get('observed_on') if request.method == 'POST' else request.args.get('day')
+    if request.method == 'GET' and not submitted_date:
+        submitted_date = local_today().isoformat()
+    if submitted_date:
+        try:
+            selected_entry = SleepDiaryDay.query.filter_by(
+                sleep_diary_id=participant.diary.id,
+                observed_on=date.fromisoformat(submitted_date),
+            ).one_or_none()
+        except ValueError:
+            selected_entry = None
+    if request.method == 'GET' and submitted_date:
+        try:
+            draft_day = date.fromisoformat(submitted_date)
+            draft = SleepDiaryDraft.query.filter_by(
+                sleep_diary_id=participant.diary.id, observed_on=draft_day,
+                editor_key=editor_key,
+            ).one_or_none()
+            resumable_draft = (
+                json.loads(draft.payload)
+                if draft
+                else None
+            )
+        except (ValueError, TypeError):
+            resumable_draft = None
+    try:
+        observed_on_for_config = date.fromisoformat(submitted_date) if submitted_date else local_today()
+    except ValueError:
+        observed_on_for_config = local_today()
+    selected_phase = _sleep_phase_for_day(participant, observed_on_for_config, selected_entry)
+    phase_payload = _sleep_phase_payload(participant, selected_phase)
+    enabled_assessment_ids = phase_payload['question_ids']
+    custom_assessment_questions = phase_payload['custom_questions']
+    night_detail_mode = phase_payload['night_detail_mode']
+    nap_end_enabled = phase_payload['nap_end_enabled']
+    family_guidance = phase_payload['family_guidance']
+    self_assessment_catalog = dict(QUESTION_BY_ID)
+    self_assessment_catalog.update({
+        question['id']: question for question in custom_assessment_questions
+    })
+    for phase in SleepDiaryPhase.query.filter_by(
+        program_child_id=participant.id, status='active',
+    ).all():
+        self_assessment_catalog.update({
+            question['id']: question for question in read_custom_questions(phase.custom_questions)
+        })
+    enabled_assessment_questions = [
+        question for question in SELF_ASSESSMENT_QUESTIONS
+        if question['id'] in enabled_assessment_ids
+    ] + list(custom_assessment_questions)
+    try:
+        selected_special_events = json.loads(selected_entry.special_events or '[]') if selected_entry else []
+    except (TypeError, ValueError):
+        selected_special_events = []
+    if not isinstance(selected_special_events, list):
+        selected_special_events = []
+    if request.method == 'POST':
+        selected_special_events = [
+            key for key in SPECIAL_EVENTS if key in request.form.getlist('special_events')
+        ]
+    try:
+        selected_assessment_answers = json.loads(
+            selected_entry.self_assessment_answers or '{}'
+        ) if selected_entry else {}
+    except (TypeError, ValueError):
+        selected_assessment_answers = {}
+    if not isinstance(selected_assessment_answers, dict):
+        selected_assessment_answers = {}
+    try:
+        selected_helpful_methods = json.loads(selected_entry.helpful_methods or '[]') if selected_entry else []
+    except (TypeError, ValueError):
+        selected_helpful_methods = []
+    if not isinstance(selected_helpful_methods, list):
+        selected_helpful_methods = []
+    selected_helpful_methods = [key for key in selected_helpful_methods if key in NAP_HELPFUL_METHODS]
+    if request.method == 'POST':
+        selected_helpful_methods = [
+            key for key in NAP_HELPFUL_METHODS if key in request.form.getlist('helpful_methods')
+        ]
+    stale_conflicts = []
+    stale_conflict_keys = []
+    stale_current_snapshot = None
+    stale_merged_snapshot = None
+    merged_concurrent_edits = False
+    if request.method == 'POST':
+        baseline_snapshot = request.form.get('baseline_snapshot', '')
+        baseline_date = request.form.get('baseline_date', '')
+    else:
+        baseline_snapshot = serialize_snapshot(
+            snapshot_from_entry(selected_entry) if selected_entry else {'fields': {}, 'naps': [], 'nights': []}
+        )
+        baseline_date = selected_entry.observed_on.isoformat() if selected_entry else (submitted_date or '')
+    nap_fields = (
+        'nap_attempt_start', 'nap_start', 'nap_end', 'nap_place', 'nap_caregiver',
+        'nap_attempt_precision', 'nap_start_precision', 'nap_end_precision', 'nap_experience',
+        'nap_strategy', 'nap_wakes', 'nap_mood', 'nap_notes',
+    )
+    nap_rows = []
+    night_fields = (
+        'night_wake_at', 'night_wake_day', 'night_resettled_at', 'night_resettled_day',
+        'night_wake_precision', 'night_resettled_precision',
+        'night_caregiver', 'night_comfort', 'night_feeding', 'night_feeding_minutes',
+        'night_notes',
+    )
+    night_rows = []
+    stale_submission = False
+    if request.method == 'POST':
+        if not validate_csrf_token():
+            abort(400)
+        try:
+            write_claimed = _claim_active_sleep_diary_write(
+                verified_access_id, verified_access_hash, verified_diary_id,
+            )
+        except OperationalError as error:
+            detail = str(getattr(error, 'orig', error)).lower()
+            db.session.rollback()
+            if any(term in detail for term in ('locked', 'deadlock', 'serialize', 'lock timeout')):
+                abort(409, description='Il diario è stato aggiornato da un’altra persona. Ricarica e riprova.')
+            raise
+        if not write_claimed:
+            db.session.rollback()
+            abort(409, description='Il link famiglia è stato revocato o il diario è stato sospeso/chiuso.')
+        nap_rows, row_count = parallel_form_rows(request.form, nap_fields)
+        validated_naps = []
+        night_rows, night_count = parallel_form_rows(request.form, night_fields)
+        validated_nights = []
+        try:
+            observed_on = date.fromisoformat(request.form.get('observed_on', ''))
+            earliest = (
+                as_local_time(participant.diary.activated_at).date()
+                if participant.diary.activated_at else None
+            )
+            latest = datetime.now(ZoneInfo('Europe/Rome')).date()
+            if observed_on > latest or (earliest and observed_on < earliest):
+                raise ValueError('Scegli una data compresa nel periodo del diario.')
+            values = {
+                'nap_times': request.form.get('nap_times', '').strip()[:4000],
+                'mood': request.form.get('mood', '').strip()[:200],
+                'night_wakes': request.form.get('night_wakes', '').strip()[:4000],
+                'helpful_comfort': request.form.get('helpful_comfort', '').strip()[:4000],
+                'questions_for_followup': request.form.get('questions_for_followup', '').strip()[:4000],
+                'nap_completeness': request.form.get('nap_completeness', '').strip(),
+                'night_completeness': request.form.get('night_completeness', '').strip(),
+                'feeding_completeness': request.form.get('feeding_completeness', '').strip(),
+                'compiler_role': request.form.get('compiler_role', '').strip()[:40],
+                'sleep_settler': request.form.get('sleep_settler', '').strip()[:40],
+                'special_events': json.dumps([
+                    key for key in SPECIAL_EVENTS if key in request.form.getlist('special_events')
+                ]),
+                'special_events_note': request.form.get('special_events_note', '').strip()[:500],
+                'morning_wake_time': request.form.get('morning_wake_time', '').strip(),
+                'morning_wake_precision': request.form.get('morning_wake_precision', '').strip(),
+                'out_of_bed_time': request.form.get('out_of_bed_time', '').strip(),
+                'out_of_bed_precision': request.form.get('out_of_bed_precision', '').strip(),
+                'last_feeding_time': request.form.get('last_feeding_time', '').strip(),
+                'helpful_methods': json.dumps([
+                    key for key in NAP_HELPFUL_METHODS if key in request.form.getlist('helpful_methods')
+                ], ensure_ascii=False),
+                'helpful_methods_other': request.form.get('helpful_methods_other', '').strip()[:300],
+                'pre_cry_cue': request.form.get('pre_cry_cue', '').strip()[:2000],
+                'calming_help': request.form.get('calming_help', '').strip()[:2000],
+                'handoff_notes': request.form.get('handoff_notes', '').strip()[:2000],
+            }
+            if any(values[field] not in {'', 'none', 'complete', 'partial', 'unknown'} for field in (
+                'nap_completeness', 'night_completeness', 'feeding_completeness',
+            )):
+                raise ValueError('Seleziona uno stato valido per la completezza delle annotazioni.')
+            for time_field, precision_field in (
+                ('morning_wake_time', 'morning_wake_precision'),
+                ('out_of_bed_time', 'out_of_bed_precision'),
+            ):
+                if values[precision_field] not in {'', 'exact', 'approximate'}:
+                    raise ValueError('Seleziona una precisione valida per gli orari del mattino.')
+                if values[time_field]:
+                    datetime.strptime(values[time_field], '%H:%M')
+            if values['last_feeding_time']:
+                datetime.strptime(values['last_feeding_time'], '%H:%M')
+            if 'altro' not in json.loads(values['helpful_methods']):
+                values['helpful_methods_other'] = ''
+            if (values['morning_wake_time'] and values['out_of_bed_time']
+                    and values['morning_wake_precision'] == 'exact'
+                    and values['out_of_bed_precision'] == 'exact'
+                    and values['out_of_bed_time'] < values['morning_wake_time']):
+                raise ValueError('L’uscita dal letto non può precedere il risveglio definitivo.')
+            assessment_answers = {
+                question_id: str(answer)[:500]
+                for question_id, answer in selected_assessment_answers.items()
+                if question_id in self_assessment_catalog and isinstance(answer, str) and answer.strip()
+            }
+            for question in enabled_assessment_questions:
+                answer = request.form.get(f"assessment_{question['id']}", '').strip()
+                if question['type'] == 'choice' and answer and answer not in question['options']:
+                    raise ValueError('Seleziona una risposta valida per le autovalutazioni.')
+                if question['type'] == 'text':
+                    answer = answer[:question['max_length']]
+                if answer:
+                    assessment_answers[question['id']] = answer
+                else:
+                    assessment_answers.pop(question['id'], None)
+            values['self_assessment_answers'] = (
+                json.dumps(assessment_answers, ensure_ascii=False, sort_keys=True)
+                if assessment_answers else ''
+            )
+            if selected_entry is not None:
+                submitted_version = request.form.get('entry_version', '')
+                current_version = selected_entry.updated_at.isoformat() if selected_entry.updated_at else ''
+                version_claimed = False
+                if submitted_version and submitted_version == current_version:
+                    try:
+                        version_claimed = _claim_sleep_diary_day_version(
+                            selected_entry.id, selected_entry.updated_at,
+                        )
+                    except OperationalError as error:
+                        detail = str(getattr(error, 'orig', error)).lower()
+                        if not any(term in detail for term in ('locked', 'deadlock', 'serialize', 'lock timeout')):
+                            raise
+                if not version_claimed:
+                    db.session.rollback()
+                    try:
+                        access_still_valid = _claim_active_sleep_diary_write(
+                            verified_access_id, verified_access_hash, verified_diary_id,
+                        )
+                    except OperationalError as error:
+                        detail = str(getattr(error, 'orig', error)).lower()
+                        if any(term in detail for term in ('locked', 'deadlock', 'serialize', 'lock timeout')):
+                            abort(409, description='Il diario è stato aggiornato da un’altra persona. Ricarica e riprova.')
+                        raise
+                    if not access_still_valid:
+                        abort(409, description='Il link famiglia è stato revocato o il diario è stato sospeso/chiuso.')
+                    selected_entry = SleepDiaryDay.query.filter_by(
+                        sleep_diary_id=participant.diary.id, observed_on=observed_on,
+                    ).one_or_none()
+                    baseline = parse_snapshot(baseline_snapshot)
+                    if (selected_entry is not None and baseline is not None
+                            and baseline_date == observed_on.isoformat()):
+                        current_snapshot = snapshot_from_entry(selected_entry)
+                        submitted_snapshot = {
+                            'fields': values, 'naps': nap_rows, 'nights': night_rows,
+                        }
+                        if serialize_snapshot(current_snapshot) == serialize_snapshot(submitted_snapshot):
+                            db.session.rollback()
+                            flash('Questa giornata risulta già salvata; il nuovo tentativo non ha duplicato eventi.', 'success')
+                            return redirect(url_for(
+                                'sleep_family_child_diary', participant_id=participant.id,
+                                day=observed_on.isoformat(),
+                            ))
+                        merged_snapshot, stale_conflicts = merge_snapshots(
+                            baseline, submitted_snapshot, current_snapshot,
+                        )
+                        stale_current_snapshot = current_snapshot
+                        stale_merged_snapshot = merged_snapshot
+                        if not stale_conflicts:
+                            try:
+                                version_claimed = _claim_sleep_diary_day_version(
+                                    selected_entry.id, selected_entry.updated_at,
+                                )
+                            except OperationalError as error:
+                                detail = str(getattr(error, 'orig', error)).lower()
+                                if not any(term in detail for term in ('locked', 'deadlock', 'serialize', 'lock timeout')):
+                                    raise
+                            if version_claimed:
+                                values = merged_snapshot['fields']
+                                nap_rows = merged_snapshot['naps'] or [{}]
+                                night_rows = merged_snapshot['nights'] or [{}]
+                                row_count = len(merged_snapshot['naps'])
+                                night_count = len(merged_snapshot['nights'])
+                                baseline_snapshot = serialize_snapshot(current_snapshot)
+                                merged_concurrent_edits = True
+                    if not version_claimed:
+                        stale_submission = True
+                        if not stale_conflicts:
+                            stale_conflicts = ['giornata aggiornata durante il salvataggio']
+                        conflict_labels = {
+                            'nap_times': 'Note sui riposi', 'mood': 'Umore',
+                            'night_wakes': 'Sera e notte', 'helpful_comfort': 'Conforto e riposo caregiver',
+                            'questions_for_followup': 'Domande per la prossima call',
+                            'special_events': 'Eventi particolari',
+                            'special_events_note': 'Dettagli sugli eventi',
+                            'morning_wake_time': 'Risveglio definitivo',
+                            'morning_wake_precision': 'Precisione del risveglio definitivo',
+                            'out_of_bed_time': 'Uscita dal letto',
+                            'out_of_bed_precision': 'Precisione dell’uscita dal letto',
+                            'compiler_role': 'Chi ha compilato', 'sleep_settler': 'Chi ha consolato o addormentato',
+                            'naps': 'Riposini', 'nights': 'Risvegli notturni',
+                            'giornata aggiornata durante il salvataggio': 'Giornata aggiornata durante il salvataggio',
+                        }
+                        conflict_labels.update({
+                            f'assessment:{question_id}': f"Autovalutazione: {question['label']}"
+                            for question_id, question in self_assessment_catalog.items()
+                        })
+                        stale_conflict_keys = list(stale_conflicts)
+                        stale_conflicts = [conflict_labels.get(item, item) for item in stale_conflicts]
+                        if selected_entry is not None:
+                            baseline_snapshot = serialize_snapshot(snapshot_from_entry(selected_entry))
+                            baseline_date = selected_entry.observed_on.isoformat()
+                        raise ValueError(
+                            'La giornata è cambiata mentre la stavi compilando. Le modifiche a sezioni diverse '
+                            'sono state unite automaticamente; per i campi modificati da entrambi, confronta '
+                            'il riepilogo aggiornato e scegli il valore da tenere prima di riprovare.'
+                        )
+            if row_count > 30:
+                raise ValueError('Puoi inserire fino a 30 riposini in una giornata.')
+            validated_naps = validate_nap_rows(nap_rows, NAP_EXPERIENCES)
+            if night_count > 30:
+                raise ValueError('Puoi inserire fino a 30 risvegli in una notte.')
+            validated_nights = validate_night_rows(night_rows)
+            if selected_entry is None:
+                concurrent_entry = SleepDiaryDay.query.filter_by(
+                    sleep_diary_id=participant.diary.id, observed_on=observed_on,
+                ).one_or_none()
+                if concurrent_entry is not None:
+                    selected_entry = concurrent_entry
+                    stale_current_snapshot = snapshot_from_entry(concurrent_entry)
+                    stale_merged_snapshot = {
+                        'fields': values, 'naps': nap_rows, 'nights': night_rows,
+                    }
+                    # No baseline existed when the form opened. Keep the submitted
+                    # draft separate from the newly created day; never replace the
+                    # latter or silently accept a blind retry.
+                    baseline_snapshot = serialize_snapshot({'fields': {}, 'naps': [], 'nights': []})
+                    baseline_date = observed_on.isoformat()
+                    stale_conflicts = ['giornata creata mentre il modulo era aperto']
+                    stale_submission = True
+                    raise ValueError(
+                        'Questa giornata è stata salvata da un’altra persona mentre la compilavi. '
+                        'La tua bozza è mantenuta separata: confrontala con la versione salvata e riprova.'
+                    )
+        except ValueError as error:
+            if stale_submission:
+                db.session.rollback()
+                selected_entry = SleepDiaryDay.query.filter_by(
+                    sleep_diary_id=participant.diary.id, observed_on=observed_on,
+                ).one_or_none()
+                if selected_entry is not None:
+                    baseline_date = selected_entry.observed_on.isoformat()
+            flash(str(error) or 'Inserisci una data valida.', 'error')
+        else:
+            entry = SleepDiaryDay.query.filter_by(
+                sleep_diary_id=participant.diary.id, observed_on=observed_on,
+            ).one_or_none()
+            previous_snapshot = serialize_snapshot(
+                snapshot_from_entry(entry)
+                if entry is not None else {'fields': {}, 'naps': [], 'nights': []}
+            )
+            if entry is None:
+                entry = SleepDiaryDay(diary=participant.diary, observed_on=observed_on)
+                db.session.add(entry)
+            effective_phase = _sleep_phase_for_day(participant, observed_on, entry)
+            entry.phase = effective_phase
+            for field, value in values.items():
+                setattr(entry, field, value or None)
+            previous_nap_ends = [
+                (nap.ended_at, nap.end_time_approximate) for nap in entry.naps
+            ]
+            entry.naps.clear()
+            for nap_index, row in enumerate(validated_naps):
+                previous_end, previous_end_approximate = (
+                    previous_nap_ends[nap_index]
+                    if nap_index < len(previous_nap_ends) else (None, False)
+                )
+                ended_at = row['ended_at'] or (previous_end if not nap_end_enabled else None)
+                entry.naps.append(SleepDiaryNap(
+                    attempt_started_at=row['attempt_started_at'],
+                    started_at=row['started_at'],
+                    ended_at=ended_at,
+                    attempt_time_approximate=row['nap_attempt_precision'] == 'approximate',
+                    start_time_approximate=row['nap_start_precision'] == 'approximate',
+                    end_time_approximate=(row['nap_end_precision'] == 'approximate'
+                                          or (not nap_end_enabled and previous_end_approximate)),
+                    sleep_experience=row['nap_experience'] or None,
+                    place=row['nap_place'][:80] or None,
+                    caregiver_role=row['nap_caregiver'][:40] or None,
+                    helpful_strategy=row['nap_strategy'][:1000] or None,
+                    intermediate_wakes=row['nap_wakes'][:1000] or None,
+                    mood=row['nap_mood'][:200] or None,
+                    notes=row['nap_notes'][:1000] or None,
+                ))
+            if night_detail_mode == 'detailed':
+                entry.night_events.clear()
+                for row in validated_nights:
+                    entry.night_events.append(SleepDiaryNightEvent(
+                    woke_at=row['woke_at'], woke_next_day=row['woke_next_day'],
+                    woke_time_approximate=row['night_wake_precision'] == 'approximate',
+                    resettled_at=row['resettled_at'], resettled_next_day=row['resettled_next_day'],
+                    resettled_time_approximate=row['night_resettled_precision'] == 'approximate',
+                    caregiver_role=row['night_caregiver'][:40] or None,
+                    comfort=row['night_comfort'][:200] or None,
+                    feeding=row['night_feeding'][:20] or None,
+                    feeding_minutes=int(row['night_feeding_minutes']) if row['night_feeding_minutes'] else None,
+                    notes=row['night_notes'][:1000] or None,
+                    ))
+            updated_snapshot = serialize_snapshot(snapshot_from_entry(entry))
+            if updated_snapshot != previous_snapshot:
+                before_data = json.loads(previous_snapshot)
+                after_data = json.loads(updated_snapshot)
+                changed_sections = [
+                    key for key in after_data['fields']
+                    if before_data['fields'].get(key, '') != after_data['fields'][key]
+                ]
+                for group in ('naps', 'nights'):
+                    if before_data.get(group, []) != after_data.get(group, []):
+                        changed_sections.append(group)
+                db.session.add(SleepDiaryRevision(
+                    day=entry,
+                    compiler_role=values.get('compiler_role') or None,
+                    changed_sections=json.dumps(changed_sections, ensure_ascii=False),
+                    snapshot=updated_snapshot,
+                ))
+            try:
+                db.session.commit()
+            except IntegrityError:
+                db.session.rollback()
+                if not _claim_active_sleep_diary_write(
+                    verified_access_id, verified_access_hash, verified_diary_id,
+                ):
+                    db.session.rollback()
+                    abort(409, description='Il link famiglia è stato revocato o il diario è stato sospeso/chiuso.')
+                selected_entry = SleepDiaryDay.query.filter_by(
+                    sleep_diary_id=verified_diary_id, observed_on=observed_on,
+                ).one_or_none()
+                stale_submission = True
+                stale_conflict_keys = ['giornata creata mentre il modulo era aperto']
+                stale_conflicts = ['Giornata salvata da un’altra persona durante il salvataggio']
+                stale_current_snapshot = (
+                    snapshot_from_entry(selected_entry) if selected_entry is not None else None
+                )
+                stale_merged_snapshot = {
+                    'fields': values, 'naps': nap_rows, 'nights': night_rows,
+                }
+                if stale_current_snapshot is not None:
+                    stale_merged_snapshot, conflict_fields = merge_snapshots(
+                        parse_snapshot(previous_snapshot), stale_merged_snapshot, stale_current_snapshot,
+                    )
+                    if conflict_fields:
+                        stale_conflict_keys = conflict_fields
+                        stale_conflicts = conflict_fields
+                    baseline_snapshot = serialize_snapshot(stale_current_snapshot)
+                else:
+                    baseline_snapshot = previous_snapshot
+                baseline_date = observed_on.isoformat()
+                flash(
+                    'Un’altra persona ha salvato questa giornata nello stesso momento. '
+                    'La tua bozza è mantenuta nel modulo: confrontala con la versione salvata e riprova.',
+                    'warning',
+                )
+            else:
+                SleepDiaryDraft.query.filter_by(
+                    sleep_diary_id=participant.diary.id, observed_on=observed_on,
+                    editor_key=editor_key,
+                ).delete(synchronize_session=False)
+                db.session.commit()
+                flash(
+                    'Giornata aggiornata integrando le modifiche non sovrapposte.'
+                    if merged_concurrent_edits
+                    else 'Giornata salvata. Puoi modificarla o recuperare altri giorni quando vuoi.',
+                    'success',
+                )
+                return redirect(url_for(
+                    'sleep_family_child_diary', participant_id=participant.id,
+                    day=observed_on.isoformat(),
+                ))
+    if not nap_rows and selected_entry and request.method == 'GET':
+        nap_rows = [{
+            'nap_attempt_start': nap.attempt_started_at.strftime('%H:%M') if nap.attempt_started_at else '',
+            'nap_attempt_precision': 'approximate' if nap.attempt_time_approximate else 'exact',
+            'nap_start': nap.started_at.strftime('%H:%M') if nap.started_at else '',
+            'nap_end': nap.ended_at.strftime('%H:%M') if nap.ended_at else '',
+            'nap_start_precision': 'approximate' if nap.start_time_approximate else 'exact',
+            'nap_end_precision': 'approximate' if nap.end_time_approximate else 'exact',
+            'nap_experience': nap.sleep_experience or '',
+            'nap_place': nap.place or '',
+            'nap_caregiver': nap.caregiver_role or '',
+            'nap_strategy': nap.helpful_strategy or '',
+            'nap_wakes': nap.intermediate_wakes or '',
+            'nap_mood': nap.mood or '',
+            'nap_notes': nap.notes or '',
+        } for nap in selected_entry.naps]
+    if not night_rows and selected_entry and request.method == 'GET':
+        night_rows = [{
+            'night_wake_at': event.woke_at.strftime('%H:%M') if event.woke_at else '',
+            'night_wake_day': 'next' if event.woke_next_day else 'same',
+            'night_wake_precision': 'approximate' if event.woke_time_approximate else 'exact',
+            'night_resettled_at': event.resettled_at.strftime('%H:%M') if event.resettled_at else '',
+            'night_resettled_day': 'next' if event.resettled_next_day else 'same',
+            'night_resettled_precision': 'approximate' if event.resettled_time_approximate else 'exact',
+            'night_caregiver': event.caregiver_role or '', 'night_comfort': event.comfort or '',
+            'night_feeding': event.feeding or '',
+            'night_feeding_minutes': str(event.feeding_minutes) if event.feeding_minutes is not None else '',
+            'night_notes': event.notes or '',
+        } for event in selected_entry.night_events]
+    entries = SleepDiaryDay.query.filter_by(sleep_diary_id=participant.diary.id).order_by(
+        SleepDiaryDay.observed_on.desc(),
+    ).all()
+    published_ids = _read_published_sleep_indicator_ids(
+        participant.published_sleep_indicator_ids
+    )
+    published_sleep_indicators = []
+    if published_ids:
+        published_period_days = (
+            participant.published_sleep_indicator_period_days
+            if participant.published_sleep_indicator_period_days in {7, 14, 30} else 14
+        )
+        published_period_end = datetime.now(ZoneInfo('Europe/Rome')).date()
+        published_period_start = published_period_end - timedelta(days=published_period_days - 1)
+        published_entries = [
+            entry for entry in entries
+            if published_period_start <= entry.observed_on <= published_period_end
+        ]
+        published_naps = [
+            nap for entry in published_entries for nap in entry.naps
+            if nap.started_at and nap.ended_at and nap.ended_at > nap.started_at
+        ]
+        published_nap_minutes = [
+            (nap.ended_at.hour * 60 + nap.ended_at.minute)
+            - (nap.started_at.hour * 60 + nap.started_at.minute)
+            for nap in published_naps
+        ]
+        published_events = [event for entry in published_entries for event in entry.night_events]
+        published_timed_wakes = sum(event.woke_at is not None for event in published_events)
+        published_awake_minutes = [
+            event.awake_minutes for event in published_events
+            if event.awake_minutes is not None
+        ]
+        published_approximate_naps = sum(
+            nap.start_time_approximate or nap.end_time_approximate for nap in published_naps
+        )
+        published_approximate_awake = sum(
+            event.woke_time_approximate or event.resettled_time_approximate
+            for event in published_events if event.awake_minutes is not None
+        )
+        published_values = {
+            'completed_days': f'{len(published_entries)} di {published_period_days} giorni',
+            'nap_count': f'{len(published_naps)} completi su {sum(len(entry.naps) for entry in published_entries)} annotati',
+            'average_nap_minutes': (
+                f'{round(sum(published_nap_minutes) / len(published_nap_minutes))} min · {len(published_nap_minutes)} completi, {published_approximate_naps} con orari circa'
+                if published_nap_minutes else f'Dati insufficienti · 0 su {sum(len(entry.naps) for entry in published_entries)} completi'
+            ),
+            'night_event_count': f'{len(published_events)} inseriti · {published_timed_wakes} con orario',
+            'average_awake_minutes': (
+                f'{round(sum(published_awake_minutes) / len(published_awake_minutes))} min · {len(published_awake_minutes)} episodi completi, {published_approximate_awake} con orari circa'
+                if published_awake_minutes else f'Dati insufficienti · 0 episodi completi su {len(published_events)}'
+            ),
+        }
+        published_sleep_indicators = [
+            {'label': PUBLISHABLE_SLEEP_INDICATORS[item], 'value': published_values[item]}
+            for item in PUBLISHABLE_SLEEP_INDICATORS if item in published_ids
+        ]
+    entry_assessment_answers = {}
+    for entry in entries:
+        try:
+            answers = json.loads(entry.self_assessment_answers or '{}')
+        except (TypeError, ValueError):
+            answers = {}
+        entry_assessment_answers[entry.id] = {
+            question_id: answer for question_id, answer in answers.items()
+            if question_id in self_assessment_catalog and isinstance(answer, str) and answer
+        } if isinstance(answers, dict) else {}
+    today = datetime.now(ZoneInfo('Europe/Rome')).date()
+    calendar_anchor = selected_entry.observed_on if selected_entry else today
+    if request.method == 'GET' and request.args.get('day'):
+        try:
+            calendar_anchor = date.fromisoformat(request.args['day'])
+        except ValueError:
+            calendar_anchor = None
+    if request.method == 'POST':
+        try:
+            calendar_anchor = date.fromisoformat(request.form.get('observed_on', ''))
+        except ValueError:
+            pass
+    month_value = request.args.get('month', '') if request.method == 'GET' else ''
+    try:
+        year_value, month_number = (int(part) for part in month_value.split('-', 1))
+        if not 1 <= month_number <= 12:
+            raise ValueError
+        month_start = date(year_value, month_number, 1)
+    except (ValueError, TypeError):
+        month_start = (calendar_anchor or today).replace(day=1)
+    selected_day = calendar_anchor if calendar_anchor and calendar_anchor.month == month_start.month and calendar_anchor.year == month_start.year else None
+    saved_dates = {entry.observed_on for entry in entries}
+    earliest_day = (
+        as_local_time(participant.diary.activated_at).date()
+        if participant.diary.activated_at else None
+    )
+    calendar_weeks = []
+    for week in calendar_module.Calendar(firstweekday=0).monthdayscalendar(month_start.year, month_start.month):
+        calendar_week = []
+        for day_number in week:
+            if not day_number:
+                calendar_week.append(None)
+                continue
+            calendar_date = month_start.replace(day=day_number)
+            unavailable = calendar_date > today or (earliest_day is not None and calendar_date < earliest_day)
+            calendar_week.append({
+                'date': calendar_date,
+                'unavailable': unavailable,
+                'saved': calendar_date in saved_dates,
+                'selected': calendar_date == selected_day,
+            })
+        calendar_weeks.append(calendar_week)
+    previous_month = (month_start - timedelta(days=1)).replace(day=1)
+    next_month = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)
+    previous_available = earliest_day is None or (previous_month.replace(day=calendar_module.monthrange(previous_month.year, previous_month.month)[1]) >= earliest_day)
+    next_available = next_month <= today
+    previous_night_entry = SleepDiaryDay.query.filter_by(
+        sleep_diary_id=participant.diary.id,
+        observed_on=calendar_anchor - timedelta(days=1) if calendar_anchor else today - timedelta(days=1),
+    ).one_or_none()
+    display_form = request.form.copy()
+    display_entry_version = selected_entry.updated_at.isoformat() if selected_entry and selected_entry.updated_at else ''
+    if resumable_draft and request.method == 'GET':
+        display_form = MultiDict(
+            (key, value) for key, items in resumable_draft.items() if isinstance(items, list)
+            for value in items if isinstance(value, str)
+        )
+        display_entry_version = display_form.get('entry_version', '')
+        baseline_snapshot = display_form.get('baseline_snapshot', '')
+        baseline_date = display_form.get('baseline_date', submitted_date or '')
+        nap_rows, _ = parallel_form_rows(display_form, nap_fields)
+        night_rows, _ = parallel_form_rows(display_form, night_fields)
+        selected_special_events = display_form.getlist('special_events')
+        selected_helpful_methods = display_form.getlist('helpful_methods')
+    if stale_submission and stale_merged_snapshot is not None:
+        merged_fields = stale_merged_snapshot['fields']
+        for field, value in merged_fields.items():
+            display_form[field] = value or ''
+        nap_rows = stale_merged_snapshot['naps']
+        night_rows = stale_merged_snapshot['nights']
+        for fields, rows in ((nap_fields, nap_rows), (night_fields, night_rows)):
+            for field in fields:
+                display_form.setlist(field, [row.get(field, '') or '' for row in rows])
+        selected_special_events = json.loads(merged_fields.get('special_events') or '[]')
+        selected_helpful_methods = json.loads(merged_fields.get('helpful_methods') or '[]')
+        selected_assessment_answers = json.loads(merged_fields.get('self_assessment_answers') or '{}')
+        for question in enabled_assessment_questions:
+            display_form[f"assessment_{question['id']}"] = selected_assessment_answers.get(question['id'], '')
+    response = make_response(render_template(
+        'sleep_family_child_diary.html', participant=participant, display_form=display_form,
+        display_entry_version=display_entry_version,
+        sibling_participants=[child for child in participant.program.children if child.id != participant.id and _diary_is_effectively_active(participant.program, child.diary, local_today())],
+        entries=entries, selected_entry=selected_entry, nap_rows=nap_rows,
+        night_rows=night_rows, stale_submission=stale_submission,
+        stale_conflict_keys=stale_conflict_keys,
+        stale_current_snapshot=stale_current_snapshot,
+        stale_merged_snapshot=stale_merged_snapshot,
+        baseline_snapshot=baseline_snapshot, stale_conflicts=stale_conflicts,
+        resumable_draft=resumable_draft,
+        previous_night_entry=previous_night_entry,
+        baseline_date=baseline_date,
+        enabled_assessment_questions=enabled_assessment_questions,
+        selected_special_events=selected_special_events,
+        special_event_catalog=SPECIAL_EVENTS,
+        nap_experience_catalog=NAP_EXPERIENCES,
+        nap_helpful_method_catalog=NAP_HELPFUL_METHODS,
+        selected_helpful_methods=selected_helpful_methods,
+        selected_assessment_answers=selected_assessment_answers,
+        entry_assessment_answers=entry_assessment_answers,
+        self_assessment_catalog=self_assessment_catalog,
+        night_detail_mode=night_detail_mode,
+        nap_end_enabled=nap_end_enabled,
+        family_guidance=family_guidance,
+        phase_period_start=selected_phase.period_start if selected_phase else None,
+        phase_period_end=selected_phase.period_end if selected_phase else None,
+        published_sleep_indicators=published_sleep_indicators,
+        published_sleep_indicator_period_days=(
+            participant.published_sleep_indicator_period_days
+            if participant.published_sleep_indicator_period_days in {7, 14, 30} else 14
+        ),
+        today=today, calendar_month=month_start, calendar_weeks=calendar_weeks,
+        calendar_selected_day=calendar_anchor,
+        previous_month=previous_month if previous_available else None,
+        next_month=next_month if next_available else None,
+    ))
+    response.headers['Cache-Control'] = 'no-store, private'
+    response.headers['X-Robots-Tag'] = 'noindex, nofollow, noarchive'
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    return response
+
+
+@app.route('/admin/sonno/call/<int:call_id>/collega', methods=['POST'])
+@login_required
+def sleep_program_link_call_admin(call_id):
+    if not _csrf_admin_valido():
+        abort(400)
+    call = db.session.get(CallSonno, call_id)
+    if call is None:
+        abort(404)
+    try:
+        child_ids = [int(value) for value in request.form.getlist('child_persona_ids')]
+        selected_question_ids = {
+            value for value in request.form.getlist('self_assessment_question_ids')
+            if value in QUESTION_BY_ID
+        }
+        if len(selected_question_ids) != len(request.form.getlist('self_assessment_question_ids')):
+            raise ValueError('Controlla le domande selezionate per il diario.')
+        program, created = get_or_create_program_for_call(
+            call, child_persona_ids=child_ids,
+            diary_enabled=request.form.get('diary_enabled') == 'on',
+            self_assessment_question_ids=selected_question_ids,
+            custom_question_text=request.form.get('custom_question_text', ''),
+            questionnaire_child_persona_id=(
+                int(request.form['questionnaire_child_persona_id'])
+                if request.form.get('questionnaire_child_persona_id', '').isdigit()
+                else None
+            ),
+        )
+    except (ValueError, SleepProgramValidationError) as error:
+        flash(str(error) or 'Controlla i bambini selezionati.', 'error')
+    else:
+        message = (
+            'Percorso creato dalla call pagata.' if created
+            else 'La call era già collegata al percorso.'
+        )
+        flash(message, 'success')
+    return redirect(url_for('sleep_dashboard'))
+
 
 if __name__ == '__main__':
     app.run(debug=app.debug)

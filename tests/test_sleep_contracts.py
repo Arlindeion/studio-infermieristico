@@ -19,6 +19,7 @@ from studio_models import SleepContractRecord
 @pytest.fixture
 def client(monkeypatch):
     site.app.config.from_object(TestingConfig)
+    monkeypatch.setattr(site.mail, "send", Mock())
     monkeypatch.setattr(site, 'invia_email_alert_questionario_sonno_compilato', Mock(return_value=True))
     with site.app.app_context():
         site.db.create_all()
@@ -65,7 +66,8 @@ def test_choice_is_saved_with_questionnaire_and_receipt(client, contract, choice
     response = client.post('/questionario-sonno/' + contract.token_questionario,
                            data=payload(client, contract, choice), follow_redirects=True)
     assert response.status_code == 200
-    assert 'Scarica la ricevuta della scelta' in response.text
+    assert 'inviato via email il riepilogo' in response.text
+    assert 'ricevuta-avvio' not in response.text
     assert contract.avvio_anticipato is early
     assert bool(contract.avvio_anticipato_accettato_il) is early
     assert site._rimborso_sonno_centesimi(contract) == refund
@@ -78,10 +80,13 @@ def test_choice_is_saved_with_questionnaire_and_receipt(client, contract, choice
         assert site._data_avvio_lavoro_sonno(contract) > site.utc_now()
         assert contract.fase_percorso == 'non_avviato'
     receipt = client.get('/questionario-sonno/' + contract.token_questionario + '/ricevuta-avvio')
-    assert receipt.status_code == 200
-    assert 'attachment' in receipt.headers['Content-Disposition']
-    assert 'no-store' in receipt.headers['Cache-Control']
-    assert record.snapshot()['declaration'] in receipt.text
+    assert receipt.status_code == 404
+    email = site.EmailOperativa.query.filter_by(entita_tipo='CallSonno', entita_id=contract.id).one()
+    assert email.destinatario == contract.email
+    assert record.snapshot()['declaration'] in email.corpo
+    assert record.snapshot()['label'] in email.corpo
+    assert 'Nome sintetico' not in email.corpo and 'Dato sintetico' not in email.corpo
+    assert contract.token_questionario not in email.corpo
     assert 'Nome sintetico' not in record.snapshot_json
     assert 'cliente@example.invalid' not in record.snapshot_json
     site.invia_email_alert_questionario_sonno_compilato.assert_called_once()
@@ -134,6 +139,7 @@ def test_repeated_submission_cannot_overwrite_choice(client, contract):
     client.post('/questionario-sonno/' + contract.token_questionario, data={**data, 'start_choice': 'early'})
     assert not contract.avvio_anticipato
     assert SleepContractRecord.query.filter_by(kind='start_choice').count() == 1
+    assert site.EmailOperativa.query.count() == 1
     site.invia_email_alert_questionario_sonno_compilato.assert_called_once()
 
 

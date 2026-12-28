@@ -35,7 +35,7 @@ soppressi; i test usano gli adattatori finti previsti dalle fixture.
 Il controllo JUnit rifiuta report assenti, non validi, incompleti, duplicati,
 con errori, fallimenti o skip. Richiede almeno 3 casi PAZ-A1, 4 PAZ-A2, 24
 casi agenda e 4 prove di concorrenza per prenotazioni, incassi, recuperi e
-svezzamento. Sono 35 test PostgreSQL, separati dalle prove SQLite.
+svezzamento, più le 2 prove Sonno (scrittura/revoca del diario e rimborsi concorrenti). Sono almeno 37 test PostgreSQL, separati dalle prove SQLite.
 Sono soglie per modulo, non una certificazione dell'esaustività dei test. I
 processi pytest devono comunque terminare con successo. Nessun report XML
 viene pubblicato come artifact. Il job verifica i flussi già coperti, non
@@ -64,6 +64,7 @@ python -m pip install -r requirements.txt -r requirements-ci.txt
 FLASK_ENV=testing DISABLE_SCHEDULER=true PYTHON_DOTENV_DISABLED=1 \
   python -m coverage run -m pytest -q
 mkdir -p .quality-reports
+python -m coverage combine
 python -m coverage report
 python -m coverage json -o .quality-reports/coverage.json
 python scripts/ci_quality.py coverage .quality-reports/coverage.json
@@ -73,7 +74,7 @@ python -m pytest -q tests/test_admin_dashboard_integration.py
 ```
 
 Per PostgreSQL avviare un server usa-e-getta separato e configurare
-`PAZ_A1_POSTGRES_URL`, `PAZ_A2_TEST_DATABASE_URL`, `BOOKING_TEST_DATABASE_URL`, `AGENDA_TEST_DATABASE_URL`
+`PAZ_A1_POSTGRES_URL`, `PAZ_A2_TEST_DATABASE_URL`, `BOOKING_TEST_DATABASE_URL`, `AGENDA_TEST_DATABASE_URL`, `SLEEP_DIARY_TEST_DATABASE_URL`
 con URL `postgresql+psycopg://` esclusivamente di quel server. **Non riutilizzare
 DATABASE_URL di Render, backup clinici o credenziali reali.** Le fixture
 creano schemi e applicano migrazioni, quindi non lanciare questi comandi su
@@ -90,6 +91,9 @@ python scripts/release_gate.py booking-postgres .quality-reports/booking-pg.xml
 python -m pytest -q tests/test_agenda_reservation.py -k postgresql \
   --junitxml=.quality-reports/agenda-pg.xml
 python scripts/release_gate.py agenda-postgres .quality-reports/agenda-pg.xml
+python -m pytest -q tests/test_sleep_diary_postgres.py tests/test_sleep_economy_postgres.py \
+  --junitxml=.quality-reports/sleep-pg.xml
+python scripts/release_gate.py sleep-postgres .quality-reports/sleep-pg.xml
 ```
 
 Il test Flask della panoramica corsi ora verifica 1, 10 e 40 corsi con dati

@@ -934,7 +934,7 @@ def test_condizioni_sonno_pubblicano_versione_prezzi_e_rimborsi(client):
 
     assert response.status_code == 200
     assert response.text.count('<h1') == 1
-    assert '21 dicembre 2026' in response.text
+    assert '22 dicembre 2026' in response.text
     assert 'Consulenza mirata: 75 €' in response.text
     assert 'Percorso sonno personalizzato: 200 €' in response.text
     assert 'Percorso sonno con affiancamento: 320 €' in response.text
@@ -1070,16 +1070,28 @@ def test_questionario_sonno_disponibile_solo_dopo_invito(client):
     with flask_app.app_context():
         assert QuestionarioSonno.query.count() == 1
         call_id = CallSonno.query.one().id
+        questionnaire = QuestionarioSonno.query.one()
+        assert not hasattr(questionnaire, 'consenso_dati_sanitari')
+        consent_evidence = app_module.SleepContractRecord.query.filter_by(
+            sleep_call_id=call_id, kind='privacy_consent',
+        ).one()
+        consent_snapshot = consent_evidence.snapshot()
+        assert consent_snapshot['health_data_consent'] is True
+        assert consent_snapshot['marketing_consent'] is False
+        assert 'health_data_consent_text' in consent_snapshot
         attivita = app_module.AttivitaAdmin.query.filter_by(
             entita_tipo='CallSonno', entita_id=call_id, stato='Aperta',
         ).one()
         assert attivita.titolo == 'Leggere il questionario di Anna Verdi'
-        email = EmailOperativa.query.filter_by(entita_tipo='CallSonno', entita_id=call_id).one()
-        assert email.oggetto == 'Questionario sonno compilato - Anna Verdi'
-        assert email.stato == 'fallita'
+        emails = EmailOperativa.query.filter_by(entita_tipo='CallSonno', entita_id=call_id).all()
+        assert {email.oggetto for email in emails} == {
+            'Questionario sonno compilato - Anna Verdi', 'Consulenza sonno – riepilogo dell’avvio',
+        }
+        assert all(email.stato == 'fallita' for email in emails)
+        assert 'Il questionario è salvato' in completed.text
         assert RegistroEvento.query.filter_by(
-            categoria='email', entita_tipo='CallSonno', entita_id=call_id,
-        ).one().esito == 'errore'
+            categoria='email', entita_tipo='CallSonno', entita_id=call_id, esito='errore',
+        ).count() == 2
 
     protected = client.get(f'/admin/call-sonno/{call_id}/questionario')
     assert protected.status_code == 302
@@ -1541,7 +1553,6 @@ def test_conservazione_privacy_anonimizza_dati_scaduti_e_mantiene_riepiloghi(cli
         db.session.add(QuestionarioSonno(
             call_sonno=call,
             risposte=json.dumps({'condizioni_note': 'dato sanitario'}),
-            consenso_dati_sanitari=True,
         ))
         db.session.commit()
         ids = {
@@ -4845,7 +4856,6 @@ def test_avvio_lavoro_sonno_attende_questionario_e_recesso(app):
         call.questionario = QuestionarioSonno(
             call_sonno_id=call.id,
             risposte='{}',
-            consenso_dati_sanitari=True,
             compilato_il=datetime(2026, 9, 3, 9, 0),
         )
         db.session.flush()
@@ -4887,7 +4897,6 @@ def test_admin_non_puo_avviare_il_percorso_prima_della_data_prevista(client, app
         db.session.add(QuestionarioSonno(
             call_sonno_id=call.id,
             risposte='{}',
-            consenso_dati_sanitari=True,
             compilato_il=pagamento,
         ))
         db.session.commit()

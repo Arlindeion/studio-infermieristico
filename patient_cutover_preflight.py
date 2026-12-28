@@ -38,6 +38,46 @@ POST_A4_REQUIRED_TABLES["e816c0a12001"] = POST_A4_REQUIRED_TABLES["d716c0a12001"
 POST_A4_REQUIRED_TABLES["f916c0a12001"] = POST_A4_REQUIRED_TABLES["e816c0a12001"]
 POST_A4_REQUIRED_TABLES["a026c0a12001"] = POST_A4_REQUIRED_TABLES["f916c0a12001"] | {"sleep_withdrawal"}
 POST_A4_REQUIRED_TABLES["b126c0a12001"] = POST_A4_REQUIRED_TABLES["a026c0a12001"] | {"sleep_contract_record"}
+POST_A4_REQUIRED_TABLES["c18a7d4e2f90"] = POST_A4_REQUIRED_TABLES["b126c0a12001"] | {"sleep_program", "sleep_program_child", "sleep_diary"}
+POST_A4_REQUIRED_TABLES["83f2b1c67a10"] = POST_A4_REQUIRED_TABLES["c18a7d4e2f90"] | {"sleep_family_access"}
+POST_A4_REQUIRED_TABLES["91d3e61a72c4"] = POST_A4_REQUIRED_TABLES["83f2b1c67a10"] | {"sleep_diary_day"}
+POST_A4_REQUIRED_TABLES["2a7f4e9c1b63"] = POST_A4_REQUIRED_TABLES["91d3e61a72c4"] | {"sleep_diary_nap"}
+POST_A4_REQUIRED_TABLES["5c8d1a42e7f0"] = POST_A4_REQUIRED_TABLES["2a7f4e9c1b63"] | {"sleep_diary_night_event"}
+POST_A4_REQUIRED_TABLES["6d2a9f4b7c10"] = POST_A4_REQUIRED_TABLES["5c8d1a42e7f0"] | {"sleep_diary_archive"}
+POST_A4_REQUIRED_TABLES["7e3c8b1a9d20"] = POST_A4_REQUIRED_TABLES["6d2a9f4b7c10"]
+POST_A4_REQUIRED_TABLES["8a4d2e6f1c90"] = POST_A4_REQUIRED_TABLES["7e3c8b1a9d20"]
+POST_A4_REQUIRED_TABLES["9b5e3a7d2c41"] = POST_A4_REQUIRED_TABLES["8a4d2e6f1c90"] | {"sleep_followup_goal"}
+POST_A4_REQUIRED_TABLES["ab6f4d8c2e13"] = POST_A4_REQUIRED_TABLES["9b5e3a7d2c41"] | {"sleep_followup_call"}
+POST_A4_REQUIRED_TABLES["bc7e5a9d3f20"] = POST_A4_REQUIRED_TABLES["ab6f4d8c2e13"]
+POST_A4_REQUIRED_TABLES["cd8f6a1e4b30"] = POST_A4_REQUIRED_TABLES["bc7e5a9d3f20"]
+POST_A4_REQUIRED_TABLES["de9a7c2f5b41"] = POST_A4_REQUIRED_TABLES["cd8f6a1e4b30"]
+POST_A4_REQUIRED_TABLES["ef3b8c5a1d72"] = POST_A4_REQUIRED_TABLES["de9a7c2f5b41"] | {"sleep_diary_preset"}
+POST_A4_REQUIRED_TABLES["3c7f1a9e5b24"] = POST_A4_REQUIRED_TABLES["ef3b8c5a1d72"]
+POST_A4_REQUIRED_TABLES["4d8b2f6a1c53"] = POST_A4_REQUIRED_TABLES["3c7f1a9e5b24"]
+POST_A4_REQUIRED_TABLES["5e2a8c1d7b64"] = POST_A4_REQUIRED_TABLES["4d8b2f6a1c53"] | {"sleep_diary_revision"}
+POST_A4_REQUIRED_TABLES["6f3a9d2c8b17"] = POST_A4_REQUIRED_TABLES["5e2a8c1d7b64"]
+POST_A4_REQUIRED_TABLES["7a4c9e2b6d31"] = POST_A4_REQUIRED_TABLES["6f3a9d2c8b17"]
+POST_A4_REQUIRED_TABLES["8b5d2f7a4c91"] = POST_A4_REQUIRED_TABLES["7a4c9e2b6d31"]
+POST_A4_REQUIRED_TABLES["91d4c7a2e8b0"] = POST_A4_REQUIRED_TABLES["8b5d2f7a4c91"]
+POST_A4_REQUIRED_TABLES["94c1e7a6d2b8"] = POST_A4_REQUIRED_TABLES["91d4c7a2e8b0"]
+POST_A4_REQUIRED_TABLES["ab7d2c4e901f"] = POST_A4_REQUIRED_TABLES["94c1e7a6d2b8"] | {"sleep_program_document"}
+POST_A4_REQUIRED_TABLES["ca4e7b1d2096"] = POST_A4_REQUIRED_TABLES["ab7d2c4e901f"]
+POST_A4_REQUIRED_TABLES["d41f9b7a2c6e"] = POST_A4_REQUIRED_TABLES["ca4e7b1d2096"]
+POST_A4_REQUIRED_TABLES["ea2f7b4c9d10"] = POST_A4_REQUIRED_TABLES["d41f9b7a2c6e"] | {"sleep_diary_phase"}
+POST_A4_REQUIRED_TABLES["f5d3c7a19b42"] = POST_A4_REQUIRED_TABLES["ea2f7b4c9d10"]
+POST_A4_REQUIRED_TABLES["71bcf0a2e934"] = POST_A4_REQUIRED_TABLES["f5d3c7a19b42"]
+POST_A4_REQUIRED_TABLES["8d7f3a2c6b10"] = POST_A4_REQUIRED_TABLES["71bcf0a2e934"] | {
+    "sleep_program_transaction", "sleep_program_change",
+}
+POST_A4_REQUIRED_TABLES["2d9a6c4e1f80"] = POST_A4_REQUIRED_TABLES["8d7f3a2c6b10"]
+POST_A4_REQUIRED_TABLES["3e1a7c9d5b20"] = POST_A4_REQUIRED_TABLES["2d9a6c4e1f80"]
+POST_A4_REQUIRED_TABLES["4f8d2a6c1b90"] = POST_A4_REQUIRED_TABLES["3e1a7c9d5b20"]
+POST_A4_REQUIRED_TABLES["6b9d2f4a1c80"] = POST_A4_REQUIRED_TABLES["4f8d2a6c1b90"] | {"sleep_diary_draft"}
+POST_A4_REQUIRED_TABLES["7c4e1b9a2d60"] = POST_A4_REQUIRED_TABLES["6b9d2f4a1c80"]
+POST_A4_REQUIRED_TABLES["8f1c6a3d9b20"] = POST_A4_REQUIRED_TABLES["7c4e1b9a2d60"]
+POST_A4_REQUIRED_TABLES["9c2a7e4b1d60"] = POST_A4_REQUIRED_TABLES["8f1c6a3d9b20"]
+POST_A4_REQUIRED_TABLES["a1d3f5b7c902"] = POST_A4_REQUIRED_TABLES["9c2a7e4b1d60"]
+POST_A4_REQUIRED_TABLES["b2e4f6a8c103"] = POST_A4_REQUIRED_TABLES["a1d3f5b7c902"]
 POST_A4_DEPLOY_REVISIONS = tuple(POST_A4_REQUIRED_TABLES)
 PRE_A1_DEPLOY_REVISIONS = (
     "d91e6b4f2a30",
@@ -141,7 +181,25 @@ def _applied_schema_is_complete(
     )
     if not a4_complete:
         return False
-    return POST_A4_REQUIRED_TABLES.get(revision, frozenset()) <= available_tables
+    if not POST_A4_REQUIRED_TABLES.get(revision, frozenset()) <= available_tables:
+        return False
+    if revision == "b2e4f6a8c103":
+        participant_columns = {
+            column["name"] for column in inspector.get_columns("sleep_program_child")
+        }
+        if "content_purged_at" not in participant_columns:
+            return False
+    if revision == "d41f9b7a2c6e":
+        if "questionario_sonno" not in available_tables:
+            return False
+        questionnaire_columns = {
+            column["name"] for column in inspector.get_columns("questionario_sonno")
+        }
+        if not {"sleep_program_child_id", "delete_after"} <= questionnaire_columns:
+            return False
+        if {"consenso_dati_sanitari", "consenso_marketing"} & questionnaire_columns:
+            return False
+    return True
 
 
 def build_patient_cutover_preflight(

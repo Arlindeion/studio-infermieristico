@@ -1,0 +1,16 @@
+<section class="sleep-indicator-publish" aria-labelledby="sleep-publish-title-{{ participant.id }}">
+  <h3 id="sleep-publish-title-{{ participant.id }}">Indicatori visibili alla famiglia</h3>
+  <p>Per impostazione iniziale non è condiviso alcun indicatore. Seleziona solo i riepiloghi che vuoi mostrare nella pagina di questo bambino.</p>
+  <form method="post" action="{{ url_for('sleep_indicator_publish_admin', program_id=program.id, participant_id=participant.id) }}">
+    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+    {% for indicator_id, label in publishable_sleep_indicators.items() %}
+    <label><input type="checkbox" name="indicator_ids" value="{{ indicator_id }}"{% if indicator_id in published_sleep_indicator_ids[participant.id] %} checked{% endif %}> {{ label }}</label>
+    {% endfor %}
+    <label>Periodo mostrato
+      <select name="period_days">
+        {% for days in [7, 14, 30] %}<option value="{{ days }}"{% if published_sleep_indicator_period_days[participant.id] == days %} selected{% endif %}>Ultimi {{ days }} giorni</option>{% endfor %}
+      </select>
+    </label>
+    <button class="btn-azione verde" type="submit">Salva condivisione</button>
+  </form>
+</section>

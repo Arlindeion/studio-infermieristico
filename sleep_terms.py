@@ -4,8 +4,8 @@ import re
 from copy import deepcopy
 from pathlib import Path
 
-SLEEP_TERMS_VERSION = '2026-12-21'
-SLEEP_TERMS_UPDATED_LABEL = '21 dicembre 2026'
+SLEEP_TERMS_VERSION = '2026-12-22'
+SLEEP_TERMS_UPDATED_LABEL = '22 dicembre 2026'
 SLEEP_START_OPTIONS = {
     'early': 'Richiedo l’avvio prima della scadenza dei 14 giorni',
     'wait': 'Attendo la scadenza dei 14 giorni',
@@ -168,7 +168,7 @@ SLEEP_TERMS_SECTIONS = [
         'title': '15. Comunicazioni e conferma del contratto',
         'paragraphs': [
             'Le comunicazioni relative alla prenotazione, allo spostamento, alla cancellazione, all’esecuzione del percorso o a un eventuale rimborso vengono effettuate utilizzando i recapiti forniti dall’utente.',
-            'Dopo la conferma del pagamento, l’utente riceve via email il riepilogo della formula acquistata, del prezzo, del metodo di pagamento e della versione delle condizioni accettata, insieme alla copia delle condizioni e al collegamento personale al questionario. La scelta sull’avvio viene raccolta successivamente nel questionario; la relativa ricevuta è scaricabile dalla pagina di conferma e conservata nella pratica.',
+            'Dopo la conferma del pagamento, l’utente riceve via email il riepilogo della formula acquistata, del prezzo, del metodo di pagamento e della versione delle condizioni accettata, insieme alla copia delle condizioni e al collegamento personale al questionario. La scelta sull’avvio viene registrata nel questionario e conservata nella pratica. Dopo l’invio del questionario, lo Studio invia per email un riepilogo con data, ora e testo della dichiarazione registrata.',
             'L’utente è responsabile della correttezza e dell’aggiornamento dei recapiti forniti.',
         ],
     },

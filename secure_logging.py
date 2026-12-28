@@ -21,7 +21,8 @@ _ACCESS_LINE = re.compile(
 )
 _ANSI = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
 PRIVATE_TOKEN_PREFIXES = (
-    '/offerta-sonno/', '/questionario-sonno/', '/proposta-slot/', '/lista-attesa/',
+    '/sonno/', '/diario-sonno', '/offerta-sonno/', '/questionario-sonno/',
+    '/proposta-slot/', '/lista-attesa/',
     '/iscrizione-accompagnamento/', '/open-day/cancel/', '/recupero-corso/',
     '/payments/nexi/result/', '/payments/nexi/sandbox/result/',
     '/payments/nexi/sandbox/courses/result/', '/payments/paypal/sandbox/checkout/',

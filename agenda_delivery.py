@@ -1,21 +1,25 @@
 """Transactional intents and conservative recovery for booking notifications."""
 
 from contextvars import ContextVar
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 import json
 import logging
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from flask import current_app
 from sqlalchemy import select, update
 
 from post_commit_effects import run_post_commit_effect
-from studio_models import AgendaDelivery, Appuntamento, CallSonno, IscrizioneCorso, IncontroAccompagnamento, Corso, RegistroEvento, db, utc_now
+from studio_models import (
+    AgendaDelivery, Appuntamento, CallSonno, IscrizioneCorso, IncontroAccompagnamento,
+    SleepFollowupCall, Corso, RegistroEvento, db, utc_now,
+)
 
 
-MODELS = {'Appuntamento': Appuntamento, 'CallSonno': CallSonno, 'IscrizioneCorso': IscrizioneCorso, 'IncontroAccompagnamento': IncontroAccompagnamento, 'Corso': Corso}
+MODELS = {'Appuntamento': Appuntamento, 'CallSonno': CallSonno, 'IscrizioneCorso': IscrizioneCorso, 'IncontroAccompagnamento': IncontroAccompagnamento, 'SleepFollowupCall': SleepFollowupCall, 'Corso': Corso}
 import scheduled_delivery
 import course_calendar
 
@@ -66,6 +70,12 @@ def fingerprint(record):
         if course:
             values.extend([course.data, course.ora, course.luogo, course.titolo,
                            course.stato, course.archiviato_il])
+    if isinstance(record, SleepFollowupCall):
+        diary = record.participant.diary
+        values.extend([record.scheduled_at, record.duration_minutes, record.status,
+                       record.completed_at, record.participant.program.status,
+                       diary.status if diary else None,
+                       diary.due_on if diary else record.participant.program.diary_due_on])
     if isinstance(record, Corso):
         values.extend([record.titolo, record.tipo, record.descrizione, record.luogo, record.durata_ore])
     elif isinstance(record, IncontroAccompagnamento):
@@ -145,7 +155,16 @@ def deliver(batch, action, handler, *, recovering=False, now=None):
             return False
         row = db.session.get(AgendaDelivery, identity)
         record = db.session.get(MODELS[row.entity], row.entity_id, populate_existing=True)
+        inactive_sleep_followup = False
+        if isinstance(record, SleepFollowupCall) and action != 'delete':
+            delivery_time = now
+            if delivery_time.tzinfo is None:
+                delivery_time = delivery_time.replace(tzinfo=timezone.utc)
+            inactive_sleep_followup = not scheduled_delivery.sleep_followup_is_active(
+                record, today=delivery_time.astimezone(ZoneInfo('Europe/Rome')).date(),
+            )
         if (record is None or getattr(record, 'dati_anonimizzati_il', None) or
+                inactive_sleep_followup or
                 (getattr(record, 'archiviato_il', None) and not
                  (course_calendar.supported(record) and action == 'delete')) or
                 (course_calendar.invalid(record, action) if course_calendar.supported(record) and action in CALENDAR_ACTIONS else False) or

@@ -101,7 +101,7 @@
             {% endfor %}
             <p id="start-choice-help">Scegliendo l’avvio anticipato dichiari: «{{ start_declaration }}»</p>
             <p>Se scegli di attendere, il solo invio del questionario non autorizza analisi o lavoro professionale prima della scadenza dei 14 giorni dalla conferma del pagamento.</p>
-            <p>La scelta viene registrata con data e testo della dichiarazione. Puoi scaricarne la ricevuta dopo l’invio. Consulta i <a href="{{ url_for('condizioni_consulenza_sonno') }}">termini e condizioni</a>.</p>
+            <p>La scelta viene registrata con data e testo della dichiarazione. Dopo l’invio del questionario riceverai il riepilogo via email. Consulta i <a href="{{ url_for('condizioni_consulenza_sonno') }}">termini e condizioni</a>.</p>
         </fieldset>
         {% elif call.pagamento_confermato_il %}
         <p>Il periodo di quattordici giorni dalla conferma del pagamento è già trascorso: il lavoro potrà iniziare con l’invio del questionario.</p>

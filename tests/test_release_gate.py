@@ -84,6 +84,28 @@ def test_required_postgres_cases_pass(kind):
     assert postgres_gate(junit_report(minimums), minimums) == 0
 
 
+@pytest.mark.parametrize('missing_module', ['test_sleep_diary_postgres', 'test_sleep_economy_postgres'])
+def test_sleep_postgres_requires_both_concurrency_modules(missing_module):
+    minimums = POSTGRES_MINIMUMS['sleep-postgres']
+    assert minimums == {'test_sleep_diary_postgres': 1, 'test_sleep_economy_postgres': 1}
+    root = junit_report(minimums)
+    suite = root[0]
+    for case in list(suite):
+        if case.attrib['classname'] == 'tests.' + missing_module:
+            suite.remove(case)
+    suite.set('tests', str(len(suite)))
+    assert postgres_gate(root, minimums) == 1
+
+
+def test_sleep_postgres_rejects_skipped_concurrency_case():
+    minimums = POSTGRES_MINIMUMS['sleep-postgres']
+    root = junit_report(minimums)
+    ET.SubElement(root[0][0], 'skipped')
+    root[0].set('skipped', '1')
+    with pytest.raises(ValueError):
+        postgres_gate(root, minimums)
+
+
 def test_postgres_rejects_missing_cases_even_if_all_passed():
     minimums = POSTGRES_MINIMUMS['patients-postgres']
     root = junit_report(minimums)

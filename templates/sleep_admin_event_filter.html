@@ -1,0 +1,11 @@
+<form class="sleep-event-filter" method="get" action="{{ url_for('sleep_program_detail_admin', program_id=program.id) }}">
+  {% if custom_period %}<input type="hidden" name="start" value="{{ period_start.isoformat() }}"><input type="hidden" name="end" value="{{ period_end.isoformat() }}">{% else %}<input type="hidden" name="days" value="{{ period_days }}">{% endif %}
+  <label>Escludi dalle statistiche le giornate con
+    <select name="exclude_event">
+      <option value="">Tutti gli eventi</option>
+      {% for event_id, label in special_event_catalog.items() %}<option value="{{ event_id }}"{% if excluded_event == event_id %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit" class="admin-button admin-button-secondary">Applica filtro</button>
+  <p>Il filtro cambia solo conteggi, medie e grafici; le annotazioni originali restano consultabili qui sotto.</p>
+</form>

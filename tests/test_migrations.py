@@ -1,4 +1,5 @@
 import os
+import json
 import sqlite3
 import subprocess
 import sys
@@ -47,10 +48,48 @@ EXPECTED_TABLES = {
     'sandbox_course_payment_attempt',
     'nexi_payment_attempt',
     'patient_contact_review',
+    'sleep_program',
+    'sleep_program_child',
+    'sleep_diary',
+    'sleep_family_access',
+    'sleep_diary_day',
+    'sleep_diary_nap',
+    'sleep_diary_night_event',
+    'sleep_diary_archive',
+    'sleep_followup_goal',
+    'sleep_followup_call',
+    'sleep_diary_preset',
+    'sleep_diary_phase',
+    'sleep_program_document',
+    'sleep_program_transaction',
+    'sleep_program_change',
 }
 
-LATEST_REVISION = 'b126c0a12001'
+LATEST_REVISION = 'b2e4f6a8c103'
 PATIENT_CUTOVER_REVISION = 'd4a7c2e9f610'
+
+
+def test_sleep_family_email_migration_redacts_legacy_copies_only(tmp_path):
+    database_path = tmp_path / 'sleep_family_email.sqlite'
+    env = _migration_env(database_path)
+    _run_flask(env, 'db', 'upgrade', '6b9d2f4a1c80')
+    old_body = 'Apri il diario: https://example.invalid/sonno/synthetic-link-for-migration-only'
+    with sqlite3.connect(database_path) as connection:
+        connection.executemany('''INSERT INTO email_operativa
+            (entita_tipo, entita_id, destinatario, oggetto, corpo, stato, creata_il, scade_il)
+            VALUES (?, 1, 'family@example.invalid', 'Oggetto prova', ?, ?, CURRENT_TIMESTAMP, '2027-06-26')''', [
+            ('SleepProgram', old_body, 'inviata'),
+            ('SleepProgram', old_body, 'fallita'),
+            ('CallSonno', 'Riepilogo sintetico da conservare', 'inviata'),
+        ])
+    _run_flask(env, 'db', 'upgrade')
+    with sqlite3.connect(database_path) as connection:
+        rows = connection.execute('SELECT entita_tipo, corpo, stato, destinatario, oggetto FROM email_operativa ORDER BY id').fetchall()
+    assert len(rows) == 3
+    assert all('synthetic-link-for-migration-only' not in row[1] and 'Link riservato' in row[1] for row in rows[:2])
+    assert [row[2] for row in rows] == ['inviata', 'fallita', 'inviata']
+    assert all(row[3:] == ('family@example.invalid', 'Oggetto prova') for row in rows)
+    assert rows[2][1] == 'Riepilogo sintetico da conservare'
 
 
 def test_sleep_withdrawal_migration_preserves_submitted_declarations(tmp_path):
@@ -134,9 +173,14 @@ def test_predeploy_accepts_sleep_revision_then_course_upgrade_and_redeploy(tmp_p
         }
         _run_flask(env, 'db', 'upgrade')
         _run_flask(env, 'db', 'check')
-        assert build_patient_cutover_preflight(engine, allow_applied=True) == {
-            'status': 'cutover_gia_applicato', 'alembic_revision': LATEST_REVISION,
-        }
+        cutover = build_patient_cutover_preflight(engine, allow_applied=True)
+        assert cutover['status'] == 'cutover_gia_applicato'
+        assert cutover['alembic_revision'] == LATEST_REVISION
+        with sqlite3.connect(database_path) as connection:
+            revision = connection.execute(
+                'SELECT version_num FROM alembic_version'
+            ).fetchone()[0]
+        assert revision == LATEST_REVISION
     finally:
         engine.dispose()
 
@@ -156,6 +200,8 @@ def test_upgrade_crea_schema_vuoto_ed_e_idempotente(tmp_path):
     assert 'avvio_anticipato' in call_columns
     assert 'fase_percorso' in call_columns
     assert 'supporto_whatsapp_attivato_il' in call_columns
+    assert 'fonte_dichiarata' in call_columns
+    assert 'fonte_dichiarata' in _column_names(database_path, 'sleep_program')
     assert 'consenso_whatsapp' not in call_columns
     assert 'promemoria_whatsapp_24h_il' not in call_columns
     assert 'promemoria_whatsapp_2h_il' not in call_columns
@@ -184,16 +230,65 @@ def test_upgrade_crea_schema_vuoto_ed_e_idempotente(tmp_path):
     assert _column_nullable(database_path, 'consenso_privacy_paziente', 'persona_id') is True
     assert _column_nullable(database_path, 'consenso_privacy_paziente', 'persona_v2_id') is True
     assert _column_names(database_path, 'calendar_patient_decision') >= {
-        'persona_id',
-        'google_event_id',
-        'decision',
-        'decided_at',
-        'admin_id',
+        'persona_id', 'google_event_id', 'decision', 'decided_at', 'admin_id',
     }
-
+    assert _column_names(database_path, 'sleep_followup_call') >= {
+        'quota_kind', 'payment_link', 'replaces_call_id',
+    }
     _run_flask(env, 'db', 'upgrade')
     check = _run_flask(env, 'db', 'check')
     assert 'No new upgrade operations detected' in check.stdout + check.stderr
+
+
+def test_questionnaire_consent_migration_separates_evidence_and_preserves_downgrade(tmp_path):
+    database_path = tmp_path / 'questionnaire_consent_scope.sqlite'
+    env = _migration_env(database_path)
+    _run_flask(env, 'db', 'upgrade', 'ca4e7b1d2096')
+    with sqlite3.connect(database_path) as connection:
+        call_id = connection.execute(
+            """INSERT INTO call_sonno
+               (nome, telefono, email, eta_bambino_mesi, difficolta_principale,
+                consenso_privacy, data, ora, stato, creato_il, aggiornato_il)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            ('Genitore Prova', '0000000000', 'test@example.invalid', 8,
+             'Prova sintetica', 1, '2026-12-01', '10:00', 'Conclusa',
+             '2026-12-01 09:00:00', '2026-12-01 09:00:00'),
+        ).lastrowid
+        connection.execute(
+            """INSERT INTO questionario_sonno
+               (call_sonno_id, risposte, consenso_dati_sanitari,
+                consenso_marketing, compilato_il)
+               VALUES (?, ?, ?, ?, ?)""",
+            (call_id, '{"nome_bambino":"Bambino Prova"}', 1, 0,
+             '2026-12-02 09:00:00'),
+        )
+        connection.commit()
+
+    _run_flask(env, 'db', 'upgrade')
+    with sqlite3.connect(database_path) as connection:
+        columns = _column_names(database_path, 'questionario_sonno')
+        assert {'sleep_program_child_id', 'delete_after'} <= columns
+        assert not {'consenso_dati_sanitari', 'consenso_marketing'} & columns
+        answers, child_id, delete_after = connection.execute(
+            'SELECT risposte, sleep_program_child_id, delete_after FROM questionario_sonno'
+        ).fetchone()
+        evidence = connection.execute(
+            "SELECT snapshot_json FROM sleep_contract_record "
+            "WHERE sleep_call_id = ? AND kind = 'privacy_consent'", (call_id,),
+        ).fetchone()
+    assert json.loads(answers) == {'nome_bambino': 'Bambino Prova'}
+    assert child_id is None and delete_after is None
+    consent = json.loads(evidence[0])
+    assert consent['health_data_consent'] is True
+    assert consent['marketing_consent'] is False
+
+    _run_flask(env, 'db', 'downgrade', 'ca4e7b1d2096')
+    with sqlite3.connect(database_path) as connection:
+        answers, health_consent, marketing_consent = connection.execute(
+            'SELECT risposte, consenso_dati_sanitari, consenso_marketing FROM questionario_sonno'
+        ).fetchone()
+    assert json.loads(answers) == {'nome_bambino': 'Bambino Prova'}
+    assert (health_consent, marketing_consent) == (1, 0)
 
 
 def test_cutover_pazienti_v2_preserva_consensi_legacy_e_vincola_il_modello(tmp_path):
@@ -719,3 +814,48 @@ def test_scheduled_delivery_migration_preserves_queue_and_blocks_loss_of_meeting
     _run_flask(env, 'db', 'downgrade', 'e816c0a12001')
     assert '20' in _column_type(database_path, 'agenda_delivery', 'entity')
     _run_flask(env, 'db', 'upgrade')
+
+
+def test_sleep_metric_coverage_migration_adds_nullable_sections_without_new_tables(tmp_path):
+    database_path = tmp_path / 'sleep_metric_coverage.sqlite'
+    env = _migration_env(database_path)
+    _run_flask(env, 'db', 'upgrade')
+    with sqlite3.connect(database_path) as connection:
+        columns = {row[1]: row for row in connection.execute('PRAGMA table_info(sleep_diary_day)')}
+        revision = connection.execute('SELECT version_num FROM alembic_version').fetchone()[0]
+        table_names = {
+            row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+        admin_columns = {row[1] for row in connection.execute('PRAGMA table_info(admin)')}
+    assert revision == LATEST_REVISION
+    assert {'nap_completeness', 'night_completeness', 'feeding_completeness'} <= columns.keys()
+    assert all(columns[name][3] == 0 for name in (
+        'nap_completeness', 'night_completeness', 'feeding_completeness',
+    ))
+    assert 'sleep_diary_day' in table_names
+    assert {'sleep_alert_preferences', 'sleep_alerts_read'} <= admin_columns
+
+
+def test_participant_retention_marker_blocks_loss_on_downgrade(tmp_path):
+    database_path = tmp_path / 'participant_retention.sqlite'
+    env = _migration_env(database_path)
+    _run_flask(env, 'db', 'upgrade')
+    _run_flask(env, 'db', 'downgrade', 'a1d3f5b7c902')
+    _run_flask(env, 'db', 'upgrade')
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            "INSERT INTO sleep_program (id, created_at, updated_at) VALUES (1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        )
+        connection.execute("INSERT INTO persona (id, nome, stato) VALUES (1, 'Bambino sintetico', 'attiva')")
+        connection.execute(
+            "INSERT INTO sleep_program_child (id, sleep_program_id, child_persona_id, created_at, content_purged_at) "
+            "VALUES (1, 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        )
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        _run_flask(env, 'db', 'downgrade', 'a1d3f5b7c902')
+    assert 'Downgrade non sicuro' in error.value.stderr
+    assert 'content_purged_at' in _column_names(database_path, 'sleep_program_child')
+    with sqlite3.connect(database_path) as connection:
+        assert connection.execute("SELECT content_purged_at FROM sleep_program_child").fetchone()[0]

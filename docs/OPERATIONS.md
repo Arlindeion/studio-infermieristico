@@ -1026,7 +1026,7 @@ condiviso, per esempio Redis, e ripetere i test di concorrenza.
 | `GOOGLE_CALENDAR_ID` | Calendario operativo sincronizzato con Arzamed | Sì |
 | `GOOGLE_ANALYTICS_ID` | ID GA4 | No |
 | `PUBLIC_BASE_URL` | Origine HTTPS canonica del sito pubblico | No |
-| `SONNO_CALL_URL` | Link opzionale della videochiamata inserito nelle conferme | Potenzialmente |
+| `SONNO_CALL_URL` | Link predefinito legacy per le call di follow-up; non usato per le call gratuite, che generano un Meet per appuntamento | Potenzialmente |
 | `PAYPAL_LINK_SONNO_MIRATA` | Legacy inattivo: non configurare per il lancio, D-123 | Potenzialmente |
 | `PAYPAL_LINK_SONNO_PERCORSO` | Legacy inattivo: non configurare per il lancio, D-123 | Potenzialmente |
 | `PAYPAL_LINK_SONNO_AFFIANCAMENTO` | Legacy inattivo: non configurare per il lancio, D-123 | Potenzialmente |
@@ -1152,7 +1152,7 @@ Prima dell'apertura pubblica la produzione richiede inoltre:
 | `GOOGLE_SERVICE_ACCOUNT_FILE` | `/etc/secrets/google-calendar-service-account.json` |
 | `PUBLIC_BASE_URL` | origine HTTPS definitiva, senza percorso, per esempio `https://scstudioinfermieristico.it` |
 | `GOOGLE_ANALYTICS_ID` | facoltativo finché informativa, consenso e GA4 non sono validati |
-| `SONNO_CALL_URL` | facoltativo finché il collegamento non è definitivo |
+| `SONNO_CALL_URL` | facoltativo; resta solo per i follow-up, mentre ogni call gratuita riceve un Meet distinto generato da Calendar |
 | `PAYPAL_LINK_SONNO_MIRATA` / `PAYPAL_LINK_SONNO_PERCORSO` / `PAYPAL_LINK_SONNO_AFFIANCAMENTO` | legacy inattivi; PayPal sospeso fino a nuovo ordine, non configurare per il lancio (D-123) |
 | `BONIFICO_INTESTATARIO` / `BONIFICO_IBAN` | facoltativi; configurarli nel secret manager per rendere disponibile il bonifico nella proposta privata |
 
