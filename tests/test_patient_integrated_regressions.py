@@ -412,6 +412,10 @@ def _create_a4_schema(engine, *, with_patient=False, revision=PAZ_A4_ALEMBIC_REV
             connection.exec_driver_sql(
                 "ALTER TABLE sleep_program_child ADD COLUMN content_purged_at TIMESTAMP"
             )
+        if revision == "c3a9e5d7f102":
+            connection.exec_driver_sql(
+                "ALTER TABLE appuntamento ADD COLUMN modalita VARCHAR(20) NOT NULL DEFAULT 'studio'"
+            )
         if revision == "d41f9b7a2c6e":
             connection.exec_driver_sql(
                 "CREATE TABLE questionario_sonno "
