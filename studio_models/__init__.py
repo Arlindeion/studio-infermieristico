@@ -57,6 +57,7 @@ __all__ = [
     'SleepDiaryArchive',
     'SleepDiaryDay',
     'SleepDiaryDraft',
+    'SleepSetupDraft',
     'SleepDiaryNap',
     'SleepDiaryNightEvent',
     'SleepFollowupGoal',
@@ -116,5 +117,5 @@ __all__ = [
 from .sleep_diary import (
     SleepDiary, SleepDiaryArchive, SleepDiaryDay, SleepDiaryDraft, SleepDiaryNap, SleepDiaryNightEvent, SleepFamilyAccess, SleepDiaryPreset, SleepDiaryPhase, SleepDiaryRevision, SleepFollowupCall, SleepFollowupGoal, SleepProgram,
     SleepProgramChild, SleepProgramDocument,
-    SleepProgramTransaction, SleepProgramChange,
+    SleepProgramTransaction, SleepProgramChange, SleepSetupDraft,
 )
