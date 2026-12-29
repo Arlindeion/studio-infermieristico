@@ -1200,7 +1200,7 @@ def test_admin_alert_preferences_read_state_and_affiancamento_call_quota(app_con
     })
 
     page = client.get(f'/admin/sonno/percorso/{program.id}/follow-up')
-    assert 'Quota inclusa nel percorso: 5 call' in page.text
+    assert 'Quota inclusa nel percorso: 3 call' in page.text
     dashboard = client.get('/admin/sonno')
     assert 'Diario al giorno 60' in dashboard.text
     alert_key = re.search(r'name="alert_key" value="(deadline:[^"]+)"', dashboard.text).group(1)
@@ -1501,7 +1501,7 @@ def test_program_admin_and_followup_quota_use_effective_upgrade_terms(app_contex
 
     assert 'value="affiancamento" selected' in detail.text
     assert '350,00 €' in detail.text
-    assert 'Quota inclusa nel percorso: 5 call' in followup.text
+    assert 'Quota inclusa nel percorso: 3 call' in followup.text
 
 
 def test_sleep_admin_pages_share_admin_assets_and_single_actions_script(app_context):

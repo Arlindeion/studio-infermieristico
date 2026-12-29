@@ -14303,7 +14303,7 @@ def sleep_followup_prep_admin(program_id):
     self_assessment_catalog = dict(QUESTION_BY_ID)
     sleep_diary_presets = SleepDiaryPreset.query.order_by(SleepDiaryPreset.name.asc()).all()
     effective_formula, _effective_amount = effective_sleep_program_terms(program, period_end)
-    call_quota = {'mirata': 1, 'percorso': 3, 'affiancamento': 5}.get(effective_formula)
+    call_quota = {'mirata': 1, 'percorso': 3, 'affiancamento': 3}.get(effective_formula)
     for participant in program.children:
         sleep_phase_drafts[participant.id] = SleepDiaryPhase.query.filter_by(
             program_child_id=participant.id, status='draft',
@@ -14715,7 +14715,7 @@ def sleep_followup_call_admin(program_id, participant_id):
         if program.status != 'active':
             flash('Puoi programmare un follow-up solo per un percorso attivo.', 'error')
             return redirect(url_for('sleep_followup_prep_admin', program_id=program_id, days=period_days))
-        limits = {'mirata': 1, 'percorso': 3, 'affiancamento': 5}
+        limits = {'mirata': 1, 'percorso': 3, 'affiancamento': 3}
         effective_formula, _effective_amount = effective_sleep_program_terms(program, local_today())
         included_limit = limits.get(effective_formula)
         if included_limit is None and quota_kind == 'included':
