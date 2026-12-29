@@ -1,5 +1,13 @@
 # Roadmap di sviluppo e pubblicazione
 
+## Deploy in produzione di `787c96b` · 28 dicembre 2026
+
+Il committente ha autorizzato il deploy di `787c96b` e le relative migrazioni, accettando che i controlli in produzione su admin, notifiche, Calendar e pagamenti restassero aperti. Il [deploy Render](https://dashboard.render.com/web/srv-da5df23m8hqs73ca61eg/deploys/dep-dcp93ami0phs73c84hl0) è riuscito. Il pre-deploy ha completato l’upgrade fino a `c3a9e5d7f102` e `db check` ha confermato che non ci sono operazioni di upgrade mancanti. I paragrafi seguenti descrivono lo stato precedente a questo rilascio.
+
+Prima del deploy è stato verificato un punto di ripristino Render alle 17:29:59 italiane, con una finestra di tre giorni. La prova su PostgreSQL sintetico ha verificato il ripristino, l’upgrade e la risposta delle pagine pubbliche di `8824910` sullo schema migrato. Nessun ripristino del database operativo è stato avviato.
+
+Sul dominio pubblico `/healthz` risponde `{"status":"ok"}`. Verificati in lettura gli orari dello studio e le FAQ, i nuovi testi della consulenza sonno, le istruzioni nel catalogo corsi e nell’Open Day, i manichini con feedback nel BLSD, le quote nella scheda Disostruzione e la durata di un’ora dei laboratori per l’infanzia e di svezzamento. I controlli operativi rimasti aperti sono da completare separatamente.
+
 ## Dashboard Sonno — 26 dicembre 2026
 
 Il lavoro locale della Dashboard Sonno è documentato nella [roadmap dedicata](DASHBOARD_SONNO_ROADMAP.md), con le regressioni di accesso, vita del diario, conservazione, flussi admin e preflight. La chiusura tecnica dei punti non equivale a un rilascio: restano le verifiche di ambiente esplicitate nella roadmap dedicata. Nessun deploy o intervento sul dominio pubblico.

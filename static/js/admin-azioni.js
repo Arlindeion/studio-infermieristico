@@ -37,7 +37,6 @@ document.addEventListener('DOMContentLoaded', function() {
             eventi: '#admin-eventi',
             prenotazioni: '#admin-prenotazioni',
             'archivio-corsi': '#admin-archivio-corsi',
-            'call-sonno': '#admin-call-sonno',
         };
         const pannelliPerHash = {
             ...Object.fromEntries(Object.entries(hashPerPannello).map(([panel, hash]) => [hash, panel])),

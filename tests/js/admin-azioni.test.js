@@ -80,7 +80,7 @@ test('registra una sola volta i collegamenti rapidi tra sezioni admin', () => {
 
 test('mantiene tutti i collegamenti admin e gli alias storici', () => {
     const names = ['agenda', 'richieste', 'corsi', 'nuovo-corso', 'aziende', 'pazienti',
-        'attivita', 'errori', 'impostazioni', 'eventi', 'prenotazioni', 'archivio-corsi', 'call-sonno'];
+        'attivita', 'errori', 'impostazioni', 'eventi', 'prenotazioni', 'archivio-corsi'];
     const cases = names.map(name => [`#admin-${name}`, name]);
     cases.push(['#admin-persone', 'pazienti'], ['#admin-percorsi-accompagnamento', 'corsi']);
     for (const [hash, expectedPanel] of cases) {

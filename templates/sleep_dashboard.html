@@ -1,7 +1,16 @@
 {% extends "admin_layout.html" %}
 {% block titolo %}Dashboard Sonno | S.C. Studio Infermieristico{% endblock %}
 {% block admin_contenuto %}
-<section class="admin-page-header"><div><p class="admin-eyebrow">Area riservata</p><h1>Dashboard Sonno</h1><p>Gestione dei percorsi e dei diari individuali.</p></div><div class="admin-inline-actions"><a class="btn-azione" href="{{ url_for('sleep_economy_admin') }}">Economia e statistiche</a><a class="btn-azione verde" href="{{ url_for('sleep_program_create_admin') }}">Crea percorso</a></div></section>
+<section class="admin-page-header">
+  <div><p class="admin-eyebrow">Area riservata</p><h1>Dashboard Sonno</h1><p>Gestione delle consulenze, dei percorsi e dei diari individuali.</p></div>
+  <div class="admin-inline-actions">
+    <a class="btn-azione" href="{{ url_for('sleep_calls_admin') }}">Call e offerte{% if pending_calls %} · {{ pending_calls }} in attesa{% endif %}</a>
+    <a class="btn-azione" href="{{ url_for('sleep_withdrawal.admin') }}">Recessi sonno</a>
+    <a class="btn-azione" href="{{ url_for('sleep_economy_admin') }}">Economia e statistiche</a>
+    <a class="btn-azione verde" href="{{ url_for('sleep_program_create_admin', origin='manual') }}">Nuovo percorso extra sito</a>
+    <a class="btn-azione blu" href="{{ url_for('sleep_program_create_admin', origin='call') }}">Collega una call svolta</a>
+  </div>
+</section>
 <section class="admin-surface sleep-alert-settings" aria-labelledby="sleep-alert-settings-title">
   <h2 id="sleep-alert-settings-title">Avvisi e preferenze</h2>
   <form method="post" action="{{ url_for('sleep_dashboard_alerts_admin') }}">
@@ -21,7 +30,4 @@
 {% if program.status == 'active' and program.diary_enabled %}<form method="post" action="{{ url_for('sleep_program_issue_link_admin', program_id=program.id) }}" data-confirm="Generare un nuovo link? Il link condiviso precedente verrà sostituito."><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="btn-azione blu" type="submit">{% if program.family_access and not program.family_access.revoked_at %}Ruota link{% else %}Genera link famiglia{% endif %}</button></form>{% if program.family_access and not program.family_access.revoked_at %}<form method="post" action="{{ url_for('sleep_program_revoke_link_admin', program_id=program.id) }}" data-confirm="Revocare subito il link condiviso?"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="btn-azione rosso" type="submit">Revoca link</button></form>{% endif %}{% endif %}
 </div></td></tr>{% endfor %}
 </tbody></table></div>{% else %}<p>Non ci sono ancora percorsi registrati.</p>{% endif %}</section>
-<section class="admin-surface" aria-labelledby="sleep-paid-calls-title"><h2 id="sleep-paid-calls-title">Call pagate da collegare</h2><p>Seleziona i bambini per creare il percorso collegato alla call. Il collegamento è idempotente: una call non crea due percorsi.</p>
-{% if paid_calls %}<div class="sleep-paid-call-list">{% for call in paid_calls %}<article class="sleep-paid-call"><div><strong>{{ call.nome }}</strong><span>{{ call.data }} · {{ call.formula_scelta }} · {% if call.persona_v2 %}referente collegato{% else %}referente da collegare all’anagrafica{% endif %}</span></div>
-{% if call.persona_v2 %}<form method="post" action="{{ url_for('sleep_program_link_call_admin', call_id=call.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><label>Bambini<select name="child_persona_ids" multiple required size="3">{% for person in people %}<option value="{{ person.id }}">{{ person.nome_completo }}</option>{% endfor %}</select></label>{% if call.questionario %}<label>Bambino a cui si riferisce il questionario<select name="questionnaire_child_persona_id" required><option value="">Seleziona il bambino</option>{% for person in people %}<option value="{{ person.id }}">{{ person.nome_completo }}</option>{% endfor %}</select></label><small>La selezione collega le risposte alla scadenza individuale del bambino.</small>{% endif %}<label><input type="checkbox" name="diary_enabled"> Attiva subito i diari</label>{% include '_sleep_diary_question_choices.html' %}<button class="btn-azione verde" type="submit">Crea percorso collegato</button></form>{% endif %}</article>{% endfor %}</div>{% else %}<p>Non ci sono call pagate da collegare.</p>{% endif %}</section>
 {% endblock %}

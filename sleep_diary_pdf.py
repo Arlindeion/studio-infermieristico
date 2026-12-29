@@ -14,7 +14,7 @@ from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, KeepTogether
 from sleep_diary_questions import (
     NAP_EXPERIENCES, NAP_HELPFUL_METHODS, QUESTION_BY_ID,
-    SPECIAL_EVENTS, read_custom_questions,
+    SPECIAL_EVENTS, read_custom_questions, display_assessment_answer,
 )
 
 
@@ -245,7 +245,7 @@ def build_sleep_diary_pdf(participant, *, generated_at=None):
                 question = question_catalog.get(question_id)
                 if question and isinstance(answer, str) and answer:
                     story.append(Paragraph(
-                        f'<b>{_safe_text(question["label"])}:</b> {_safe_text(answer)}',
+                        f'<b>{_safe_text(question["label"])}:</b> {_safe_text(display_assessment_answer(answer))}',
                         body_style,
                     ))
     document.build(story, onFirstPage=_draw_page_number, onLaterPages=_draw_page_number)

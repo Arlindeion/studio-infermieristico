@@ -515,3 +515,7 @@ La pagina del corso riprende il tono diretto della homepage: frasi semplici, dom
 La recensione singola è stata sostituita localmente con sei estratti anonimi dal questionario, selezionati tra le risposte che autorizzano l’uso della testimonianza. La sezione consente navigazione manuale e rotazione automatica con pausa; sospende il cambio mentre è in uso e non parte con la preferenza di movimento ridotto.
 
 La presentazione delle collaborazioni è stata aggiornata per descrivere in modo concreto l’incontro con Piccola Libreria Origami e il reparto infanzia di Farmacia Russo, mantenendo l’incontro aggiuntivo presso la farmacia.
+
+## Domande del diario sonno · 28 dicembre 2026
+
+Il PDF «Diario del Sonno - Consulenza personalizzata» fornito dal committente è la fonte delle opzioni iniziali del selettore: giornata (normale, intensa, tranquilla, nido/nonni, dentizione, malattia, altro), attività prima della nanna (bagnetto, pigiamino, massaggio, poppata/biberon, libro, coccole, luci basse, suoni), modalità di addormentamento (seno, biberon, ciuccio, braccio, dondolato, accarezzato, genitore accanto, lettino/culla, lettone) e qualità della notte (bene, faticosa). Il testo e le opzioni effettive sono in `sleep_diary_questions.py`; la [specifica](DASHBOARD_SONNO.md#4-dashboard-sonno) documenta la selezione per percorso. Il PDF sorgente resta fuori dal repository.

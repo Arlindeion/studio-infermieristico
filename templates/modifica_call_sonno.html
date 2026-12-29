@@ -14,7 +14,7 @@
             <div class="form-gruppo"><label for="ora">Ora *</label><select id="ora" name="ora" required>{% for orario in orari_call %}<option value="{{ orario }}" {% if call.ora == orario %}selected{% endif %}>{{ orario }}</option>{% endfor %}</select></div>
         </div>
         <button class="btn" type="submit">Salva e invia conferma</button>
-        <a class="btn-azione blu" href="{{ url_for('admin') }}#admin-call-sonno">Annulla</a>
+        <a class="btn-azione blu" href="{{ url_for('sleep_calls_admin') }}">Annulla</a>
     </form>
 </section>
 {% endblock %}

@@ -1,0 +1,51 @@
+{% extends "admin_layout.html" %}
+{% block titolo %}Call e offerte | Dashboard Sonno{% endblock %}
+{% block admin_contenuto %}
+<section class="admin-page-header">
+    <div>
+        <p class="admin-eyebrow">Dashboard Sonno</p>
+        <h1>Call e offerte</h1>
+        <p>Gestisci le richieste di call e consulta lo storico delle pratiche.</p>
+    </div>
+    <a class="btn-azione" href="{{ url_for('sleep_dashboard') }}">Torna alla Dashboard Sonno</a>
+</section>
+{% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}<div class="admin-flash-stack" role="status">{% for category, message in messages %}<p class="admin-flash admin-flash-{{ category }}">{{ message }}</p>{% endfor %}</div>{% endif %}
+{% endwith %}
+<section class="admin-surface" aria-labelledby="sleep-calls-heading">
+    <div class="admin-section-heading">
+        <h2 id="sleep-calls-heading">Call sul sonno</h2>
+        <span class="admin-total">{{ call_sonno|length }} richieste</span>
+    </div>
+    <p class="filtro-descrizione">Le nuove richieste bloccano subito lo slot. Conferma l’orario scelto oppure, dopo l’accordo telefonico, modificalo: il nuovo orario sarà già considerato accettato.</p>
+
+    {% if call_sonno %}
+    <div class="admin-table-wrap">
+        <table class="tabella-admin">
+            <thead><tr><th>Famiglia</th><th>Richiesta</th><th>Quando</th><th>Stato</th><th>Azioni</th></tr></thead>
+            <tbody>
+            {% for call in call_sonno %}
+            <tr class="stato-{{ call.stato|lower|replace(' ', '-') }}">
+                <td><a class="admin-primary" href="{{ url_for('dettaglio_admin', tipo='CallSonno', entita_id=call.id) }}"><strong>{{ call.nome }}</strong></a><span class="admin-secondary">{{ call.telefono }}</span><span class="admin-secondary">{{ call.email }}</span></td>
+                <td><strong class="admin-primary">{{ call.difficolta_altro or call.difficolta_principale }}</strong>{% if call.obiettivo_call %}<span class="admin-secondary">{{ call.obiettivo_call }}</span>{% endif %}</td>
+                <td><strong class="admin-primary">{{ call.data }}</strong><span class="admin-secondary">ore {{ call.ora }} · call 20 min · blocco 30 min</span></td>
+                <td><span class="badge">{{ call.stato }}</span>{% if call.stato_pagamento != 'Non avviato' %}<span class="admin-secondary">Pagamento: {{ call.stato_pagamento|lower }}</span>{% endif %}{% if call.questionario %}<span class="admin-secondary">Questionario compilato</span>{% elif call.questionario_inviato_il %}<span class="admin-secondary">Questionario inviato</span>{% endif %}</td>
+                <td class="azioni admin-call-actions">
+                    {% if call.questionario %}<a class="btn-azione blu" href="{{ url_for('visualizza_questionario_sonno_admin', id=call.id) }}">Leggi questionario</a>{% endif %}
+                    {% if call.stato == 'In attesa' %}
+                    <form method="post" action="{{ url_for('conferma_call_sonno_admin', id=call.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="btn-azione verde" type="submit">Conferma</button></form>
+                    {% endif %}
+                    {% if call.stato not in ['Annullata', 'Conclusa'] %}<a class="btn-azione blu" href="{{ url_for('modifica_call_sonno_admin', id=call.id) }}">Modifica dopo accordo</a>{% endif %}
+                    {% if call.stato not in ['Annullata', 'Conclusa'] %}
+                    <form method="post" action="{{ url_for('annulla_call_sonno_admin', id=call.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="btn-azione rosso" type="submit">Annulla</button></form>
+                    {% endif %}
+                    <a class="btn-azione blu" href="{{ url_for('dettaglio_admin', tipo='CallSonno', entita_id=call.id) }}">Apri pratica e offerta</a>
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}<p class="nota nota-lg">Nessuna call sul sonno ricevuta.</p>{% endif %}
+</section>
+{% endblock %}

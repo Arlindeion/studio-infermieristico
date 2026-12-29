@@ -26,11 +26,43 @@ def test_admin_keeps_template_contract(client, app, view):
     assert context['vista_agenda'] == view
     assert context['agenda_per_giorno'] == {}
     assert context['eventi_oggi_count'] == 0
-    assert context['call_sonno_in_attesa_count'] == context['funnel_sonno']['in_attesa']
+    assert 'call_sonno' not in context
     assert 'metriche_pazienti' in context
     assert 'appuntamenti' in context
     assert 'panoramica_corsi' in context
     assert 'corsi_settimana_count' in context
+
+
+def test_sleep_dashboard_links_calls_and_withdrawals_without_duplicate_admin_panel(client, app):
+    _login_admin(client)
+    sample = {'telefono': '0000000000', 'email': 'test@example.invalid',
+              'eta_bambino_mesi': 8, 'difficolta_principale': 'Risvegli',
+              'data': '2099-01-05', 'ora': '10:00'}
+    pending = module.CallSonno(nome='Call sintetica aperta', stato='In attesa', **sample)
+    archived = module.CallSonno(nome='Call sintetica storica', stato='Conclusa',
+                               archiviata_il=module.utc_now(), **sample)
+    module.db.session.add_all([pending, archived])
+    module.db.session.commit()
+
+    with patch.object(module, '_agenda_operativa', return_value=[]):
+        admin_page = client.get('/admin')
+    assert admin_page.status_code == 200
+    assert 'data-admin-panel="call-sonno"' not in admin_page.text
+    assert 'Archivio sonno' not in admin_page.text
+    assert 'href="/admin/sonno/recessi"' not in admin_page.text
+    assert 'data-legacy-sleep-calls-url="/admin/sonno/call"' in admin_page.text
+
+    dashboard = client.get('/admin/sonno')
+    assert dashboard.status_code == 200
+    assert 'href="/admin/sonno/call">Call e offerte · 1 in attesa' in dashboard.text
+    assert 'href="/admin/sonno/recessi">Recessi sonno' in dashboard.text
+
+    calls = client.get('/admin/sonno/call')
+    assert calls.status_code == 200
+    assert 'Call sintetica aperta' in calls.text
+    assert 'Call sintetica storica' in calls.text
+    assert f'/admin/call-sonno/{pending.id}/conferma' in calls.text
+    assert 'Torna alla Dashboard Sonno' in calls.text
 
 
 @pytest.mark.parametrize("course_count", [1, 10, 40])

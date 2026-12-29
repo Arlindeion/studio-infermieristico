@@ -4,7 +4,11 @@
 {% block admin_contenuto %}
 <div class="pagina-interna admin-page admin-detail-page">
     <div class="admin-detail-topbar">
+        {% if tipo == 'CallSonno' %}
+        <a class="admin-back" href="{{ url_for('sleep_calls_admin') }}">← Torna a Call e offerte</a>
+        {% else %}
         <a class="admin-back" href="{{ url_for('admin') }}">← Torna all’agenda</a>
+        {% endif %}
         <span class="admin-kicker">{{ tipo }}</span>
     </div>
 

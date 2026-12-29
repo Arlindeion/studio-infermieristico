@@ -31,7 +31,23 @@ SELF_ASSESSMENT_QUESTIONS = (
     {
         'id': 'day_context', 'group': 'Giornata',
         'label': 'Com’è stata la giornata?', 'type': 'choice',
-        'options': ('Simile al solito', 'Tranquilla', 'Intensa', 'Nido o con altri caregiver', 'Diversa dal solito'),
+        'options': ('Simile al solito', 'Tranquilla', 'Intensa', 'Nido o con altri caregiver', 'Diversa dal solito',
+                    'Dentizione', 'Malattia', 'Altro'),
+    },
+    {
+        'id': 'night_quality', 'group': 'Notte', 'label': 'Com’è andata la notte?',
+        'type': 'choice', 'options': ('Bene', 'Faticosa'),
+    },
+    {
+        'id': 'bedtime_actions', 'group': 'Routine serale e addormentamento',
+        'label': 'Cosa avete fatto prima della nanna?', 'type': 'choice',
+        'options': ('Bagnetto', 'Pigiamino', 'Massaggio', 'Poppata/biberon', 'Libro', 'Coccole', 'Luci basse', 'Suoni'),
+    },
+    {
+        'id': 'settling_methods', 'group': 'Routine serale e addormentamento',
+        'label': 'Come si è addormentato/a?', 'type': 'choice',
+        'options': ('Seno', 'Biberon', 'Ciuccio', 'Braccio', 'Dondolato', 'Accarezzato',
+                    'Genitore accanto', 'Lettino/culla', 'Lettone'),
     },
     {
         'id': 'bedtime_routine', 'group': 'Routine serale e addormentamento',
@@ -126,6 +142,19 @@ SELF_ASSESSMENT_QUESTIONS = (
 
 QUESTION_BY_ID = {question['id']: question for question in SELF_ASSESSMENT_QUESTIONS}
 
+DIARY_QUESTION_SECTIONS = (
+    ('autovalutazione', 'Autovalutazione'),
+    ('percorso', 'Domande specifiche del percorso'),
+    ('giornata', 'Giornata'),
+    ('notte', 'Notte'),
+    ('osservazioni', 'Osservazioni e progressi'),
+    ('routine', 'Routine serale e addormentamento'),
+)
+SECTION_BY_KEY = dict(DIARY_QUESTION_SECTIONS)
+CREATION_CHOICE_OPTIONS = {
+    'day_context': ('Normale', 'Intensa', 'Tranquilla', 'Nido/nonni', 'Dentizione', 'Malattia', 'Altro'),
+}
+
 # Composites remain defined in code, as requested; they are not an editable
 # question catalogue. Common questions are merged by stable id when models are
 # combined, so a night prompt can never be rendered twice.
@@ -191,7 +220,7 @@ def combine_question_ids(*groups):
     return tuple(result)
 
 
-def build_custom_questions(raw_text, participant_id):
+def build_custom_questions(raw_text, participant_id, group='Domande scritte per questo diario'):
     """Create bounded, free-response prompts for one child-specific diary."""
     if not isinstance(raw_text, str) or not raw_text.strip():
         return ()
@@ -204,12 +233,52 @@ def build_custom_questions(raw_text, participant_id):
     if len(normalized) != len(set(normalized)):
         raise ValueError('Rimuovi le domande personalizzate duplicate.')
     return tuple({
-        'id': f'custom_{participant_id}_{hashlib.sha256(label.casefold().encode("utf-8")).hexdigest()[:12]}',
-        'group': 'Domande scritte per questo diario',
+        'id': f'custom_{participant_id}_{hashlib.sha256(((group if group != "Domande scritte per questo diario" else "") + label.casefold()).encode("utf-8")).hexdigest()[:12]}',
+        'group': group,
         'label': label,
         'type': 'text',
         'max_length': 1000,
     } for label in labels)
+
+
+def build_creation_questions(form, participant_id):
+    """Store section prompts and choice options in the existing child config JSON."""
+    questions = list(build_section_custom_questions(
+        form, participant_id, legacy_group='Domande specifiche del percorso',
+    ))
+    selected = set(form.getlist('self_assessment_question_ids'))
+    for question in SELF_ASSESSMENT_QUESTIONS:
+        if question['id'] not in selected or question['type'] != 'choice':
+            continue
+        question_id = question['id']
+        available_options = CREATION_CHOICE_OPTIONS.get(question_id, question['options'])
+        chosen = (form.getlist(f'choice_option_{question_id}')
+                  if form.get(f'choice_config_{question_id}') == '1'
+                  else list(available_options))
+        extra = [line.strip() for line in form.get(f'choice_extra_{question_id}', '').splitlines() if line.strip()]
+        if any(option not in (*question['options'], *available_options) for option in chosen):
+            raise ValueError('Controlla le risposte selezionate per il diario.')
+        options = list(dict.fromkeys(chosen + extra))
+        if not options or len(options) > 20 or any(len(option) > 100 for option in options):
+            raise ValueError(f'La domanda «{question["label"]}» richiede da 1 a 20 risposte, massimo 100 caratteri ciascuna.')
+        if len({option.casefold() for option in options}) != len(options):
+            raise ValueError(f'Rimuovi le risposte duplicate per «{question["label"]}».')
+        questions.append({
+            'id': question_id, 'group': question['group'], 'label': question['label'],
+            'type': 'multi_choice', 'options': options,
+        })
+    return tuple(questions)
+
+
+def build_section_custom_questions(form, participant_id, *, legacy_group='Domande scritte per questo diario'):
+    questions = list(build_custom_questions(
+        form.get('custom_question_text', ''), participant_id, legacy_group,
+    ))
+    for key, group in DIARY_QUESTION_SECTIONS:
+        questions.extend(build_custom_questions(form.get(f'custom_{key}', ''), participant_id, group))
+    if len(questions) > 60:
+        raise ValueError('Puoi aggiungere al massimo 60 domande aperte, 10 per sezione.')
+    return tuple(questions)
 
 
 def read_custom_questions(raw_value):
@@ -226,13 +295,40 @@ def read_custom_questions(raw_value):
             continue
         question_id = question.get('id')
         label = question.get('label')
-        if (isinstance(question_id, str) and question_id.startswith('custom_')
+        if (isinstance(question_id, str) and question_id in QUESTION_BY_ID
+                and QUESTION_BY_ID[question_id]['type'] == 'choice'
+                and question.get('type') == 'multi_choice'
+                and isinstance(question.get('options'), list)
+                and 0 < len(question['options']) <= 20
+                and all(isinstance(option, str) and 0 < len(option) <= 100 for option in question['options'])):
+            valid.append({
+                'id': question_id, 'group': QUESTION_BY_ID[question_id]['group'],
+                'label': QUESTION_BY_ID[question_id]['label'],
+                'type': 'multi_choice', 'options': tuple(question['options']),
+            })
+        elif (isinstance(question_id, str) and question_id.startswith('custom_')
                 and isinstance(label, str) and label.strip()):
             valid.append({
-                'id': question_id, 'group': 'Domande scritte per questo diario',
+                'id': question_id, 'group': question.get('group') if question.get('group') in SECTION_BY_KEY.values() else 'Domande scritte per questo diario',
                 'label': label.strip()[:200], 'type': 'text', 'max_length': 1000,
             })
     return tuple(valid)
+
+
+def selected_choice_values(raw_value):
+    """Accept current multiple answers and legacy single-choice values."""
+    if not isinstance(raw_value, str) or not raw_value:
+        return ()
+    try:
+        values = json.loads(raw_value)
+    except ValueError:
+        return (raw_value,)
+    return tuple(value for value in values if isinstance(value, str)) if isinstance(values, list) else (raw_value,)
+
+
+def display_assessment_answer(raw_value):
+    values = selected_choice_values(raw_value)
+    return ' · '.join(values) if values else raw_value
 
 SPECIAL_EVENTS = {
     'malessere': 'Malessere',

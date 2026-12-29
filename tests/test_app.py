@@ -5332,6 +5332,8 @@ def test_spostamento_aggiorna_evento_esistente(client, google_calendar_scrittura
     mock_servizio = google_calendar_scrittura_finto
     original_date = _prossimo_giorno_non_festivo(1)
     new_date = original_date + app_module.timedelta(days=1)
+    while app_module.is_festivo(new_date):
+        new_date += app_module.timedelta(days=1)
 
     with flask_app.app_context():
         appt = Appuntamento(nome='Mario Rossi', telefono='333', email='m@example.com',
@@ -7221,6 +7223,8 @@ def test_spostamento_rifiuta_slot_gia_occupato(client, google_calendar_scrittura
     mock_servizio = google_calendar_scrittura_finto
     original_date = _prossimo_giorno_non_festivo(1)
     occupied_date = original_date + app_module.timedelta(days=1)
+    while app_module.is_festivo(occupied_date):
+        occupied_date += app_module.timedelta(days=1)
 
     with flask_app.app_context():
         appt = Appuntamento(nome='Mario Rossi', telefono='333', email='m@example.com',

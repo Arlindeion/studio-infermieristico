@@ -76,13 +76,20 @@ Gli otto modelli standard sono componibili e le domande comuni vengono accorpate
 
 ## 4. Dashboard Sonno
 
-Accesso da `/admin`, con riepilogo delle urgenze operative, notifiche e scadenze. Area autonoma proposta in `/admin/sonno`. Riutilizzare le schede e i servizi già disponibili.
+La Dashboard Sonno si apre dalla navigazione di `/admin` e raccoglie le viste dedicate alla consulenza del sonno. «Call e offerte» (`/admin/sonno/call`) riunisce le richieste da gestire e lo storico delle call. Sostituisce la voce «Archivio sonno» della navigazione generale, che conteneva quella stessa lista. I PDF dei diari e le operazioni di conservazione sono disponibili nelle schede dei percorsi.
+
+Nel modulo «Nuovo percorso», la ricerca per nome e cognome carica solo i risultati tra le anagrafiche attive. Si può scegliere un referente e aggiungere più bambini. Le selezioni restano visibili mentre si fanno altre ricerche. «Nuovo paziente» crea l’anagrafica dalla stessa pagina e la rende subito selezionabile.
+
+Dalla dashboard Selene sceglie «Nuovo percorso extra sito» oppure «Collega una call svolta». Nel secondo caso seleziona una call conclusa, con referente anagrafico collegato e ancora senza percorso; l’eventuale acquisto sul sito conserva formula e importo confermati. Una call conclusa senza pagamento sul sito può essere associata a un percorso gestito manualmente, con formula, importo e scadenza inseriti da Selene, purché non abbia un’offerta online ancora valida. La call sorgente resta collegata senza creare un acquisto online fittizio. Per entrambi gli ingressi, dopo i dati del percorso il pulsante «Seleziona le domande del diario» porta al selettore.
+
+Il selettore presenta, nell’ordine, Autovalutazione, Domande specifiche del percorso, Giornata, Notte, Osservazioni e progressi, Routine serale e addormentamento. Ogni sezione contiene le domande standard attivabili e un campo per aggiungere domande aperte. Le domande a scelta espongono le risposte cliccando il titolo; Selene può includere o escludere singole risposte e aggiungerne di nuove. La famiglia può scegliere più caselle per domanda. Le scelte sono memorizzate nella configurazione del singolo bambino, riprese nelle fasi successive e conservate nei PDF amministrativi. Il PDF «Diario del Sonno - Consulenza personalizzata» fornito dal committente il 28 dicembre 2026 è la fonte delle opzioni iniziali per giornata, routine serale, addormentamento e qualità della notte. Gli orari, i riposini e i risvegli rimangono i campi strutturati del diario quotidiano.
 
 | Vista | Operazioni principali |
 |---|---|
 | Panoramica | Call imminenti, questionari ricevuti, diari aggiornati, follow-up da preparare, scadenze |
 | Call conoscitive | Agenda, esito, proposta da preparare, servizio non indicato o famiglia non interessata |
 | Proposte e pagamenti | Inviata, in attesa di decisione, scaduta, accettata, pagamento confermato, percorso acquistato. Rigenerazione e motivazione facoltativa |
+| Recessi | Registro delle dichiarazioni e stato della ricevuta e dell’avviso allo Studio, in `/admin/sonno/recessi` |
 | Percorsi attivi | Ricerca per famiglia, gestione manuale, più bambini, questionario, piani, diari, accesso e affiancamento |
 | Follow-up | Programmare, preparare e completare gli incontri, con storico |
 | Modelli di diario | Combinazioni, interruttori, anteprima e salvataggio |

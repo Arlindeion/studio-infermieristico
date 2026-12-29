@@ -443,14 +443,7 @@
             <h3>Crea una nuova anagrafica</h3>
         <form class="admin-form-grid" method="post" action="{{ url_for('aggiungi_paziente_admin') }}">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-            <label>Nome *<input name="nome" maxlength="100" autocomplete="given-name" required></label>
-            <label>Cognome *<input name="cognome" maxlength="100" autocomplete="family-name" required></label>
-            <label>Data di nascita<input type="date" name="data_nascita" autocomplete="bday"></label>
-            <label>Sesso anagrafico<select name="sesso_anagrafico"><option value="">Non indicato</option><option value="F">F</option><option value="M">M</option></select></label>
-            <label>Telefono<input type="tel" name="telefono" maxlength="20" autocomplete="tel"></label>
-            <label>Email<input type="email" name="email" maxlength="100" autocomplete="email"></label>
-            <label>Codice fiscale<input name="codice_fiscale" maxlength="32" autocapitalize="characters"></label>
-            <button class="btn" type="submit">Salva paziente</button>
+            {% include '_admin_patient_create_fields.html' %}
         </form>
         </div>
         </details>
@@ -711,46 +704,6 @@
     <p class="nota nota-lg">Nessun appuntamento in questa categoria.</p>
     {% endif %}
 
-</section>
-
-<section class="pagina-interna admin-page admin-panel" data-admin-panel="call-sonno" id="admin-call-sonno">
-    <div class="admin-section-heading">
-        <div>
-            <p class="admin-eyebrow">Consulenza del sonno</p>
-            <h2>Call sul sonno</h2>
-        </div>
-        <span class="admin-total">{{ call_sonno|length }} richieste</span>
-    </div>
-    <p class="filtro-descrizione">Le nuove richieste bloccano subito lo slot. Conferma l’orario scelto oppure, dopo l’accordo telefonico, modificalo: il nuovo orario sarà già considerato accettato.</p>
-
-    {% if call_sonno %}
-    <div class="admin-table-wrap">
-        <table class="tabella-admin">
-            <thead><tr><th>Famiglia</th><th>Richiesta</th><th>Quando</th><th>Stato</th><th>Azioni</th></tr></thead>
-            <tbody>
-            {% for call in call_sonno %}
-            <tr class="stato-{{ call.stato|lower|replace(' ', '-') }}">
-                <td><a class="admin-primary" href="{{ url_for('dettaglio_admin', tipo='CallSonno', entita_id=call.id) }}"><strong>{{ call.nome }}</strong></a><span class="admin-secondary">{{ call.telefono }}</span><span class="admin-secondary">{{ call.email }}</span></td>
-                <td><strong class="admin-primary">{{ call.difficolta_altro or call.difficolta_principale }}</strong>{% if call.obiettivo_call %}<span class="admin-secondary">{{ call.obiettivo_call }}</span>{% endif %}</td>
-                <td><strong class="admin-primary">{{ call.data }}</strong><span class="admin-secondary">ore {{ call.ora }} · call 20 min · blocco 30 min</span></td>
-                <td><span class="badge">{{ call.stato }}</span>{% if call.stato_pagamento != 'Non avviato' %}<span class="admin-secondary">Pagamento: {{ call.stato_pagamento|lower }}</span>{% endif %}{% if call.questionario %}<span class="admin-secondary">Questionario compilato</span>{% elif call.questionario_inviato_il %}<span class="admin-secondary">Questionario inviato</span>{% endif %}</td>
-                <td class="azioni admin-call-actions">
-                    {% if call.questionario %}<a class="btn-azione blu" href="{{ url_for('visualizza_questionario_sonno_admin', id=call.id) }}">Leggi questionario</a>{% endif %}
-                    {% if call.stato == 'In attesa' %}
-                    <form method="post" action="{{ url_for('conferma_call_sonno_admin', id=call.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="btn-azione verde" type="submit">Conferma</button></form>
-                    {% endif %}
-                    {% if call.stato not in ['Annullata', 'Conclusa'] %}<a class="btn-azione blu" href="{{ url_for('modifica_call_sonno_admin', id=call.id) }}">Modifica dopo accordo</a>{% endif %}
-                    {% if call.stato not in ['Annullata', 'Conclusa'] %}
-                    <form method="post" action="{{ url_for('annulla_call_sonno_admin', id=call.id) }}"><input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><button class="btn-azione rosso" type="submit">Annulla</button></form>
-                    {% endif %}
-                    <a class="btn-azione blu" href="{{ url_for('dettaglio_admin', tipo='CallSonno', entita_id=call.id) }}">Apri pratica e offerta</a>
-                </td>
-            </tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    {% else %}<p class="nota nota-lg">Nessuna call sul sonno ricevuta.</p>{% endif %}
 </section>
 
 <section class="pagina-interna admin-page admin-panel" data-admin-panel="eventi" id="admin-eventi">

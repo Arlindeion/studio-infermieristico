@@ -1482,3 +1482,15 @@ riporta formula, data, ora, modalità di avvio, dichiarazione e versioni registr
 Le risposte restano escluse. Lo Studio consulta la dichiarazione nella pratica.
 Le condizioni del 22 dicembre aggiornano la consegna. Restano invariate le scelte
 di avvio e le copie già accettate. Vedi [procedura sonno](SLEEP_TERMS.md).
+
+## D-170 — Navigazione amministrativa della consulenza del sonno
+
+La Dashboard Sonno è l’accesso alle funzioni dedicate alla consulenza del sonno.
+«Call e offerte» accoglie sia le richieste operative sia lo storico delle call:
+non serve una seconda voce «Archivio sonno». Il registro «Recessi sonno» è
+raggiungibile dalla stessa dashboard. I documenti e le funzioni di conservazione
+restano nelle schede dei percorsi. Vedi [Dashboard Sonno](DASHBOARD_SONNO.md#4-dashboard-sonno).
+
+## D-171 — Origine del percorso e configurazione del diario
+
+Il committente distingue la creazione di un percorso «extra sito» dal collegamento a una call prenotata e svolta sul sito. La call deve essere conclusa e il referente anagrafico verificato. Il collegamento di una call senza pagamento sul sito registra un percorso manuale: non implica acquisto né accettazione delle condizioni online. Dopo formula, provenienza e avvio, Selene configura le domande in sei sezioni. Per quelle a caselle la famiglia può selezionare più risposte tra le opzioni scelte dall’admin. Le domande e le opzioni del PDF del diario fornito il 28 dicembre 2026 orientano il catalogo iniziale; restano modificabili per il singolo percorso. Vedi [specifica della Dashboard Sonno](DASHBOARD_SONNO.md#4-dashboard-sonno).

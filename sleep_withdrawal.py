@@ -131,11 +131,16 @@ def register_sleep_withdrawal(app, validate_csrf, limit, send_email, record_even
         return Response(receipt_text(item), content_type='text/plain; charset=utf-8',
                         headers={'Content-Disposition': 'attachment; filename="ricevuta-recesso.txt"'})
 
-    @bp.route('/admin/recessi-sonno')
+    @bp.route('/admin/sonno/recessi')
     @login_required
     def admin():
         page = db.paginate(db.select(SleepWithdrawal).order_by(SleepWithdrawal.submitted_at.desc()),
                            per_page=25, max_per_page=25)
         return render_template('admin/sleep_withdrawals.html', pagination=page)
+
+    @bp.route('/admin/recessi-sonno')
+    @login_required
+    def legacy_admin():
+        return redirect(url_for('sleep_withdrawal.admin', page=request.args.get('page', type=int)))
 
     app.register_blueprint(bp)

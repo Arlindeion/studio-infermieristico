@@ -1,20 +1,55 @@
 {% extends "admin_layout.html" %}
 {% block titolo %}Nuovo percorso sonno | S.C. Studio Infermieristico{% endblock %}
 {% block admin_contenuto %}
-<section class="admin-page-header"><div><p class="admin-eyebrow">Dashboard Sonno</p><h1>Nuovo percorso</h1><p>Il diario, se attivato, sarà creato per ciascun bambino selezionato.</p></div></section>
-<section class="admin-surface"><form method="post" class="admin-form-grid">
+<section class="admin-page-header"><div><p class="admin-eyebrow">Dashboard Sonno</p><h1>{{ 'Percorso da call svolta' if origin == 'call' else 'Nuovo percorso extra sito' }}</h1><p>Il diario, se attivato, sarà creato per ciascun bambino selezionato.</p></div><a class="btn-azione" href="{{ url_for('sleep_dashboard') }}">Torna alla dashboard</a></section>
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% if messages %}<div class="admin-flash-stack" role="status">{% for category, message in messages %}<p class="admin-flash admin-flash-{{ category }}">{{ message }}</p>{% endfor %}</div>{% endif %}
+{% endwith %}
+<section class="admin-surface">
+<nav class="admin-inline-actions" aria-label="Tipo di percorso"><a class="btn-azione{{ ' verde' if origin == 'manual' else '' }}" href="{{ url_for('sleep_program_create_admin', origin='manual') }}">Extra sito</a><a class="btn-azione{{ ' verde' if origin == 'call' else '' }}" href="{{ url_for('sleep_program_create_admin', origin='call') }}">Da call svolta</a></nav>
+{% if origin == 'call' %}<form method="get" class="admin-form-grid"><input type="hidden" name="origin" value="call"><label class="admin-form-wide">Call conclusa da collegare<select name="call_id" required><option value="">Seleziona una call</option>{% for call in available_calls %}<option value="{{ call.id }}"{% if selected_call and selected_call.id == call.id %} selected{% endif %}>{{ call.data }} · {{ call.nome }}{% if call.pagamento_confermato_il %} · pagamento confermato{% endif %}</option>{% endfor %}</select></label><button class="btn-azione blu" type="submit">Apri la call</button></form>{% if not available_calls %}<p>Non ci sono call concluse, con referente collegato e ancora senza percorso o con un’offerta online ancora valida. Puoi verificare l’anagrafica e l’eventuale offerta dalla scheda della call.</p>{% endif %}{% endif %}
+{% if origin == 'manual' or selected_call %}
+<div class="admin-form-stack" data-sleep-patient-picker data-origin="{{ origin }}" data-search-url="{{ url_for('search_sleep_patients_admin') }}">
+    <label for="sleep-person-search">Cerca paziente<input id="sleep-person-search" type="search" maxlength="100" autocomplete="off" placeholder="Nome o cognome" aria-describedby="sleep-person-search-count"></label>
+    <p id="sleep-person-search-count" class="admin-secondary" role="status">{{ 'Scrivi almeno due caratteri, poi aggiungi il bambino alla call.' if origin == 'call' else 'Scrivi almeno due caratteri, poi scegli se aggiungere la persona come referente o come bambino.' }}</p>
+    <ul class="sleep-person-list" data-sleep-patient-results hidden></ul>
+    <noscript><p>Attiva JavaScript per cercare e selezionare i pazienti in questo modulo.</p></noscript>
+</div>
+<details class="admin-surface sleep-patient-create">
+    <summary>+ Nuovo paziente</summary>
+    <form method="post" action="{{ url_for('aggiungi_paziente_admin') }}" class="admin-form-grid" data-sleep-patient-create>
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        {% include '_admin_patient_create_fields.html' %}
+        <p class="admin-form-wide" data-sleep-patient-create-error role="alert" hidden></p>
+    </form>
+</details>
+<form method="post" class="admin-form-grid" data-sleep-program-form>
 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-<label class="admin-form-wide" for="sleep-person-search">Cerca tra le persone attive<input id="sleep-person-search" type="search" autocomplete="off" placeholder="Nome o cognome"><small id="sleep-person-search-count" aria-live="polite">{{ people|length }} persone disponibili</small></label>
-<label>Genitore o referente<select name="family_persona_id" required><option value="">Seleziona</option>{% for person in people %}<option value="{{ person.id }}"{% if form_values.get('family_persona_id') == person.id|string %} selected{% endif %}>{{ person.nome_completo }}</option>{% endfor %}</select></label>
-<fieldset class="admin-form-wide"><legend>Bambini</legend><div class="sleep-person-options">{% for person in people %}<label><input type="checkbox" name="child_persona_ids" value="{{ person.id }}"{% if person.id|string in selected_child_ids %} checked{% endif %}> {{ person.nome_completo }}</label>{% endfor %}</div></fieldset>
-<label>Formula<select name="formula"><option value=""{% if not form_values.get('formula') %} selected{% endif %}>Da definire</option><option value="mirata"{% if form_values.get('formula') == 'mirata' %} selected{% endif %}>Consulenza mirata</option><option value="percorso"{% if form_values.get('formula') == 'percorso' %} selected{% endif %}>Percorso personalizzato</option><option value="affiancamento"{% if form_values.get('formula') == 'affiancamento' %} selected{% endif %}>Percorso con affiancamento</option></select></label>
+<input type="hidden" name="origin" value="{{ origin }}">
+{% if selected_call %}<input type="hidden" name="source_call_id" value="{{ selected_call.id }}"><p class="admin-form-wide"><strong>Call collegata:</strong> {{ selected_call.nome }} · {{ selected_call.data }}. {% if selected_call.pagamento_confermato_il %}Formula e importo già confermati dal sito.{% else %}Registra qui formula e importo concordati fuori dal sito.{% endif %}</p>{% endif %}
+<fieldset class="admin-form-wide" data-sleep-selection>
+    <legend>Pazienti selezionati</legend>
+    <p><strong>Genitore o referente</strong></p>
+    <p data-sleep-family-empty{% if family %} hidden{% endif %}>Nessun referente selezionato.</p>
+    <ul class="sleep-person-list" data-sleep-family aria-label="Genitore o referente">
+        {% if family %}<li class="admin-inline-actions"><input type="hidden" name="family_persona_id" value="{{ family.id }}"><span>{{ family.nome_completo }}</span>{% if origin == 'manual' %}<button class="btn-azione" type="button" data-remove-sleep-patient aria-label="Rimuovi referente {{ family.nome_completo }}">Rimuovi</button>{% endif %}</li>{% endif %}
+    </ul>
+    <p><strong>Bambini</strong></p>
+    <p data-sleep-children-empty{% if children %} hidden{% endif %}>Nessun bambino selezionato.</p>
+    <ul class="sleep-person-list" data-sleep-children aria-label="Bambini selezionati">
+        {% for child in children %}<li class="admin-inline-actions"><input type="hidden" name="child_persona_ids" value="{{ child.id }}"><span>{{ child.nome_completo }}</span><button class="btn-azione" type="button" data-remove-sleep-patient aria-label="Rimuovi bambino {{ child.nome_completo }}">Rimuovi</button></li>{% endfor %}
+    </ul>
+</fieldset>
+<label>Formula<select name="formula"{% if selected_call and selected_call.pagamento_confermato_il %} disabled{% endif %}><option value=""{% if not form_values.get('formula') %} selected{% endif %}>Da definire</option><option value="mirata"{% if form_values.get('formula') == 'mirata' %} selected{% endif %}>Consulenza mirata</option><option value="percorso"{% if form_values.get('formula') == 'percorso' %} selected{% endif %}>Percorso personalizzato</option><option value="affiancamento"{% if form_values.get('formula') == 'affiancamento' %} selected{% endif %}>Percorso con affiancamento</option></select></label>
 <label>Come vi hanno conosciuto? <span class="admin-secondary">facoltativo</span><select name="fonte_dichiarata"><option value=""{% if not form_values.get('fonte_dichiarata') %} selected{% endif %}>Non indicato</option>{% for key, label in source_labels.items() %}<option value="{{ key }}"{% if form_values.get('fonte_dichiarata') == key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select><small>Provenienza riferita dalla famiglia; separata dai dati tecnici di campagna.</small></label>
 <label>Data di inizio<input type="date" name="started_on" value="{{ form_values.get('started_on', '') }}"></label>
 <label>Scadenza diario<input type="date" name="diary_due_on" value="{{ form_values.get('diary_due_on', '') }}"><small>Per pratiche manuali, inseriscila solo quando hai una data attendibile. Alla scadenza il link viene sospeso; dopo 30 giorni il percorso si chiude.</small></label>
-<label>Importo concordato in euro<input type="text" inputmode="decimal" name="amount_euro" value="{{ form_values.get('amount_euro', '') }}"></label>
+<label>{{ 'Importo pagato sul sito in euro' if selected_call and selected_call.pagamento_confermato_il else 'Importo concordato in euro' }}<input type="text" inputmode="decimal" name="amount_euro" value="{{ form_values.get('amount_euro', '') }}"{% if selected_call and selected_call.pagamento_confermato_il %} readonly{% endif %}></label>
+{% if selected_call and selected_call.questionario %}<label class="admin-form-wide">Bambino a cui si riferisce il questionario<select name="questionnaire_child_persona_id" data-questionnaire-child required><option value="">Seleziona un bambino già aggiunto</option>{% for child in children %}<option value="{{ child.id }}"{% if form_values.get('questionnaire_child_persona_id') == child.id|string %} selected{% endif %}>{{ child.nome_completo }}</option>{% endfor %}</select></label>{% endif %}
 <label class="admin-form-wide"><input type="checkbox" name="diary_enabled"{% if form_values.get('diary_enabled') %} checked{% endif %}> Crea un diario attivo per ogni bambino selezionato</label>
+<div class="admin-form-wide"><a class="btn-azione blu" href="#sleep-diary-questions">Seleziona le domande del diario</a><p class="admin-secondary">Le domande sono facoltative. Puoi scegliere le risposte visibili alla famiglia e aggiungere domande aperte in ogni sezione.</p></div>
 {% include '_sleep_diary_question_choices.html' %}
-<div class="admin-form-actions"><button class="btn-azione verde" type="submit">Crea percorso</button><a class="btn-azione" href="{{ url_for('sleep_dashboard') }}">Annulla</a></div>
-</form></section>
-<script src="{{ url_for('static', filename='js/sleep-program-create.js') }}?v=1.0" defer></script>
+<div class="admin-form-actions"><button class="btn-azione verde" type="submit">{{ 'Crea percorso collegato' if selected_call else 'Crea percorso' }}</button><a class="btn-azione" href="{{ url_for('sleep_dashboard') }}">Annulla</a></div>
+</form>{% endif %}</section>
+<script src="{{ url_for('static', filename='js/sleep-program-create.js') }}?v=2.1" defer></script>
 {% endblock %}

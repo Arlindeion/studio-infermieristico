@@ -1,13 +1,25 @@
 {% extends 'admin_layout.html' %}
-{% block titolo %}Recessi consulenza sonno — Admin{% endblock %}
+{% block titolo %}Recessi consulenza sonno | Dashboard Sonno{% endblock %}
 {% block admin_contenuto %}
 {% set states = {'pending': 'Da inviare', 'sending': 'Invio da verificare', 'sent': 'Inviata', 'review': 'Da verificare'} %}
-<h1>Recessi consulenza sonno</h1>
-<p>Le dichiarazioni devono essere verificate e associate al contratto. Nessun rimborso, annullamento o intervento Calendar viene eseguito automaticamente.</p>
+<section class="admin-page-header">
+    <div>
+        <p class="admin-eyebrow">Dashboard Sonno</p>
+        <h1>Recessi consulenza sonno</h1>
+        <p>Le dichiarazioni devono essere verificate e associate al contratto. Nessun rimborso, annullamento o intervento Calendar viene eseguito automaticamente.</p>
+    </div>
+    <a class="btn-azione" href="{{ url_for('sleep_dashboard') }}">Torna alla Dashboard Sonno</a>
+</section>
 {% for item in pagination.items %}
-<article class="admin-card">
+<article class="admin-surface">
     <h2>RS-{{ item.id }} · {{ item.submitted_at.strftime('%d/%m/%Y %H:%M:%S') }} UTC</h2>
-    <dl class="sleep-withdrawal-details"><dt>Richiedente</dt><dd>{{ item.requester_name }}</dd><dt>Email</dt><dd>{{ item.requester_email }}</dd><dt>Contratto dichiarato</dt><dd>{{ item.contract_reference }}</dd><dt>Ricevuta email</dt><dd>{{ states.get(item.receipt_state, 'Da verificare') }}</dd><dt>Avviso allo Studio</dt><dd>{{ states.get(item.alert_state, 'Da verificare') }}</dd></dl>
+    <dl class="admin-facts">
+        <div><dt>Richiedente</dt><dd>{{ item.requester_name }}</dd></div>
+        <div><dt>Email</dt><dd>{{ item.requester_email }}</dd></div>
+        <div><dt>Contratto dichiarato</dt><dd>{{ item.contract_reference }}</dd></div>
+        <div><dt>Ricevuta email</dt><dd>{{ states.get(item.receipt_state, 'Da verificare') }}</dd></div>
+        <div><dt>Avviso allo Studio</dt><dd>{{ states.get(item.alert_state, 'Da verificare') }}</dd></div>
+    </dl>
     <p>{{ item.declaration }}</p>
 </article>
 {% else %}<p>Nessuna dichiarazione ricevuta.</p>{% endfor %}

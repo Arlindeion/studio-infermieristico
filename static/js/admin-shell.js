@@ -16,6 +16,15 @@ document.addEventListener('DOMContentLoaded', function() {
     const navigation = document.querySelector('.admin-shell-nav');
     if (!navigation) return;
 
+    function routeLegacySleepCalls() {
+        const callsUrl = navigation.dataset.legacySleepCallsUrl;
+        if (callsUrl && window.location.hash === '#admin-call-sonno') {
+            window.location.replace(callsUrl);
+        }
+    }
+    window.addEventListener('hashchange', routeLegacySleepCalls);
+    routeLegacySleepCalls();
+
     function revealActiveSection() {
         const active = navigation.querySelector('.admin-shell-nav-link.attivo');
         if (!active || navigation.scrollWidth <= navigation.clientWidth) return;

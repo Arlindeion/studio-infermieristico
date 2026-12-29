@@ -4035,7 +4035,6 @@ table.admin-month {
     .admin-calendar-legend small { flex-basis: 100%; margin-left: 0; }
 }
 /* Keep the checkbox next to its label rather than inheriting full-width form inputs. */
-.admin-form-grid .sleep-person-options label,
 .admin-form-grid .sleep-question-picker label:has(input[type="checkbox"]),
 .admin-form-grid label:has(> input[name="diary_enabled"]),
 .sleep-alert-settings label {
@@ -4044,7 +4043,6 @@ table.admin-month {
     gap: .5rem;
     min-height: 44px;
 }
-.admin-form-grid .sleep-person-options input[type="checkbox"],
 .admin-form-grid .sleep-question-picker input[type="checkbox"],
 .admin-form-grid input[name="diary_enabled"],
 .sleep-alert-settings input[type="checkbox"] {
@@ -4056,7 +4054,18 @@ table.admin-month {
     padding: 0;
 }
 .sleep-alert-settings form { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
-.sleep-person-options { display: grid; gap: .25rem; }
+.sleep-person-list:not([hidden]) { display: grid; gap: .5rem; list-style: none; padding: 0; }
+.sleep-person-list .btn-azione { min-height: 44px; }
+.sleep-patient-create { margin-top: 1rem; }
+.sleep-question-picker { display: grid; gap: 1rem; scroll-margin-top: 6rem; }
+.sleep-question-picker h2, .sleep-question-picker p { margin: 0; }
+.sleep-question-section { display: grid; gap: .75rem; min-width: 0; padding: 1rem; border: 1px solid var(--verde-scuro-a18); border-radius: 10px; }
+.sleep-question-section legend { font-weight: 700; padding: 0 .35rem; }
+.sleep-question-options { padding: .65rem .8rem; border: 1px solid var(--verde-scuro-a18); border-radius: 8px; }
+.sleep-question-options summary { cursor: pointer; min-height: 44px; align-content: center; font-weight: 600; }
+.sleep-question-options:focus-within { outline: 2px solid var(--verde-header); outline-offset: 2px; }
+.sleep-choice-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .15rem 1rem; margin: .35rem 0 .75rem; }
+.sleep-question-options > label:last-child { display: grid; gap: .35rem; }
 .sleep-paid-call-list { display: grid; gap: 1rem; }
 .sleep-paid-call { display: grid; gap: .75rem; padding: 1rem; border: 1px solid var(--verde-scuro-a15); border-radius: 12px; background: #fff; }
 .sleep-paid-call > div { display: grid; gap: .25rem; }

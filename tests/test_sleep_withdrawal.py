@@ -145,9 +145,14 @@ def test_admin_can_read_declarations_without_changing_booking_or_payment(client)
     csrf = re.search(r'name="_csrf_token" value="([^"]+)"', login.text)[1]
     client.post('/admin/login', data={'_csrf_token': csrf,
                                     'username': admin.username, 'password': 'synthetic-password'})
-    response = client.get('/admin/recessi-sonno')
+    legacy = client.get('/admin/recessi-sonno?page=1')
+    assert legacy.status_code == 302
+    assert legacy.headers['Location'] == '/admin/sonno/recessi?page=1'
+    response = client.get('/admin/sonno/recessi')
     assert response.status_code == 200
     assert 'Cliente sintetico' in response.text
     assert 'Inviata' in response.text
+    assert 'Torna alla Dashboard Sonno' in response.text
+    assert 'css/admin.css' in response.text
     assert site.CallSonno.query.count() == 0
     assert site.NexiPaymentAttempt.query.count() == 0

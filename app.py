@@ -153,7 +153,7 @@ from patient_data import (
 from appointment_maintenance import complete_elapsed_appointments
 from admin_dashboard import (
     active_course_seats, build_agenda_context, patient_metrics,
-    sleep_funnel, weekly_course_metrics,
+    weekly_course_metrics,
 )
 from admin_dashboard_queries import load_appointments
 from sleep_terms import (
@@ -232,7 +232,9 @@ app.jinja_env.globals.update(academy_choices=tuple(ACADEMY_CHECKBOXES) + ('Altro
                              manual_payments=MANUAL_PAYMENTS, weaning_declaration=WEANING_DECLARATION,
                              weaning_methods=WEANING_METHODS)
 app.jinja_env.globals['sleep_admin_endpoints'] = (
-    'sleep_dashboard', 'sleep_program_create_admin', 'sleep_program_detail_admin',
+    'sleep_dashboard', 'sleep_calls_admin', 'sleep_withdrawal.admin',
+    'modifica_call_sonno_admin', 'visualizza_questionario_sonno_admin',
+    'sleep_program_create_admin', 'sleep_program_detail_admin',
     'sleep_followup_prep_admin', 'sleep_economy_admin', 'sleep_economy_source_admin',
     'sleep_program_transaction_admin', 'sleep_call_transaction_admin',
 )
@@ -8294,9 +8296,6 @@ def admin():
         IscrizioneCorso.stato == 'Nuova',
         IscrizioneCorso.archiviata_il.is_(None),
     ).count()
-    call_sonno = CallSonno.query.order_by(CallSonno.data, CallSonno.ora).all()
-    funnel_sonno = sleep_funnel(call_sonno)
-    call_sonno_in_attesa_count = funnel_sonno['in_attesa']
     registro_eventi = RegistroEvento.query.order_by(RegistroEvento.creato_il.desc()).limit(30).all()
     eventi_da_riferire = {evento.id: evento for evento in [*errori_aperti, *registro_eventi]}
     riferimenti_eventi = {
@@ -8344,7 +8343,6 @@ def admin():
                            corsi_settimana_count=corsi_settimana_count,
                            posti_corsi_settimana=posti_corsi_settimana,
                            capienza_corsi_settimana=capienza_corsi_settimana,
-                           funnel_sonno=funnel_sonno,
                            appuntamenti=appuntamenti,
                            corsi=corsi,
                            corsi_archivio=corsi_archivio,
@@ -8359,9 +8357,6 @@ def admin():
                            iscrizioni_totali_count=iscrizioni_totali_count,
                            persone_corsi_count=len(persone_corsi),
                            iscrizioni_nuove_count=iscrizioni_nuove_count,
-                           call_sonno=call_sonno,
-                           call_sonno_in_attesa_count=call_sonno_in_attesa_count,
-                           formule_sonno=FORMULE_SONNO,
                            registro_eventi=registro_eventi,
                            riferimenti_eventi=riferimenti_eventi,
                            eventi_critici_count=eventi_critici_count,
@@ -8690,6 +8685,14 @@ def crea_paziente_da_pratica_admin(tipo, entita_id):
 def aggiungi_paziente_admin():
     if not _csrf_admin_valido():
         abort(400)
+    json_response = request.accept_mimetypes.best_match(['text/html', 'application/json']) == 'application/json'
+
+    def reject(message, endpoint='admin', **params):
+        if json_response:
+            return jsonify(error=message), 422
+        flash(message, 'error')
+        return redirect(url_for(endpoint, **params) + ('#admin-pazienti' if endpoint == 'admin' else ''))
+
     nome = request.form.get('nome', '').strip()
     cognome = request.form.get('cognome', '').strip()
     telefono = request.form.get('telefono', '').strip()
@@ -8702,30 +8705,25 @@ def aggiungi_paziente_admin():
         telefono_normalizzato = normalize_phone_number(telefono)
         email_normalizzata = normalize_email_address(email)
     except PatientDataValidationError as errore:
-        flash(str(errore), 'error')
-        return redirect(url_for('admin') + '#admin-pazienti')
+        return reject(str(errore))
     if not nome or not cognome:
-        flash('Inserisci nome e cognome del paziente.', 'error')
-        return redirect(url_for('admin') + '#admin-pazienti')
+        return reject('Inserisci nome e cognome del paziente.')
     data_nascita = None
     if request.form.get('data_nascita', '').strip():
         try:
             data_nascita = date.fromisoformat(request.form['data_nascita'])
         except ValueError:
-            flash('Inserisci una data di nascita valida.', 'error')
-            return redirect(url_for('admin') + '#admin-pazienti')
+            return reject('Inserisci una data di nascita valida.')
         if data_nascita > local_today():
-            flash('La data di nascita non può essere futura.', 'error')
-            return redirect(url_for('admin') + '#admin-pazienti')
+            return reject('La data di nascita non può essere futura.')
     if codice_fiscale:
         try:
             esistente = _persona_v2_da_codice_fiscale(codice_fiscale)
         except AmbiguousPatientMatchError as errore:
-            flash(str(errore), 'error')
-            return redirect(url_for('admin') + '#admin-pazienti')
+            return reject(str(errore))
         if esistente:
-            flash('Esiste già un paziente con questo codice fiscale.', 'error')
-            return redirect(url_for('dettaglio_paziente_admin', id=esistente.id))
+            return reject('Esiste già un paziente con questo codice fiscale.',
+                          'dettaglio_paziente_admin', id=esistente.id)
     paziente = Persona(
         nome=nome,
         cognome=cognome,
@@ -8741,6 +8739,8 @@ def aggiungi_paziente_admin():
         _imposta_recapito_principale(paziente, 'email', email)
     db.session.commit()
     registra_modifica('creazione_anagrafica', 'Persona', paziente.id)
+    if json_response:
+        return jsonify(person=patient_picker_record(paziente)), 201
     flash('Paziente aggiunto all’anagrafica.', 'success')
     return redirect(url_for('dettaglio_paziente_admin', id=paziente.id))
 
@@ -10882,7 +10882,7 @@ def conferma_call_sonno_admin(id):
     )
     if not saved:
         flash('La call è cambiata. Ricarica e riprova.', 'error')
-        return redirect(url_for('admin') + '#admin-call-sonno')
+        return redirect(url_for('sleep_calls_admin'))
     patient, patient_created = result
     _audit_automatic_patient_link(
         'CallSonno',
@@ -10909,7 +10909,7 @@ def conferma_call_sonno_admin(id):
         )
     else:
         flash('Call confermata e comunicazione inviata.', 'success')
-    return redirect(url_for('admin') + '#admin-call-sonno')
+    return redirect(url_for('sleep_calls_admin'))
 
 
 @app.route('/admin/call-sonno/<int:id>/annulla', methods=['POST'])
@@ -10929,7 +10929,7 @@ def annulla_call_sonno_admin(id):
     )
     if not saved:
         flash('La call è cambiata. Ricarica e riprova.', 'error')
-        return redirect(url_for('admin') + '#admin-call-sonno')
+        return redirect(url_for('sleep_calls_admin'))
     email_inviata = _run_agenda_effect(batch, 'cancel')
     calendar_aggiornato = _run_agenda_effect(batch, 'delete')
     if not email_inviata and not calendar_aggiornato:
@@ -10948,7 +10948,7 @@ def annulla_call_sonno_admin(id):
         )
     else:
         flash('Call annullata.', 'success')
-    return redirect(url_for('admin') + '#admin-call-sonno')
+    return redirect(url_for('sleep_calls_admin'))
 
 
 @app.route('/admin/call-sonno/<int:id>/modifica', methods=['GET', 'POST'])
@@ -11002,7 +11002,7 @@ def modifica_call_sonno_admin(id):
         )
         if not saved:
             flash('Agenda cambiata. Ricarica la pratica e riprova.', 'error')
-            return redirect(url_for('admin') + '#admin-call-sonno')
+            return redirect(url_for('sleep_calls_admin'))
         patient, patient_created = result
         _audit_automatic_patient_link(
             'CallSonno',
@@ -11029,7 +11029,7 @@ def modifica_call_sonno_admin(id):
             )
         else:
             flash('Nuovo orario confermato e comunicato alla famiglia.', 'success')
-        return redirect(url_for('admin') + '#admin-call-sonno')
+        return redirect(url_for('sleep_calls_admin'))
     return render_template('modifica_call_sonno.html', call=call, orari_call=ORARI_CALL_SONNO)
 
 
@@ -13217,10 +13217,12 @@ from sleep_economy import (
 )
 from sleep_diary_questions import (
     NAP_EXPERIENCES, NAP_HELPFUL_METHODS, QUESTION_BY_ID, build_custom_questions,
-    STANDARD_DIARY_MODELS, combine_question_ids,
-    read_custom_questions,
+    CREATION_CHOICE_OPTIONS, DIARY_QUESTION_SECTIONS, STANDARD_DIARY_MODELS, combine_question_ids,
+    read_custom_questions, build_section_custom_questions,
+    selected_choice_values, display_assessment_answer,
     SELF_ASSESSMENT_QUESTIONS, SPECIAL_EVENTS,
 )
+app.jinja_env.filters['sleep_answer'] = display_assessment_answer
 
 PUBLISHABLE_SLEEP_INDICATORS = {
     'completed_days': 'Giornate compilate',
@@ -13391,9 +13393,17 @@ def _claim_active_sleep_diary_write(access_id, access_hash, diary_id):
     return diary_claim.rowcount == 1
 
 
+@app.route('/admin/sonno/call')
+@login_required
+def sleep_calls_admin():
+    calls = CallSonno.query.order_by(CallSonno.data, CallSonno.ora, CallSonno.id).all()
+    return render_template('sleep_calls.html', call_sonno=calls)
+
+
 @app.route('/admin/sonno')
 @login_required
 def sleep_dashboard():
+    pending_calls = CallSonno.query.filter_by(stato='In attesa', archiviata_il=None).count()
     programs = SleepProgram.query.order_by(SleepProgram.updated_at.desc()).all()
     today_rome = datetime.now(ZoneInfo('Europe/Rome')).date()
     effective_program_terms_by_id = {
@@ -13492,17 +13502,9 @@ def sleep_dashboard():
         if alert_preferences['deadline' if alert['kind'] == 'deadline' else 'deletion']
         and (show_read_alerts or not alert['is_read'])
     ]
-    paid_calls = CallSonno.query.filter(
-        CallSonno.pagamento_confermato_il.isnot(None),
-        CallSonno.formula_scelta.in_(['mirata', 'percorso', 'affiancamento']),
-    ).order_by(CallSonno.pagamento_confermato_il.desc()).limit(100).all()
-    linked_call_ids = {program.source_call_id for program in programs if program.source_call_id}
-    paid_calls = [call for call in paid_calls if call.id not in linked_call_ids]
-    people = Persona.query.filter(
-        Persona.dati_anonimizzati_il.is_(None), Persona.archiviato_il.is_(None),
-    ).order_by(Persona.cognome, Persona.nome).all()
     return render_template(
-        'sleep_dashboard.html', programs=programs, paid_calls=paid_calls, people=people,
+        'sleep_dashboard.html', programs=programs,
+        pending_calls=pending_calls,
         effective_program_terms_by_id=effective_program_terms_by_id,
         reopen_programs=reopen_programs,
         today_rome=today_rome,
@@ -14377,6 +14379,7 @@ def sleep_followup_prep_admin(program_id):
         published_indicator_ids=published_indicator_ids,
         standard_diary_models=STANDARD_DIARY_MODELS,
         self_assessment_questions=SELF_ASSESSMENT_QUESTIONS,
+        diary_question_sections=DIARY_QUESTION_SECTIONS,
         self_assessment_catalog=self_assessment_catalog,
         sleep_diary_presets=sleep_diary_presets,
         call_quota=call_quota,
@@ -14524,8 +14527,10 @@ def sleep_self_assessment_config_admin(program_id, participant_id):
         prior_phase = _sleep_phase_for_day(participant, effective_from)
         prior_payload = _sleep_phase_payload(participant, prior_phase)
         try:
-            custom_questions = build_custom_questions(
-                request.form.get('custom_question_text', ''), participant.id,
+            custom_questions = list(build_section_custom_questions(request.form, participant.id))
+            custom_questions.extend(
+                question for question in prior_payload['custom_questions']
+                if question['id'] in selected_ids and question['id'] in QUESTION_BY_ID
             )
         except ValueError as error:
             flash(str(error), 'error')
@@ -14909,17 +14914,101 @@ def sleep_diary_archive_pdf_admin(program_id, participant_id):
     return response
 
 
+def patient_picker_record(person):
+    return {
+        'id': person.id,
+        'name': person.nome_completo,
+        'birth_date': person.data_nascita.strftime('%d/%m/%Y') if person.data_nascita else '',
+    }
+
+
+def sleep_patient_query():
+    return Persona.query.filter(
+        Persona.dati_anonimizzati_il.is_(None), Persona.archiviato_il.is_(None),
+    )
+
+
+@app.post('/admin/sonno/pazienti/cerca')
+@login_required
+def search_sleep_patients_admin():
+    if not _csrf_admin_valido():
+        abort(400)
+    query = request.form.get('q', '').strip()
+    if not 2 <= len(query) <= 100:
+        return jsonify(people=[], more=False)
+    patients = sleep_patient_query()
+    for term in query.split():
+        patients = patients.filter(db.or_(
+            Persona.nome.icontains(term, autoescape=True),
+            Persona.cognome.icontains(term, autoescape=True),
+            Persona.legacy_nome_completo.icontains(term, autoescape=True),
+        ))
+    people = patients.order_by(Persona.cognome, Persona.nome, Persona.id).limit(13).all()
+    return jsonify(people=[patient_picker_record(person) for person in people[:12]], more=len(people) > 12)
+
+
 @app.route('/admin/sonno/nuovo', methods=['GET', 'POST'])
 @login_required
 def sleep_program_create_admin():
-    people = Persona.query.filter(
-        Persona.dati_anonimizzati_il.is_(None), Persona.archiviato_il.is_(None),
-    ).order_by(Persona.cognome, Persona.nome, Persona.id).all()
+    family = None
+    children = []
+    linked_call_ids = db.session.query(SleepProgram.source_call_id).filter(
+        SleepProgram.source_call_id.isnot(None),
+    )
+    available_calls = CallSonno.query.join(Persona, CallSonno.persona_id == Persona.id).filter(
+        CallSonno.stato == 'Conclusa',
+        CallSonno.persona_id.isnot(None),
+        CallSonno.archiviata_il.is_(None),
+        CallSonno.dati_anonimizzati_il.is_(None),
+        Persona.dati_anonimizzati_il.is_(None),
+        Persona.archiviato_il.is_(None),
+        ~CallSonno.id.in_(linked_call_ids),
+        db.or_(
+            CallSonno.pagamento_confermato_il.isnot(None),
+            CallSonno.proposta_token.is_(None),
+            CallSonno.proposta_scade_il.is_(None),
+            CallSonno.proposta_scade_il < utc_now(),
+            CallSonno.proposta_revocata_il.isnot(None),
+        ),
+    ).order_by(CallSonno.data.desc(), CallSonno.id.desc()).limit(100).all()
+    available_by_id = {call.id: call for call in available_calls}
+    origin = request.form.get('origin') if request.method == 'POST' else request.args.get('origin')
+    origin = origin if origin in {'manual', 'call'} else 'manual'
+    selected_call_id = (
+        request.form.get('source_call_id', type=int) if request.method == 'POST'
+        else request.args.get('call_id', type=int)
+    )
+    selected_call = available_by_id.get(selected_call_id) if origin == 'call' else None
+    form_values = request.form.copy()
+    if selected_call is not None:
+        family = sleep_patient_query().filter_by(id=selected_call.persona_id).one_or_none()
+        if request.method == 'GET':
+            if selected_call.formula_scelta:
+                form_values['formula'] = selected_call.formula_scelta
+            if selected_call.prezzo_centesimi is not None:
+                form_values['amount_euro'] = f'{Decimal(selected_call.prezzo_centesimi) / 100:.2f}'
+            if selected_call.fonte_dichiarata:
+                form_values['fonte_dichiarata'] = selected_call.fonte_dichiarata
     if request.method == 'POST':
         if not _csrf_admin_valido():
             abort(400)
+        family_id = request.form.get('family_persona_id', type=int)
+        child_values = request.form.getlist('child_persona_ids')
+        child_ids = request.form.getlist('child_persona_ids', type=int)
+        known_ids = {person_id for person_id in (family_id, *child_ids)
+                     if person_id is not None and 0 < person_id <= 2147483647}
+        selected = {
+            person.id: person for person in sleep_patient_query().filter(
+                Persona.id.in_(known_ids)
+            ).all()
+        } if known_ids else {}
+        family = selected.get(family_id) if origin == 'manual' else family
+        children = [selected[person_id] for person_id in dict.fromkeys(child_ids) if person_id in selected]
         try:
-            child_ids = [int(value) for value in request.form.getlist('child_persona_ids')]
+            if family is None or not children or len(children) != len(child_values):
+                raise ValueError('Seleziona un referente e almeno un bambino tra i pazienti attivi.')
+            if origin == 'call' and selected_call is None:
+                raise ValueError('Seleziona una call conclusa e non ancora collegata a un percorso.')
             selected_question_ids = {
                 value for value in request.form.getlist('self_assessment_question_ids')
                 if value in QUESTION_BY_ID
@@ -14946,34 +15035,50 @@ def sleep_program_create_admin():
             diary_enabled = request.form.get('diary_enabled') == 'on'
             deadline_raw = request.form.get('diary_due_on', '').strip()
             diary_due_on = date.fromisoformat(deadline_raw) if deadline_raw else None
-            if diary_enabled and diary_due_on is None:
+            if diary_enabled and diary_due_on is None and not (
+                selected_call and selected_call.pagamento_confermato_il and selected_call.formula_scelta
+            ):
                 raise SleepProgramValidationError(
                     'Per attivare il diario indica una scadenza attendibile. Puoi creare il percorso senza diario e attivarlo dopo.'
                 )
-            program = create_manual_program(
-                family_persona_id=int(request.form.get('family_persona_id', '')),
-                child_persona_ids=child_ids,
-                formula=request.form.get('formula', '').strip() or None,
-                started_on=(date.fromisoformat(request.form['started_on'])
-                            if request.form.get('started_on') else None),
-                diary_due_on=diary_due_on,
-                agreed_amount_cents=amount_cents,
-                fonte_dichiarata=request.form.get('fonte_dichiarata', '').strip() or None,
+            common = dict(
+                child_persona_ids=[child.id for child in children],
                 diary_enabled=diary_enabled,
                 self_assessment_question_ids=selected_question_ids,
-                custom_question_text=request.form.get('custom_question_text', ''),
+                question_form=request.form,
+                fonte_dichiarata=request.form.get('fonte_dichiarata', '').strip() or None,
             )
+            started_on = date.fromisoformat(request.form['started_on']) if request.form.get('started_on') else None
+            if selected_call is not None:
+                program, created = get_or_create_program_for_call(
+                    selected_call, allow_manual=True,
+                    manual_formula=request.form.get('formula', '').strip() or None,
+                    started_on=started_on, diary_due_on=diary_due_on,
+                    agreed_amount_cents=amount_cents,
+                    questionnaire_child_persona_id=request.form.get('questionnaire_child_persona_id', type=int),
+                    **common,
+                )
+            else:
+                program = create_manual_program(
+                    family_persona_id=family.id,
+                    formula=request.form.get('formula', '').strip() or None,
+                    started_on=started_on, diary_due_on=diary_due_on,
+                    agreed_amount_cents=amount_cents,
+                    **common,
+                )
         except (ValueError, TypeError, SleepProgramValidationError) as error:
             flash(str(error) or 'Controlla i dati inseriti.', 'error')
         else:
             flash('Percorso sonno creato.', 'success')
             return redirect(url_for('sleep_dashboard'))
     return render_template(
-        'sleep_program_create.html', people=people,
+        'sleep_program_create.html', family=family, children=children,
         self_assessment_questions=SELF_ASSESSMENT_QUESTIONS,
+        diary_question_sections=DIARY_QUESTION_SECTIONS,
+        creation_choice_options=CREATION_CHOICE_OPTIONS,
+        available_calls=available_calls, selected_call=selected_call, origin=origin,
         source_labels=SLEEP_SOURCE_LABELS,
-        form_values=request.form,
-        selected_child_ids=set(request.form.getlist('child_persona_ids')),
+        form_values=form_values,
         selected_question_ids=set(request.form.getlist('self_assessment_question_ids')),
     )
 
@@ -15384,6 +15489,7 @@ def sleep_family_child_diary(participant_id):
     self_assessment_catalog.update({
         question['id']: question for question in custom_assessment_questions
     })
+    current_assessment_catalog = dict(self_assessment_catalog)
     for phase in SleepDiaryPhase.query.filter_by(
         program_child_id=participant.id, status='active',
     ).all():
@@ -15391,9 +15497,9 @@ def sleep_family_child_diary(participant_id):
             question['id']: question for question in read_custom_questions(phase.custom_questions)
         })
     enabled_assessment_questions = [
-        question for question in SELF_ASSESSMENT_QUESTIONS
+        current_assessment_catalog[question['id']] for question in SELF_ASSESSMENT_QUESTIONS
         if question['id'] in enabled_assessment_ids
-    ] + list(custom_assessment_questions)
+    ] + [question for question in custom_assessment_questions if question['id'] not in QUESTION_BY_ID]
     try:
         selected_special_events = json.loads(selected_entry.special_events or '[]') if selected_entry else []
     except (TypeError, ValueError):
@@ -15529,12 +15635,20 @@ def sleep_family_child_diary(participant_id):
                     and values['out_of_bed_time'] < values['morning_wake_time']):
                 raise ValueError('L’uscita dal letto non può precedere il risveglio definitivo.')
             assessment_answers = {
-                question_id: str(answer)[:500]
+                question_id: str(answer)[:2500]
                 for question_id, answer in selected_assessment_answers.items()
                 if question_id in self_assessment_catalog and isinstance(answer, str) and answer.strip()
             }
             for question in enabled_assessment_questions:
-                answer = request.form.get(f"assessment_{question['id']}", '').strip()
+                answer_name = f"assessment_{question['id']}"
+                answer = request.form.get(answer_name, '').strip()
+                if question['type'] == 'multi_choice':
+                    choices = request.form.getlist(answer_name)
+                    if len(choices) > 20 or len(set(choices)) != len(choices) or any(
+                        choice not in question['options'] for choice in choices
+                    ):
+                        raise ValueError('Seleziona risposte valide per il diario.')
+                    answer = json.dumps(choices, ensure_ascii=False) if choices else ''
                 if question['type'] == 'choice' and answer and answer not in question['options']:
                     raise ValueError('Seleziona una risposta valida per le autovalutazioni.')
                 if question['type'] == 'text':
@@ -15979,6 +16093,14 @@ def sleep_family_child_diary(participant_id):
         selected_assessment_answers = json.loads(merged_fields.get('self_assessment_answers') or '{}')
         for question in enabled_assessment_questions:
             display_form[f"assessment_{question['id']}"] = selected_assessment_answers.get(question['id'], '')
+    assessment_selected_options = {
+        question['id']: (
+            tuple(display_form.getlist(f"assessment_{question['id']}"))
+            if request.method == 'POST' and not stale_submission
+            else selected_choice_values(selected_assessment_answers.get(question['id'], ''))
+        )
+        for question in enabled_assessment_questions if question['type'] == 'multi_choice'
+    }
     response = make_response(render_template(
         'sleep_family_child_diary.html', participant=participant, display_form=display_form,
         display_entry_version=display_entry_version,
@@ -15999,6 +16121,7 @@ def sleep_family_child_diary(participant_id):
         nap_helpful_method_catalog=NAP_HELPFUL_METHODS,
         selected_helpful_methods=selected_helpful_methods,
         selected_assessment_answers=selected_assessment_answers,
+        assessment_selected_options=assessment_selected_options,
         entry_assessment_answers=entry_assessment_answers,
         self_assessment_catalog=self_assessment_catalog,
         night_detail_mode=night_detail_mode,

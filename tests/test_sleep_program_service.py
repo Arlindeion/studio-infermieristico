@@ -866,7 +866,7 @@ def test_family_link_opens_shared_diary_and_saves_editable_day(app_context):
     assert 'Bambino' in home.text
     assert 'Non occorre indicare ogni minuto' in home.text
     assert 'page-sleep-family' in home.text
-    assert 'css/internal-pages.css?v=1.9' in home.text
+    assert 'css/internal-pages.css?v=2.0' in home.text
     assert home.text.count('<main') == 1
 
     diary_url = f'/diario-sonno/bambino/{program.children[0].id}'
@@ -2072,7 +2072,7 @@ def test_extra_followup_payment_link_is_in_confirmation_and_reminder_email(app_c
     assert all(link in message.body for message in delivered)
 
 
-def test_manual_program_form_searches_all_people_and_preserves_values_after_validation_error(app_context):
+def test_manual_program_searches_people_on_demand_and_preserves_values_after_validation_error(app_context):
     from werkzeug.security import generate_password_hash
 
     people = [person(f'Persona {index:03d}') for index in range(251)]
@@ -2090,10 +2090,27 @@ def test_manual_program_form_searches_all_people_and_preserves_values_after_vali
 
     page = client.get('/admin/sonno/nuovo')
     assert page.status_code == 200
-    assert 'Persona 250' in page.text
+    assert 'Persona 000' not in page.text
+    assert 'Persona 250' not in page.text
     assert 'sleep-person-search' in page.text
+    assert 'Nuovo paziente' in page.text
     assert 'static/js/sleep-program-create.js' in page.text
     csrf = re.search(r'name="_csrf_token" value="([^"]+)"', page.text).group(1)
+    search_url = '/admin/sonno/pazienti/cerca'
+    assert client.post(search_url, data={'q': 'Persona 250'}).status_code == 400
+    search = client.post(search_url, data={'q': '250 persona', '_csrf_token': csrf})
+    assert search.headers['Cache-Control'].startswith('no-store')
+    assert search.json == {'people': [{'id': child.id, 'name': 'Persona 250', 'birth_date': ''}], 'more': False}
+    broad = client.post(search_url, data={'q': 'persona', '_csrf_token': csrf})
+    assert len(broad.json['people']) == 12 and broad.json['more']
+    assert client.post(search_url, data={'q': 'p', '_csrf_token': csrf}).json['people'] == []
+
+    new_patient = client.post('/admin/paziente/aggiungi', headers={'Accept': 'application/json'}, data={
+        '_csrf_token': csrf, 'nome': 'Nuovo', 'cognome': 'Paziente sintetico', 'data_nascita': '2020-03-02',
+    })
+    assert new_patient.status_code == 201
+    assert new_patient.json['person']['birth_date'] == '02/03/2020'
+    assert site.db.session.get(site.Persona, new_patient.json['person']['id']).nome == 'Nuovo'
     values = {
         '_csrf_token': csrf, 'family_persona_id': str(family.id),
         'child_persona_ids': str(child.id), 'formula': 'percorso',
@@ -2104,8 +2121,9 @@ def test_manual_program_form_searches_all_people_and_preserves_values_after_vali
     }
     rejected = client.post('/admin/sonno/nuovo', data=values)
     assert rejected.status_code == 200
-    assert f'value="{family.id}" selected' in rejected.text
-    assert f'value="{child.id}" checked' in rejected.text
+    assert f'name="family_persona_id" value="{family.id}"' in rejected.text
+    assert f'name="child_persona_ids" value="{child.id}"' in rejected.text
+    assert 'Persona 125' not in rejected.text
     assert 'value="percorso" selected' in rejected.text
     assert 'value="instagram" selected' in rejected.text
     assert 'value="2099-03-01"' in rejected.text
@@ -2123,6 +2141,130 @@ def test_manual_program_form_searches_all_people_and_preserves_values_after_vali
     assert [participant.child_persona_id for participant in program.children] == [child.id]
     assert program.agreed_amount_cents == 12345
     assert program.fonte_dichiarata == 'instagram'
+
+
+def test_create_program_from_completed_unpaid_site_call(app_context):
+    from werkzeug.security import generate_password_hash
+
+    family, child = person('Genitore'), person('Bambino')
+    call = site.CallSonno(
+        nome='Famiglia sintetica', telefono='0000000000', email='famiglia@example.invalid',
+        eta_bambino_mesi=8, difficolta_principale='Prova sintetica', consenso_privacy=True,
+        data='2026-12-20', ora='10:00', stato='Conclusa', persona_id=family.id,
+    )
+    site.db.session.add_all([call, site.Admin(
+        username='sleep-call-admin', password=generate_password_hash('test-password-123'),
+    )])
+    pending_offer = site.CallSonno(
+        nome='Offerta sintetica', telefono='0000000000', email='offerta@example.invalid',
+        eta_bambino_mesi=8, difficolta_principale='Prova sintetica', consenso_privacy=True,
+        data='2026-12-21', ora='10:00', stato='Conclusa', persona_id=family.id,
+        proposta_token=secrets.token_urlsafe(24),
+        proposta_scade_il=site.utc_now() + timedelta(days=3),
+    )
+    site.db.session.add(pending_offer)
+    site.db.session.commit()
+    client = site.app.test_client()
+    login_page = client.get('/admin/login')
+    csrf = re.search(r'name="_csrf_token" value="([^"]+)"', login_page.text).group(1)
+    client.post('/admin/login', data={
+        'username': 'sleep-call-admin', 'password': 'test-password-123', '_csrf_token': csrf,
+    })
+
+    page = client.get(f'/admin/sonno/nuovo?origin=call&call_id={call.id}')
+    assert page.status_code == 200
+    assert 'Percorso da call svolta' in page.text
+    assert f'name="family_persona_id" value="{family.id}"' in page.text
+    assert 'Offerta sintetica' not in page.text
+    csrf = re.search(r'name="_csrf_token" value="([^"]+)"', page.text).group(1)
+    created = client.post('/admin/sonno/nuovo', data={
+        '_csrf_token': csrf, 'origin': 'call', 'source_call_id': str(call.id),
+        'family_persona_id': str(family.id), 'child_persona_ids': str(child.id),
+        'formula': 'percorso', 'amount_euro': '200', 'diary_due_on': '2099-01-01',
+        'diary_enabled': 'on',
+    })
+    assert created.status_code == 302
+    program = SleepProgram.query.one()
+    assert program.origin == 'manual' and program.source_call_id == call.id
+    assert program.family_persona_id == family.id and program.agreed_amount_cents == 20000
+    assert program.children[0].diary.status == 'active'
+    assert str(call.id) not in client.get('/admin/sonno/nuovo?origin=call').text.split('<select name="call_id"')[1].split('</select>')[0]
+
+
+def test_creation_questions_keep_section_and_multiple_answers_in_family_diary(app_context):
+    from werkzeug.datastructures import MultiDict
+    from sleep_diary_questions import build_creation_questions, read_custom_questions
+
+    family, child = person('Genitore'), person('Bambino')
+    form = MultiDict([
+        ('self_assessment_question_ids', 'day_context'),
+        ('choice_config_day_context', '1'),
+        ('choice_option_day_context', 'Tranquilla'),
+        ('choice_option_day_context', 'Dentizione'),
+        ('choice_extra_day_context', 'Giornata in viaggio'),
+        ('custom_giornata', 'Chi era con il bambino?'),
+    ])
+    program = create_manual_program(
+        family_persona_id=family.id, child_persona_ids=[child.id],
+        diary_enabled=True, self_assessment_question_ids=['day_context'], question_form=form,
+    )
+    participant = program.children[0]
+    questions = read_custom_questions(participant.self_assessment_custom_questions)
+    assert next(item for item in questions if item['id'] == 'day_context')['options'] == (
+        'Tranquilla', 'Dentizione', 'Giornata in viaggio',
+    )
+    assert next(item for item in questions if item['label'] == 'Chi era con il bambino?')['group'] == 'Giornata'
+
+    token = issue_family_access(program)
+    client = site.app.test_client()
+    assert client.get(f'/sonno/{token}').status_code == 302
+    diary = client.get(f'/diario-sonno/bambino/{participant.id}')
+    assert diary.status_code == 200
+    assert 'Giornata in viaggio' in diary.text
+    assert 'name="assessment_day_context" value="Dentizione"' in diary.text
+    assert 'name="assessment_day_context" value="Intensa"' not in diary.text
+    csrf = re.search(r'name="_csrf_token" value="([^"]+)"', diary.text).group(1)
+    saved = client.post(f'/diario-sonno/bambino/{participant.id}', data=MultiDict([
+        ('_csrf_token', csrf), ('observed_on', date.today().isoformat()),
+        ('assessment_day_context', 'Dentizione'),
+        ('assessment_day_context', 'Giornata in viaggio'),
+    ]))
+    assert saved.status_code == 302
+    entry = SleepDiaryDay.query.filter_by(sleep_diary_id=participant.diary.id).one()
+    assert json.loads(entry.self_assessment_answers)['day_context'] == '["Dentizione", "Giornata in viaggio"]'
+    reopened = client.get(saved.headers['Location'])
+    assert reopened.status_code == 200
+    assert 'name="assessment_day_context" value="Dentizione" checked' in reopened.text
+    assert 'name="assessment_day_context" value="Giornata in viaggio" checked' in reopened.text
+
+    from werkzeug.security import generate_password_hash
+    site.db.session.add(site.Admin(
+        username='sleep-phase-admin', password=generate_password_hash('test-password-123'),
+    ))
+    site.db.session.commit()
+    admin = site.app.test_client()
+    login_page = admin.get('/admin/login')
+    login_csrf = re.search(r'name="_csrf_token" value="([^"]+)"', login_page.text).group(1)
+    admin.post('/admin/login', data={
+        'username': 'sleep-phase-admin', 'password': 'test-password-123', '_csrf_token': login_csrf,
+    })
+    prep = admin.get(f'/admin/sonno/percorso/{program.id}/follow-up')
+    assert prep.status_code == 200
+    assert 'Chi era con il bambino?' in prep.text
+    phase_csrf = re.search(r'name="_csrf_token" value="([^"]+)"', prep.text).group(1)
+    updated = admin.post(
+        f'/admin/sonno/percorso/{program.id}/bambino/{participant.id}/autovalutazioni',
+        data={
+            '_csrf_token': phase_csrf, 'config_action': 'save',
+            'effective_from': '2099-01-01', 'question_ids': 'day_context',
+            'custom_giornata': 'Chi era con il bambino?', 'night_detail_mode': 'detailed',
+            'nap_end_enabled': 'on',
+        },
+    )
+    assert updated.status_code == 302
+    phase_questions = read_custom_questions(participant.self_assessment_custom_questions)
+    assert next(item for item in phase_questions if item['id'] == 'day_context')['type'] == 'multi_choice'
+    assert next(item for item in phase_questions if item['label'] == 'Chi era con il bambino?')['group'] == 'Giornata'
 
 
 @pytest.mark.parametrize('action', ['reconcile_delivery', 'resolve_uncertain'])

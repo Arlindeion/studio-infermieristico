@@ -1,5 +1,9 @@
 # Dashboard Sonno · Roadmap di sviluppo
 
+## Creazione percorsi e selezione delle domande · 28 dicembre 2026
+
+La dashboard distingue l’avvio extra sito dal collegamento a una call conclusa. Nel modulo di creazione, le domande del diario sono selezionabili in sei sezioni e le risposte a caselle possono essere configurate per la famiglia. La modifica non richiede una nuova migrazione. Dettagli funzionali nella [specifica](DASHBOARD_SONNO.md#4-dashboard-sonno).
+
 ## Chiusura tecnica dei punti residui · 26 dicembre 2026
 
 - Sezione 2: chiusi i tre punti rimasti su autenticazione admin, accesso famiglia e avvisi amministrativi. Verifiche di route anche con sessione famiglia e due famiglie sintetiche.

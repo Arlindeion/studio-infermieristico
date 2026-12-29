@@ -17,7 +17,7 @@ from studio_models import (
 from studio_models.base import db, utc_now
 from sleep_diary_schedule import DiaryRetention, DiarySchedule
 from sleep_diary_pdf import build_sleep_diary_pdf
-from sleep_diary_questions import QUESTION_BY_ID, build_custom_questions
+from sleep_diary_questions import QUESTION_BY_ID, build_custom_questions, build_creation_questions
 
 
 class SleepProgramValidationError(ValueError):
@@ -121,7 +121,7 @@ def _active_person(person_id, *, label):
 def create_manual_program(
     *, family_persona_id, child_persona_ids, formula=None, started_on=None, diary_due_on=None,
     agreed_amount_cents=None, diary_enabled=False, self_assessment_question_ids=(),
-    custom_question_text='', fonte_dichiarata=None,
+    custom_question_text='', fonte_dichiarata=None, question_form=None,
 ):
     """Create a manual program and its child-specific draft diaries atomically."""
     _active_person(family_persona_id, label='Family contact')
@@ -177,7 +177,10 @@ def create_manual_program(
             )
             db.session.add(participant)
             db.session.flush()
-            custom_questions = build_custom_questions(custom_question_text, participant.id)
+            custom_questions = (
+                build_creation_questions(question_form, participant.id)
+                if question_form is not None else build_custom_questions(custom_question_text, participant.id)
+            )
             if custom_questions:
                 participant.self_assessment_custom_questions = json.dumps(
                     custom_questions, ensure_ascii=False,
@@ -197,14 +200,17 @@ def create_manual_program(
 
 def get_or_create_program_for_call(
     call, *, child_persona_ids, diary_enabled=False, self_assessment_question_ids=(),
-    custom_question_text='', questionnaire_child_persona_id=None,
+    custom_question_text='', questionnaire_child_persona_id=None, question_form=None,
+    allow_manual=False, manual_formula=None, started_on=None, diary_due_on=None,
+    agreed_amount_cents=None, fonte_dichiarata=None,
 ):
-    """Link one confirmed paid call to one program, without doubling it on retry."""
+    """Link a completed site call to one program without duplicating it on retry."""
     existing = db.session.query(SleepProgram).filter_by(source_call_id=call.id).one_or_none()
     if existing is not None:
         return existing, False
-    if not call.pagamento_confermato_il or not call.formula_scelta:
-        raise SleepProgramValidationError('A confirmed payment and formula are required.')
+    paid = bool(call.pagamento_confermato_il and call.formula_scelta)
+    if not paid and not (allow_manual and call.stato == 'Conclusa'):
+        raise SleepProgramValidationError('La call deve essere conclusa oppure avere un pagamento confermato.')
     if not call.persona_id:
         raise SleepProgramValidationError('Link the verified family contact first.')
     _active_person(call.persona_id, label='Family contact')
@@ -225,20 +231,24 @@ def get_or_create_program_for_call(
         not isinstance(item, str) or item not in QUESTION_BY_ID for item in question_ids
     ):
         raise SleepProgramValidationError('One or more selected diary questions are unavailable.')
+    if not paid and diary_enabled and (diary_due_on is None or diary_due_on <= datetime.now(ZoneInfo('Europe/Rome')).date()):
+        raise SleepProgramValidationError('Per attivare il diario indica una scadenza futura.')
 
     submitted_on = _rome_date(call.questionario.compilato_il) if call.questionario else None
     program = SleepProgram(
         family_persona_id=call.persona_id,
         source_call=call,
-        origin='online',
-        formula=call.formula_scelta,
+        origin='online' if paid else 'manual',
+        formula=call.formula_scelta if paid else manual_formula,
         status='active' if diary_enabled else 'draft',
         diary_enabled=diary_enabled,
         questionnaire_submitted_on=submitted_on,
+        started_on=started_on,
         diary_due_on=(DiarySchedule.from_questionnaire(submitted_on).suspend_on
-                      if submitted_on and call.formula_scelta in {'percorso', 'affiancamento'}
-                      else None),
-        agreed_amount_cents=call.prezzo_centesimi,
+                      if paid and submitted_on and call.formula_scelta in {'percorso', 'affiancamento'}
+                      else diary_due_on),
+        agreed_amount_cents=call.prezzo_centesimi if paid else agreed_amount_cents,
+        fonte_dichiarata=fonte_dichiarata,
     )
     db.session.add(program)
     try:
@@ -253,7 +263,10 @@ def get_or_create_program_for_call(
             if (call.questionario
                     and child_id == questionnaire_child_persona_id):
                 call.questionario.sleep_program_child_id = participant.id
-            custom_questions = build_custom_questions(custom_question_text, participant.id)
+            custom_questions = (
+                build_creation_questions(question_form, participant.id)
+                if question_form is not None else build_custom_questions(custom_question_text, participant.id)
+            )
             if custom_questions:
                 participant.self_assessment_custom_questions = json.dumps(
                     custom_questions, ensure_ascii=False,
