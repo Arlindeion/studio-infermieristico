@@ -1,5 +1,11 @@
 # Roadmap di sviluppo e pubblicazione
 
+## Rilascio Dashboard Sonno · 29 dicembre 2026
+
+Il commit `ec4f487` è stato pubblicato su `codex/sito-completo` e distribuito sul servizio production con [deploy manuale Render](https://dashboard.render.com/web/srv-da5df23m8hqs73ca61eg/deploys/dep-dcpngld9fdbs73cd3a2g), concluso **Deploy succeeded | Live**. Entrambi i workflow GitHub Actions sono riusciti. Il pre-deploy ha completato preflight, `db upgrade`, `db check` e bootstrap admin; `db check` non ha rilevato nuove migrazioni da applicare.
+
+Prima del deploy, Render mostrava un punto ripristinabile al 29 dicembre 2026, 09:54:56 (Europe/Rome), con finestra PITR di tre giorni. Il ripristino creerebbe un database separato da verificare prima di cambiare `DATABASE_URL`; il rollback applicativo possibile è al precedente commit live `787c96b`. Non è stato avviato alcun restore. Dopo il deploy, `/healthz` risponde `{"status":"ok"}` e `/admin/sonno/nuovo` reindirizza alla pagina di login per un visitatore anonimo. Non sono stati eseguiti accesso admin autenticato, email, Calendar o acquisti reali. Lo stato precedente descritto nelle sezioni sottostanti resta storico.
+
 ## Deploy in produzione di `787c96b` · 28 dicembre 2026
 
 Il committente ha autorizzato il deploy di `787c96b` e le relative migrazioni, accettando che i controlli in produzione su admin, notifiche, Calendar e pagamenti restassero aperti. Il [deploy Render](https://dashboard.render.com/web/srv-da5df23m8hqs73ca61eg/deploys/dep-dcp93ami0phs73c84hl0) è riuscito. Il pre-deploy ha completato l’upgrade fino a `c3a9e5d7f102` e `db check` ha confermato che non ci sono operazioni di upgrade mancanti. I paragrafi seguenti descrivono lo stato precedente a questo rilascio.

@@ -1,5 +1,9 @@
 # Dashboard Sonno · Roadmap di sviluppo
 
+## Pubblicazione · 29 dicembre 2026
+
+La creazione dei percorsi con ricerca paziente, collegamento alla call e selezione delle domande del diario è nel commit `ec4f487`, distribuito su Render. Test locali: 1.775 Python passati, 42 saltati; 89 JavaScript passati. CI: `Pre-release validation` e `Quality and security` riusciti. Dettagli del deploy e limiti delle verifiche live nella [roadmap generale](ROADMAP.md#rilascio-dashboard-sonno--29-dicembre-2026).
+
 ## Creazione percorsi e selezione delle domande · 28 dicembre 2026
 
 La dashboard distingue l’avvio extra sito dal collegamento a una call conclusa. Nel modulo di creazione, le domande del diario sono selezionabili in sei sezioni e le risposte a caselle possono essere configurate per la famiglia. La modifica non richiede una nuova migrazione. Dettagli funzionali nella [specifica](DASHBOARD_SONNO.md#4-dashboard-sonno).
