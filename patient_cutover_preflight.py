@@ -79,6 +79,7 @@ POST_A4_REQUIRED_TABLES["9c2a7e4b1d60"] = POST_A4_REQUIRED_TABLES["8f1c6a3d9b20"
 POST_A4_REQUIRED_TABLES["a1d3f5b7c902"] = POST_A4_REQUIRED_TABLES["9c2a7e4b1d60"]
 POST_A4_REQUIRED_TABLES["b2e4f6a8c103"] = POST_A4_REQUIRED_TABLES["a1d3f5b7c902"]
 POST_A4_REQUIRED_TABLES["c3a9e5d7f102"] = POST_A4_REQUIRED_TABLES["b2e4f6a8c103"]
+POST_A4_REQUIRED_TABLES["d4b6c8d90123"] = POST_A4_REQUIRED_TABLES["c3a9e5d7f102"] | {"sleep_setup_draft"}
 POST_A4_DEPLOY_REVISIONS = tuple(POST_A4_REQUIRED_TABLES)
 PRE_A1_DEPLOY_REVISIONS = (
     "d91e6b4f2a30",
@@ -190,7 +191,7 @@ def _applied_schema_is_complete(
         }
         if "content_purged_at" not in participant_columns:
             return False
-    if revision == "c3a9e5d7f102":
+    if revision in {"c3a9e5d7f102", "d4b6c8d90123"}:
         appointment_columns = {
             column["name"] for column in inspector.get_columns("appuntamento")
         }

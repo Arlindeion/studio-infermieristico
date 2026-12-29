@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block titolo %}Anteprima diario{% endblock %}
+{% block contenuto %}
+<h1>Anteprima diario</h1>
+{% include '_sleep_family_home.html' %}
+{% for participant in active_children %}
+<section class="sleep-family-page" id="preview-child-{{ participant.id }}">
+<h2>Diario di {{ participant.child_persona.nome_completo }}</h2>
+<div inert>{% include '_sleep_family_day_form.html' %}</div>
+</section>{% endfor %}
+<form class="admin-form-actions" method="post" action="{{ url_for('sleep_program_create_admin', draft=draft.id) }}">
+<input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="saved_form" value="1">
+<button class="btn" name="action" value="send">Invia link</button>
+<a class="btn" href="{{ url_for('sleep_program_create_admin', draft=draft.id) }}">Continua a modificare</a>
+</form>
+{% endblock %}

@@ -11,6 +11,10 @@
     <a class="btn-azione blu" href="{{ url_for('sleep_program_create_admin', origin='call') }}">Collega una call svolta</a>
   </div>
 </section>
+{% if setup_drafts %}<section class="admin-surface"><h2>Bozze dei diari</h2>
+{% for draft in setup_drafts %}<p><a href="{{ url_for('sleep_program_create_admin', draft=draft.id) }}">Riprendi bozza · {{ draft.updated_at.strftime('%d/%m/%Y %H:%M') }}</a></p>{% endfor %}
+</section>{% endif %}
+
 <section class="admin-surface sleep-alert-settings" aria-labelledby="sleep-alert-settings-title">
   <h2 id="sleep-alert-settings-title">Avvisi e preferenze</h2>
   <form method="post" action="{{ url_for('sleep_dashboard_alerts_admin') }}">

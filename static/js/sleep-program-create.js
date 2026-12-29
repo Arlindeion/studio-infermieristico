@@ -133,7 +133,7 @@
     });
 
     program.addEventListener('submit', event => {
-        if (family.children.length && children.children.length) return;
+        if (event.submitter?.value === 'draft' || (family.children.length && children.children.length)) return;
         event.preventDefault();
         search.setCustomValidity('Seleziona un referente e almeno un bambino.');
         search.reportValidity();

@@ -513,3 +513,10 @@ class SleepDiaryNightEvent(db.Model):
         start_day = self.day.observed_on + timedelta(days=1 if self.woke_next_day else 0)
         end_day = self.day.observed_on + timedelta(days=1 if self.resettled_next_day else 0)
         return elapsed_local_minutes(start_day, self.woke_at, end_day, self.resettled_at)
+
+
+class SleepSetupDraft(db.Model):
+    __tablename__ = 'sleep_setup_draft'
+    id = db.Column(db.String(48), primary_key=True)
+    fields = db.Column(db.JSON, nullable=False)
+    updated_at = db.Column(db.DateTime, nullable=False, default=utc_now, onupdate=utc_now)

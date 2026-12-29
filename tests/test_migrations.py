@@ -65,7 +65,7 @@ EXPECTED_TABLES = {
     'sleep_program_change',
 }
 
-LATEST_REVISION = 'c3a9e5d7f102'
+LATEST_REVISION = 'd4b6c8d90123'
 PATIENT_CUTOVER_REVISION = 'd4a7c2e9f610'
 
 

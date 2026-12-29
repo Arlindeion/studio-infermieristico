@@ -1,5 +1,8 @@
 # Dashboard Sonno e diario digitale
 
+Nel modulo di creazione, **Salva la bozza ed esci** conserva anche i dati parziali. La dashboard elenca le bozze da riprendere. **Mostra anteprima diario** salva le scelte e mostra la pagina famiglia e i campi giornalieri. **Invia link** crea i diari con le stesse domande per ogni bambino. Con un recapito valido l'invio è diretto, con più recapiti si sceglie il destinatario. In assenza di indirizzi validi si registra l'email nell'anagrafica del genitore scelto. Per un link condiviso tra fratelli, oltre al referente selezionato vengono proposti i genitori o tutori collegati a tutti i bambini.
+
+
 Specifica funzionale e tecnica · 23 dicembre 2026 · ramo `codex/sito-completo`
 
 La famiglia annota ciò che osserva dopo la consegna del piano. Selene prepara i follow-up leggendo l’andamento, le domande e le note in un’unica schermata. Il diario è facoltativo e recuperabile. Una giornata vuota resta sconosciuta.

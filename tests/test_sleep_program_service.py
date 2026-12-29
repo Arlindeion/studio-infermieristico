@@ -2072,7 +2072,9 @@ def test_extra_followup_payment_link_is_in_confirmation_and_reminder_email(app_c
     assert all(link in message.body for message in delivered)
 
 
-def test_manual_program_searches_people_on_demand_and_preserves_values_after_validation_error(app_context):
+def test_manual_program_searches_people_on_demand_and_preserves_values_after_validation_error(app_context, monkeypatch):
+    delivered = []
+    monkeypatch.setattr(site, 'send_sleep_family_access_link', lambda p, token, recipient: delivered.append(recipient) or True)
     from werkzeug.security import generate_password_hash
 
     people = [person(f'Persona {index:03d}') for index in range(251)]
@@ -2116,7 +2118,7 @@ def test_manual_program_searches_people_on_demand_and_preserves_values_after_val
         'child_persona_ids': str(child.id), 'formula': 'percorso',
         'fonte_dichiarata': 'instagram', 'started_on': 'data-non-valida',
         'diary_due_on': '2099-03-01', 'amount_euro': '123,45',
-        'diary_enabled': 'on', 'self_assessment_question_ids': 'day_context',
+        'action': 'send', 'self_assessment_question_ids': 'day_context',
         'custom_question_text': 'Quale passaggio è stato utile?',
     }
     rejected = client.post('/admin/sonno/nuovo', data=values)
@@ -2129,12 +2131,21 @@ def test_manual_program_searches_people_on_demand_and_preserves_values_after_val
     assert 'value="2099-03-01"' in rejected.text
     assert 'value="123,45"' in rejected.text
     assert re.search(r'type="text"[^>]*inputmode="decimal"[^>]*name="amount_euro"', rejected.text)
-    assert 'name="diary_enabled" checked' in rejected.text
+    assert 'Salva la bozza ed esci' in rejected.text
     assert 'value="day_context" checked' in rejected.text
     assert 'Quale passaggio è stato utile?' in rejected.text
 
     values['started_on'] = '2099-02-01'
-    created = client.post('/admin/sonno/nuovo', data=values)
+    draft = site.SleepSetupDraft.query.one()
+    edit_url = f'/admin/sonno/nuovo?draft={draft.id}'
+    assert client.post(edit_url, data=dict(values, action='draft')).status_code == 302
+    assert 'Quale passaggio è stato utile?' in client.get(edit_url).text
+    preview = client.post(edit_url, data=dict(values, action='preview'))
+    assert 'Scegli il diario' in preview.text and not delivered
+    assert 'Aggiungi un indirizzo email' in client.post(edit_url, data=values).text
+    created = client.post(edit_url, data=dict(values, parent_id=family.id, manual_email='genitore@example.org'))
+    assert delivered == ['genitore@example.org']
+    assert family.email == delivered[0]
     assert created.status_code == 302
     program = SleepProgram.query.one()
     assert program.family_persona_id == family.id
@@ -2143,10 +2154,14 @@ def test_manual_program_searches_people_on_demand_and_preserves_values_after_val
     assert program.fonte_dichiarata == 'instagram'
 
 
-def test_create_program_from_completed_unpaid_site_call(app_context):
+@pytest.mark.parametrize('two_parents', [False, True])
+def test_create_program_from_completed_unpaid_site_call(app_context, monkeypatch, two_parents):
+    sent = []
+    monkeypatch.setattr(site, 'send_sleep_family_access_link', lambda p, token, recipient: sent.append(recipient) or True)
     from werkzeug.security import generate_password_hash
 
     family, child = person('Genitore'), person('Bambino')
+    site._imposta_recapito_principale(family, 'email', 'anagrafica@example.org')
     call = site.CallSonno(
         nome='Famiglia sintetica', telefono='0000000000', email='famiglia@example.invalid',
         eta_bambino_mesi=8, difficolta_principale='Prova sintetica', consenso_privacy=True,
@@ -2177,12 +2192,27 @@ def test_create_program_from_completed_unpaid_site_call(app_context):
     assert f'name="family_persona_id" value="{family.id}"' in page.text
     assert 'Offerta sintetica' not in page.text
     csrf = re.search(r'name="_csrf_token" value="([^"]+)"', page.text).group(1)
-    created = client.post('/admin/sonno/nuovo', data={
+    data = {
         '_csrf_token': csrf, 'origin': 'call', 'source_call_id': str(call.id),
         'family_persona_id': str(family.id), 'child_persona_ids': str(child.id),
         'formula': 'percorso', 'amount_euro': '200', 'diary_due_on': '2099-01-01',
-        'diary_enabled': 'on',
+        'action': 'send',
+    }
+    if not two_parents:
+        created = client.post('/admin/sonno/nuovo', data=data)
+        assert created.status_code == 302 and sent == ['anagrafica@example.org']
+        return
+    other = person('Secondo genitore')
+    site._imposta_recapito_principale(other, 'email', 'secondo@example.org')
+    site.db.session.add(site.RelazionePersona(persona_assistita_id=child.id, persona_referente_id=other.id, ruolo='padre'))
+    site.db.session.commit()
+    popup = client.post('/admin/sonno/nuovo', data=data)
+    assert 'Scegli a chi inviare il diario' in popup.text and sent == []
+    draft = site.SleepSetupDraft.query.one()
+    created = client.post(f'/admin/sonno/nuovo?draft={draft.id}', data={
+        '_csrf_token': csrf, 'action': 'send', 'saved_form': '1', 'parent_id': family.id,
     })
+    assert sent == ['anagrafica@example.org']
     assert created.status_code == 302
     program = SleepProgram.query.one()
     assert program.origin == 'manual' and program.source_call_id == call.id

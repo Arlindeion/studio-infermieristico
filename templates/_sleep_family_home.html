@@ -1,0 +1,24 @@
+<section class="sleep-family-page" aria-label="Diario del sonno">
+  <header class="sleep-family-header">
+    <nav class="sleep-theme-picker" aria-label="Tema"><span>Tema:</span> <a href="{{ url_for('sleep_family_theme', theme='sistema') }}">sistema</a> · <a href="{{ url_for('sleep_family_theme', theme='chiaro') }}">chiaro</a> · <a href="{{ url_for('sleep_family_theme', theme='scuro') }}">scuro</a></nav>
+    <p class="sleep-family-eyebrow">S.C. Studio Infermieristico</p>
+    <h1>Il diario del sonno di {{ program.family_persona.nome if program.family_persona else 'la famiglia' }}</h1>
+    <p>Questo collegamento è condiviso con le persone che si prendono cura del bambino. Chi lo usa può vedere e modificare le giornate registrate.</p>
+  </header>
+  <aside class="sleep-diary-disclaimer" role="note"><strong>Non occorre indicare ogni minuto.</strong> Gli orari possono essere approssimativi: ci interessa soprattutto capire che cosa ha aiutato il bambino e come avete riposato.</aside>
+  {% if upcoming_call %}<p class="sleep-upcoming-call">Prossima call: {{ upcoming_call.scheduled_at.strftime('%d/%m/%Y alle %H:%M') }}</p>{% endif %}
+  <section class="sleep-family-children" aria-labelledby="sleep-family-children-title">
+    <h2 id="sleep-family-children-title">Scegli il diario</h2>
+    {% for participant in active_children %}
+      <a class="sleep-family-child-card" href="{% if preview %}#preview-child-{{ participant.id }}{% else %}{{ url_for('sleep_family_child_diary', participant_id=participant.id) }}{% endif %}">
+        <span>{{ participant.child_persona.nome_completo }}</span><span aria-hidden="true">Apri il diario →</span>
+      </a>
+      <nav class="sleep-family-shortcuts" aria-label="Scorciatoie diario di {{ participant.child_persona.nome_completo }}">
+        <a href="{% if preview %}#preview-child-{{ participant.id }}{% else %}{{ url_for('sleep_family_child_diary', participant_id=participant.id, day=today.isoformat()) }}{% endif %}">Oggi / riposini</a>
+        <a href="{% if preview %}#preview-child-{{ participant.id }}{% else %}{{ url_for('sleep_family_child_diary', participant_id=participant.id, day=today.isoformat()) }}#sleep-night-morning-title{% endif %}">Notte e mattino</a>
+        <a href="{% if preview %}#preview-child-{{ participant.id }}{% else %}{{ url_for('sleep_family_child_diary', participant_id=participant.id, day=today.isoformat()) }}#sleep-family-guidance-title{% endif %}">Indicazioni</a>
+        <a href="{% if preview %}#preview-child-{{ participant.id }}{% else %}{{ url_for('sleep_family_child_diary', participant_id=participant.id, day=today.isoformat()) }}#sleep-family-history{% endif %}">Giornate e progressi</a>
+      </nav>
+    {% endfor %}
+  </section>
+</section>

@@ -4844,11 +4844,11 @@ def invia_email_questionario_sonno(call):
         return False
 
 
-def send_sleep_family_access_link(program, token):
+def send_sleep_family_access_link(program, token, recipient=None):
     if not _sleep_family_app_enabled():
         return False
     family = program.family_persona
-    recipient = program.source_call.email if program.source_call else (family.email if family else None)
+    recipient = recipient or (program.source_call.email if program.source_call else (family.email if family else None))
     if not recipient or (family and family.dati_anonimizzati_il):
         return False
     link = url_for('sleep_family_entry', token=token, _external=True)
@@ -13215,7 +13215,9 @@ from sleep_economy import (
     program_financial_position as sleep_program_financial_position,
     SleepEconomyValidationError,
 )
+from studio_models.sleep_diary import SleepSetupDraft
 from sleep_diary_questions import (
+    build_creation_questions,
     NAP_EXPERIENCES, NAP_HELPFUL_METHODS, QUESTION_BY_ID, build_custom_questions,
     CREATION_CHOICE_OPTIONS, DIARY_QUESTION_SECTIONS, STANDARD_DIARY_MODELS, combine_question_ids,
     read_custom_questions, build_section_custom_questions,
@@ -13503,7 +13505,7 @@ def sleep_dashboard():
         and (show_read_alerts or not alert['is_read'])
     ]
     return render_template(
-        'sleep_dashboard.html', programs=programs,
+        'sleep_dashboard.html', programs=programs, setup_drafts=SleepSetupDraft.query.order_by(SleepSetupDraft.updated_at.desc()).all(),
         pending_calls=pending_calls,
         effective_program_terms_by_id=effective_program_terms_by_id,
         reopen_programs=reopen_programs,
@@ -14972,29 +14974,47 @@ def sleep_program_create_admin():
         ),
     ).order_by(CallSonno.data.desc(), CallSonno.id.desc()).limit(100).all()
     available_by_id = {call.id: call for call in available_calls}
-    origin = request.form.get('origin') if request.method == 'POST' else request.args.get('origin')
+    posted = request.method == 'POST'
+    if posted and not _csrf_admin_valido():
+        abort(400)
+    draft_id = request.args.get('draft')
+    draft = db.get_or_404(SleepSetupDraft, draft_id) if draft_id else None
+    action = request.form.get('action') if posted else None
+    fields = MultiDict((key, value) for key, values in (draft.fields if draft else {}).items()
+                       for value in values)
+    if posted and 'saved_form' not in request.form:
+        fields = request.form.copy()
+        for key in ('_csrf_token', 'action', 'parent_id', 'manual_email'):
+            fields.poplist(key)
+    if posted and action not in {'draft', 'preview', 'send'}:
+        abort(400)
+    if posted:
+        if draft is None:
+            draft = SleepSetupDraft(id=secrets.token_urlsafe(24))
+            db.session.add(draft)
+        draft.fields = fields.to_dict(flat=False)
+        db.session.commit()
+        if action == 'draft':
+            flash('Bozza salvata.', 'success')
+            return redirect(url_for('sleep_dashboard'))
+    origin = fields.get('origin', request.args.get('origin'))
     origin = origin if origin in {'manual', 'call'} else 'manual'
-    selected_call_id = (
-        request.form.get('source_call_id', type=int) if request.method == 'POST'
-        else request.args.get('call_id', type=int)
-    )
+    selected_call_id = fields.get('source_call_id', type=int) or request.args.get('call_id', type=int)
     selected_call = available_by_id.get(selected_call_id) if origin == 'call' else None
-    form_values = request.form.copy()
+    form_values = fields
     if selected_call is not None:
         family = sleep_patient_query().filter_by(id=selected_call.persona_id).one_or_none()
-        if request.method == 'GET':
+        if not posted and not draft:
             if selected_call.formula_scelta:
                 form_values['formula'] = selected_call.formula_scelta
             if selected_call.prezzo_centesimi is not None:
                 form_values['amount_euro'] = f'{Decimal(selected_call.prezzo_centesimi) / 100:.2f}'
             if selected_call.fonte_dichiarata:
                 form_values['fonte_dichiarata'] = selected_call.fonte_dichiarata
-    if request.method == 'POST':
-        if not _csrf_admin_valido():
-            abort(400)
-        family_id = request.form.get('family_persona_id', type=int)
-        child_values = request.form.getlist('child_persona_ids')
-        child_ids = request.form.getlist('child_persona_ids', type=int)
+    if posted or draft:
+        family_id = fields.get('family_persona_id', type=int)
+        child_values = fields.getlist('child_persona_ids')
+        child_ids = fields.getlist('child_persona_ids', type=int)
         known_ids = {person_id for person_id in (family_id, *child_ids)
                      if person_id is not None and 0 < person_id <= 2147483647}
         selected = {
@@ -15004,82 +15024,131 @@ def sleep_program_create_admin():
         } if known_ids else {}
         family = selected.get(family_id) if origin == 'manual' else family
         children = [selected[person_id] for person_id in dict.fromkeys(child_ids) if person_id in selected]
-        try:
-            if family is None or not children or len(children) != len(child_values):
-                raise ValueError('Seleziona un referente e almeno un bambino tra i pazienti attivi.')
-            if origin == 'call' and selected_call is None:
-                raise ValueError('Seleziona una call conclusa e non ancora collegata a un percorso.')
-            selected_question_ids = {
-                value for value in request.form.getlist('self_assessment_question_ids')
-                if value in QUESTION_BY_ID
-            }
-            if len(selected_question_ids) != len(request.form.getlist('self_assessment_question_ids')):
-                raise ValueError('Controlla le domande selezionate per il diario.')
-            amount_raw = request.form.get('amount_euro', '').strip().replace(',', '.')
-            amount_cents = None
-            if amount_raw:
-                try:
-                    amount_euro = Decimal(amount_raw)
-                except (InvalidOperation, ValueError):
-                    raise ValueError('Inserisci un importo in euro valido.')
-                if not amount_euro.is_finite() or amount_euro < 0:
-                    raise ValueError('L’importo concordato deve essere un numero pari o superiore a zero.')
-                if amount_euro > Decimal('21474836.47'):
-                    raise ValueError('L’importo concordato inserito è troppo alto.')
-                try:
-                    amount_cents = int((amount_euro * 100).quantize(
-                        Decimal('1'), rounding=ROUND_HALF_UP,
-                    ))
-                except InvalidOperation:
-                    raise ValueError('Inserisci un importo in euro valido.')
-            diary_enabled = request.form.get('diary_enabled') == 'on'
-            deadline_raw = request.form.get('diary_due_on', '').strip()
-            diary_due_on = date.fromisoformat(deadline_raw) if deadline_raw else None
-            if diary_enabled and diary_due_on is None and not (
-                selected_call and selected_call.pagamento_confermato_il and selected_call.formula_scelta
-            ):
-                raise SleepProgramValidationError(
-                    'Per attivare il diario indica una scadenza attendibile. Puoi creare il percorso senza diario e attivarlo dopo.'
+        if posted:
+            try:
+                if family is None or not children or len(children) != len(child_values):
+                    raise ValueError('Seleziona un referente e almeno un bambino tra i pazienti attivi.')
+                if origin == 'call' and selected_call is None:
+                    raise ValueError('Seleziona una call conclusa e non ancora collegata a un percorso.')
+                selected_question_ids = {
+                    value for value in fields.getlist('self_assessment_question_ids')
+                    if value in QUESTION_BY_ID
+                }
+                if len(selected_question_ids) != len(fields.getlist('self_assessment_question_ids')):
+                    raise ValueError('Controlla le domande selezionate per il diario.')
+                questions = {q['id']: q for q in SELF_ASSESSMENT_QUESTIONS if q['id'] in selected_question_ids}
+                questions.update((q['id'], q) for q in build_creation_questions(fields, 0))
+                if action == 'preview':
+                    return render_template('sleep_setup_preview.html', draft=draft, program={'family_persona': family},
+                                           active_children=[{'child_persona': child, 'id': child.id} for child in children],
+                                           enabled_assessment_questions=questions.values(), today=local_today(), preview=True,
+                                           display_form=MultiDict(), special_event_catalog=SPECIAL_EVENTS,
+                                           selected_assessment_answers={}, assessment_selected_options={},
+                                           nap_experience_catalog=NAP_EXPERIENCES, nap_helpful_method_catalog=NAP_HELPFUL_METHODS,
+                                           nap_rows=[{}], night_rows=[{}], night_detail_mode='detailed',
+                                           nap_end_enabled=True)
+                amount_raw = fields.get('amount_euro', '').strip().replace(',', '.')
+                amount_cents = None
+                if amount_raw:
+                    try:
+                        amount_euro = Decimal(amount_raw)
+                    except (InvalidOperation, ValueError):
+                        raise ValueError('Inserisci un importo in euro valido.')
+                    if not amount_euro.is_finite() or amount_euro < 0:
+                        raise ValueError('L’importo concordato deve essere un numero pari o superiore a zero.')
+                    if amount_euro > Decimal('21474836.47'):
+                        raise ValueError('L’importo concordato inserito è troppo alto.')
+                    try:
+                        amount_cents = int((amount_euro * 100).quantize(
+                            Decimal('1'), rounding=ROUND_HALF_UP,
+                        ))
+                    except InvalidOperation:
+                        raise ValueError('Inserisci un importo in euro valido.')
+                diary_enabled = True
+                deadline_raw = fields.get('diary_due_on', '').strip()
+                diary_due_on = date.fromisoformat(deadline_raw) if deadline_raw else None
+                if diary_enabled and diary_due_on is None and not (
+                    selected_call and selected_call.pagamento_confermato_il and selected_call.formula_scelta
+                ):
+                    raise SleepProgramValidationError(
+                        'Per inviare il diario indica una scadenza futura.'
+                    )
+                common = dict(
+                    child_persona_ids=[child.id for child in children],
+                    diary_enabled=diary_enabled,
+                    self_assessment_question_ids=selected_question_ids,
+                    question_form=fields,
+                    fonte_dichiarata=fields.get('fonte_dichiarata', '').strip() or None,
                 )
-            common = dict(
-                child_persona_ids=[child.id for child in children],
-                diary_enabled=diary_enabled,
-                self_assessment_question_ids=selected_question_ids,
-                question_form=request.form,
-                fonte_dichiarata=request.form.get('fonte_dichiarata', '').strip() or None,
-            )
-            started_on = date.fromisoformat(request.form['started_on']) if request.form.get('started_on') else None
-            if selected_call is not None:
-                program, created = get_or_create_program_for_call(
-                    selected_call, allow_manual=True,
-                    manual_formula=request.form.get('formula', '').strip() or None,
-                    started_on=started_on, diary_due_on=diary_due_on,
-                    agreed_amount_cents=amount_cents,
-                    questionnaire_child_persona_id=request.form.get('questionnaire_child_persona_id', type=int),
-                    **common,
-                )
+                started_on = date.fromisoformat(fields['started_on']) if fields.get('started_on') else None
+                parents = {family.id: family}
+                common_parents = None
+                for child in children:
+                    ids = {rel.persona_referente_id for rel in RelazionePersona.query.filter_by(
+                        persona_assistita_id=child.id, stato='attiva', archiviato_il=None
+                    ) if rel.ruolo in {'madre', 'padre', 'tutore', 'affidatario'}}
+                    common_parents = ids if common_parents is None else common_parents & ids
+                for parent in sleep_patient_query().filter(Persona.id.in_(common_parents or ())).all():
+                    parents[parent.id] = parent
+                contacts = {}
+                for parent in parents.values():
+                    for contact in sorted(parent.recapiti, key=lambda row: not row.principale):
+                        if contact.tipo == 'email' and not contact.archiviato_il and _email_valida(contact.valore):
+                            contacts[parent.id] = contact.valore
+                            break
+                chosen = request.form.get('parent_id', type=int)
+                recipient = contacts.get(chosen)
+                if len(contacts) == 1:
+                    recipient = next(iter(contacts.values()))
+                if not recipient and not contacts and chosen in parents:
+                    address = request.form.get('manual_email', '').strip()
+                    if _email_valida(address):
+                        _imposta_recapito_principale(parents[chosen], 'email', address)
+                        recipient = address
+                if not recipient:
+                    return render_template('sleep_setup_recipient.html', draft=draft, parents=parents,
+                                           contacts=contacts, invalid=chosen is not None)
+                if not SleepSetupDraft.query.filter_by(id=draft.id).delete():
+                    abort(409)
+                if selected_call is not None:
+                    program, created = get_or_create_program_for_call(
+                        selected_call, allow_manual=True,
+                        manual_formula=fields.get('formula', '').strip() or None,
+                        started_on=started_on, diary_due_on=diary_due_on,
+                        agreed_amount_cents=amount_cents,
+                        questionnaire_child_persona_id=fields.get('questionnaire_child_persona_id', type=int),
+                        **common,
+                    )
+                    if not created:
+                        raise SleepProgramValidationError('La call è già collegata a un percorso.')
+                else:
+                    program = create_manual_program(
+                        family_persona_id=family.id,
+                        formula=fields.get('formula', '').strip() or None,
+                        started_on=started_on, diary_due_on=diary_due_on,
+                        agreed_amount_cents=amount_cents,
+                        **common,
+                    )
+            except (ValueError, TypeError, SleepProgramValidationError) as error:
+                db.session.rollback()
+                flash(str(error) or 'Controlla i dati inseriti.', 'error')
             else:
-                program = create_manual_program(
-                    family_persona_id=family.id,
-                    formula=request.form.get('formula', '').strip() or None,
-                    started_on=started_on, diary_due_on=diary_due_on,
-                    agreed_amount_cents=amount_cents,
-                    **common,
-                )
-        except (ValueError, TypeError, SleepProgramValidationError) as error:
-            flash(str(error) or 'Controlla i dati inseriti.', 'error')
-        else:
-            flash('Percorso sonno creato.', 'success')
-            return redirect(url_for('sleep_dashboard'))
+                try:
+                    sent = send_sleep_family_access_link(program, issue_family_access(program), recipient)
+                except SleepProgramValidationError:
+                    sent = False
+                flash('Link inviato alla famiglia.' if sent else 'Percorso salvato. Invio del link non riuscito.',
+                      'success' if sent else 'error')
+                return redirect(url_for('sleep_dashboard'))
     return render_template(
-        'sleep_program_create.html', family=family, children=children,
+        'sleep_program_create.html', draft=draft, family=family, children=children,
         self_assessment_questions=SELF_ASSESSMENT_QUESTIONS,
         diary_question_sections=DIARY_QUESTION_SECTIONS,
         creation_choice_options=CREATION_CHOICE_OPTIONS,
         available_calls=available_calls, selected_call=selected_call, origin=origin,
         source_labels=SLEEP_SOURCE_LABELS,
         form_values=form_values,
-        selected_question_ids=set(request.form.getlist('self_assessment_question_ids')),
+        selected_question_ids=set(fields.getlist('self_assessment_question_ids')),
     )
 
 
@@ -16163,7 +16232,7 @@ def sleep_program_link_call_admin(call_id):
             raise ValueError('Controlla le domande selezionate per il diario.')
         program, created = get_or_create_program_for_call(
             call, child_persona_ids=child_ids,
-            diary_enabled=request.form.get('diary_enabled') == 'on',
+            diary_enabled=True,
             self_assessment_question_ids=selected_question_ids,
             custom_question_text=request.form.get('custom_question_text', ''),
             questionnaire_child_persona_id=(

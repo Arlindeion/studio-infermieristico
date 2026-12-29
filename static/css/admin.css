@@ -2118,6 +2118,17 @@ button.admin-inline-link {
 }
 
 .admin-form-wide { grid-column: 1 / -1; }
+.admin-form-grid .sleep-program-label-title {
+    display: block;
+    min-height: 1.35em;
+}
+.admin-form-grid .sleep-program-label-title .admin-secondary {
+    display: inline;
+    margin-left: .35rem;
+}
+.admin-form-grid label:has(> select[name="fonte_dichiarata"]) {
+    grid-template-rows: auto 42px auto;
+}
 
 .admin-image-consents fieldset {
     border: 1px solid var(--verde-scuro-a14);
@@ -4059,10 +4070,40 @@ table.admin-month {
 .sleep-patient-create { margin-top: 1rem; }
 .sleep-question-picker { display: grid; gap: 1rem; scroll-margin-top: 6rem; }
 .sleep-question-picker h2, .sleep-question-picker p { margin: 0; }
-.sleep-question-section { display: grid; gap: .75rem; min-width: 0; padding: 1rem; border: 1px solid var(--verde-scuro-a18); border-radius: 10px; }
-.sleep-question-section legend { font-weight: 700; padding: 0 .35rem; }
-.sleep-question-options { padding: .65rem .8rem; border: 1px solid var(--verde-scuro-a18); border-radius: 8px; }
-.sleep-question-options summary { cursor: pointer; min-height: 44px; align-content: center; font-weight: 600; }
+.sleep-question-section {
+    display: grid;
+    gap: .7rem;
+    min-width: 0;
+    padding: 1rem 1.1rem 1.1rem;
+    border: 1px solid var(--verde-scuro-a18);
+    border-inline-start: 5px solid var(--verde-brand);
+    border-radius: 12px;
+    background: var(--salvia-bordo-a12);
+}
+.sleep-question-section legend {
+    max-width: calc(100% - 1rem);
+    padding: .3rem .7rem;
+    border: 1px solid var(--salvia-bordo-a28);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--verde-scuro);
+    font-size: 1.05rem;
+    font-weight: 800;
+    line-height: 1.35;
+}
+.sleep-question-section > label:last-of-type {
+    margin-top: .25rem;
+    padding-top: .85rem;
+    border-top: 1px solid var(--salvia-bordo-a28);
+}
+.sleep-question-section > small { color: var(--testo-secondario); }
+.sleep-question-options { margin-inline-start: 1.85rem; padding: .25rem .7rem; border: 1px solid var(--verde-scuro-a14); border-radius: 8px; background: var(--surface); }
+.sleep-question-options summary { cursor: pointer; min-height: 38px; align-content: center; font-size: .88rem; font-weight: 650; }
+.sleep-question-options[open] { padding-bottom: .7rem; }
+.sleep-question-toggle { min-height: 42px; padding: .35rem .55rem; border-radius: 7px; }
+.sleep-question-toggle:has(input:checked) { background: var(--salvia-bordo-a16); }
+.sleep-question-toggle input:focus-visible { outline: 3px solid var(--verde-header); outline-offset: 3px; }
+.sleep-question-options summary .admin-secondary { display: none; }
 .sleep-question-options:focus-within { outline: 2px solid var(--verde-header); outline-offset: 2px; }
 .sleep-choice-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .15rem 1rem; margin: .35rem 0 .75rem; }
 .sleep-question-options > label:last-child { display: grid; gap: .35rem; }

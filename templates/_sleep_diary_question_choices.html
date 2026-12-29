@@ -5,11 +5,11 @@
   <fieldset class="sleep-question-section"><legend>{{ section_title }}</legend>
     {% for question in self_assessment_questions if (question.group == section_title or (section_key == 'osservazioni' and question.group == 'Riepilogo finale')) and question.id not in ['bedtime_routine', 'settling_support', 'evening_routine_started_at', 'evening_put_down_at', 'evening_fell_asleep_at'] %}
       {% if question.type == 'choice' %}
+      <label class="sleep-question-toggle"><input type="checkbox" name="self_assessment_question_ids" value="{{ question.id }}"{% if question.id in selected_question_ids %} checked{% endif %}> {{ question.label }} <span class="admin-secondary">· risposte a scelta</span></label>
       <details class="sleep-question-options"><summary>{{ question.label }} <span class="admin-secondary">· risposte</span></summary>
         <input type="hidden" name="choice_config_{{ question.id }}" value="1">
-        <label><input type="checkbox" name="self_assessment_question_ids" value="{{ question.id }}"{% if question.id in selected_question_ids %} checked{% endif %}> Includi questa domanda nel diario</label>
         <div class="sleep-choice-options">
-        {% for option in creation_choice_options.get(question.id, question.options) %}<label><input type="checkbox" name="choice_option_{{ question.id }}" value="{{ option }}"{% if request.method != 'POST' or option in form_values.getlist('choice_option_' ~ question.id) %} checked{% endif %}> {{ option }}</label>{% endfor %}
+        {% for option in creation_choice_options.get(question.id, question.options) %}<label><input type="checkbox" name="choice_option_{{ question.id }}" value="{{ option }}"{% if not form_values.get('choice_config_' ~ question.id) or option in form_values.getlist('choice_option_' ~ question.id) %} checked{% endif %}> {{ option }}</label>{% endfor %}
         </div>
         <label>Nuove risposte, una per riga<textarea name="choice_extra_{{ question.id }}" rows="2" maxlength="2010" placeholder="Aggiungi una risposta per riga">{{ form_values.get('choice_extra_' ~ question.id, '') }}</textarea></label>
       </details>

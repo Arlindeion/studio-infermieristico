@@ -1,0 +1,11 @@
+{% extends 'admin_layout.html' %}
+{% block admin_contenuto %}
+<dialog open aria-labelledby="recipient-title"><h1 id="recipient-title">{{ 'Scegli a chi inviare il diario' if contacts else 'Aggiungi un indirizzo email' }}</h1>
+{% if invalid %}<p role="alert">Controlla il genitore e l’indirizzo inserito.</p>{% endif %}
+<form method="post" class="admin-form-stack" action="{{ url_for('sleep_program_create_admin', draft=draft.id) }}">
+<input type="hidden" name="_csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="saved_form" value="1">
+{% for key,parent in parents.items() if not contacts or key in contacts %}<label><input type="radio" name="parent_id" value="{{ key }}" required> {{ parent.nome_completo }}{% if contacts %} · {{ contacts[key] }}{% endif %}</label>{% endfor %}
+{% if not contacts %}<label>Email da salvare nell’anagrafica del genitore<input type="email" name="manual_email" maxlength="254" required></label>{% endif %}
+<button class="btn-azione verde" name="action" value="send">Invia link</button>
+<a href="{{ url_for('sleep_program_create_admin', draft=draft.id) }}">Continua a modificare</a></form></dialog>
+{% endblock %}
