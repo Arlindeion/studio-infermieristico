@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Prova di pagamento Nexi · 0,01 €</title>
+    {% for module in ['fonts', 'tokens', 'base', 'components', 'admin'] %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/' ~ module ~ '.css') }}">
+    {% endfor %}
+</head>
+<body>
+<main class="login-wrapper">
+    {% if not payment %}
+    <form method="post">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="probe_id" value="{{ probe_id }}">
+        <button class="btn" type="submit">Paga 0,01 € su Nexi</button>
+    </form>
+    {% else %}
+    <section class="login-box">
+        <h1>Prova Nexi · 0,01 €</h1>
+        {% if unavailable %}
+        <p>Verifica temporaneamente indisponibile. Controlla l’ordine su Nexi prima di riprovare.</p>
+        {% elif payment.status == 'confirmed' %}
+        <p>Pagamento eseguito e verificato.</p>
+        {% elif payment.status == 'authorized' %}
+        <p>Pagamento autorizzato. Contabilizzazione da verificare.</p>
+        {% elif payment.status in ['failed', 'initialization_failed'] %}
+        <p>Pagamento non completato.</p>
+        {% elif resume %}
+        <a class="btn" href="{{ payment.checkout_url }}">Riprendi il pagamento su Nexi</a>
+        {% else %}
+        <p>Esito da verificare nel back office Nexi.</p>
+        {% endif %}
+        <p>Ordine {{ payment.order_id }}</p>
+    </section>
+    {% endif %}
+</main>
+</body>
+</html>

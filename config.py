@@ -89,6 +89,7 @@ class Config:
     NEXI_ENABLED = os.environ.get('NEXI_ENABLED', 'false').lower() in ['true', 'on', '1']
     NEXI_ENVIRONMENT = os.environ.get('NEXI_ENVIRONMENT', 'sandbox')
     NEXI_API_KEY = os.environ.get('NEXI_API_KEY')
+    NEXI_PROBE_ID = os.environ.get('NEXI_PROBE_ID', '').strip()
     NEXI_SANDBOX_API_KEY = None
     NEXI_SANDBOX_ISOLATED = False
     PAYPAL_SANDBOX_ENABLED = False
@@ -141,6 +142,7 @@ class TestingConfig(Config):
     NEXI_ONLY = False
     NEXI_ENABLED = False
     NEXI_API_KEY = None
+    NEXI_PROBE_ID = ''
     NEXI_ENVIRONMENT = 'sandbox'
     PUBLIC_SITE_MODE = 'full'
     NEXI_COURSE_SANDBOX_ENABLED = False

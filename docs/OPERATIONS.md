@@ -734,6 +734,34 @@ Seguire [ROADMAP.md](ROADMAP.md) e [PRE_GO_LIVE_CHECKLIST.md](PRE_GO_LIVE_CHECKL
 
 Esperimento storico, superato per i nuovi acquisti da D-143. Nessuna attivazione PayPal prevista.
 
+### Prova riservata Nexi da un centesimo
+
+La pagina `/admin/prova-nexi` richiede il login amministrativo. Il pulsante
+«Paga 0,01 € su Nexi» crea un ordine di produzione HPP con pagamento in euro
+e contabilizzazione implicita. Il titolare esegue personalmente l'eventuale
+pagamento. Nessun corso, paziente o proposta sonno viene creato.
+
+1. Dopo il GO per il deploy del codice, verificare su Render `APP_ENV=production`,
+   `FLASK_ENV=production`, `PUBLIC_SITE_MODE=full` e
+   `PUBLIC_BASE_URL=https://scstudioinfermieristico.it`. Usare la chiave reale
+   già presente in `NEXI_API_KEY`. Tenere `NEXI_ENABLED=false` e
+   `NEXI_COURSE_SANDBOX_ENABLED=false`.
+2. Solo per la prova autorizzata, annotare il valore precedente di
+   `NEXI_ENVIRONMENT`, impostarlo a `production` e aggiungere `NEXI_PROBE_ID`
+   con un identificatore nuovo (es. `visa-01`, 1–48 lettere ASCII, cifre,
+   trattini o underscore). Applicare la configurazione sul servizio.
+3. Aprire la pagina da admin. Un ID riserva un solo ordine anche in caso di
+   doppio clic o timeout. Annotare il riferimento dell'ordine e confrontarlo
+   nel back office Nexi. Il ritorno e la notifica su `/payments/nexi/probe`
+   consultano l'ordine tramite API. Serve `EXECUTED` per confermare il pagamento.
+   Se l'esito è incerto, verificare l'ordine prima di avviare altre prove.
+4. Attendere la verifica finale prima di rimuovere `NEXI_PROBE_ID` e ripristinare
+   `NEXI_ENVIRONMENT`. La disattivazione chiude anche i callback di prova.
+   Un eventuale rimborso si gestisce separatamente nel back office Nexi.
+
+La prova usa `nexi_payment_attempt` con tipo `probe` e senza riferimenti a
+prenotazioni. Non richiede una nuova migrazione.
+
 ### Predisposizione Nexi per il sito completo — D-143
 
 Codice preparato su `codex/sito-completo`, senza credenziali nuove o chiamate a gateway

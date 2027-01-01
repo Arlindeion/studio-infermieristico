@@ -255,7 +255,6 @@ def test_archived_program_cannot_be_reactivated_even_with_new_deadline(app_conte
     family, child = person('Genitore'), person('Bambino')
     program = create_manual_program(
         family_persona_id=family.id, child_persona_ids=[child.id], diary_enabled=True,
-        diary_due_on=date(2027, 1, 1),
     )
     program.status = 'archived'
     program.delete_after = date(2027, 6, 1)

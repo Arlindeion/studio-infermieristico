@@ -173,6 +173,7 @@ from sleep_contracts import (
 )
 import course_catalog as catalog
 from nexi_checkout import register_nexi_checkout, nexi_only_mode, checkout_ready, quote_for_edition, read_edition_pricing
+from nexi_probe import register_nexi_probe
 from paypal_sleep_sandbox import register_paypal_sleep_sandbox
 from csrf_security import validate_form_csrf
 from public_showcase import register_public_showcase, showcase_enabled
@@ -7814,6 +7815,8 @@ paypal_sleep_sandbox = register_paypal_sleep_sandbox(
     lambda call: invia_email_questionario_sonno(call),
     lambda *args, **kwargs: registra_evento(*args, **kwargs), talisman, limiter.limit,
 )
+register_nexi_probe(app, db, NexiPaymentAttempt, validate_csrf_token, limiter.limit)
+
 nexi_checkout = register_nexi_checkout(
     app, db, CallSonno, IscrizioneCorso, NexiPaymentAttempt,
     _proposta_sonno_valida, validate_csrf_token,

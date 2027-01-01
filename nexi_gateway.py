@@ -114,7 +114,7 @@ class NexiSandboxClient:
         if checkout_kind not in {'sleep', 'course'}:
             raise NexiError()
         route_prefix = route_prefix or '/payments/nexi/sandbox' + ('/courses' if checkout_kind == 'course' else '')
-        if route_prefix not in {'/payments/nexi', '/payments/nexi/sandbox', '/payments/nexi/sandbox/courses'}:
+        if route_prefix not in {'/payments/nexi', '/payments/nexi/probe', '/payments/nexi/sandbox', '/payments/nexi/sandbox/courses'}:
             raise NexiError()
         result_url = f'{origin.rstrip("/")}{route_prefix}/result/{access_token}'
         result = self._request('POST', '/orders/hpp', {

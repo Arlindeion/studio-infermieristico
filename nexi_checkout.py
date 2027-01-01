@@ -246,7 +246,7 @@ def register_nexi_checkout(app, db, call_model, registration_model, payment_mode
     def load(access_token):
         if not TOKEN_PATTERN.fullmatch(access_token):
             abort(404)
-        return payment_model.query.filter_by(access_token=access_token,
+        return payment_model.query.filter(payment_model.kind != 'probe').filter_by(access_token=access_token,
                                             environment=app.config['NEXI_ENVIRONMENT']).first_or_404()
 
     @bp.get('/result/<access_token>')
@@ -288,7 +288,7 @@ def register_nexi_checkout(app, db, call_model, registration_model, payment_mode
         if (not isinstance(order_id, str) or not ORDER_PATTERN.fullmatch(order_id)
                 or not isinstance(supplied, str) or not 16 <= len(supplied) <= 512):
             abort(400)
-        payment = payment_model.query.filter_by(order_id=order_id,
+        payment = payment_model.query.filter(payment_model.kind != 'probe').filter_by(order_id=order_id,
                                                environment=app.config['NEXI_ENVIRONMENT']).first()
         if not payment or not payment.security_token_hash or not secrets.compare_digest(token_digest(supplied), payment.security_token_hash):
             abort(403)
